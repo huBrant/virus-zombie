@@ -38,7 +38,7 @@ function dialog(key, body, o = {}) {
   dlgKey = key;
   const d = h('div.dlg', { class: o.wide ? 'wide' : '', role: 'dialog', 'aria-modal': 'true', tabIndex: -1 }, body);
   const v = h('div.veil', { onclick: e => { if (e.target === v && !o.must) close(); } }, d);
-  $('#layer').replaceChildren(v); d.focus();
+  $('#layer').replaceChildren(v); d.focus({ preventScroll: true });
 }
 function close() { dlgKey = null; $('#layer').replaceChildren(); if (S && S.game) later(); }
 addEventListener('keydown', e => { if (e.key === 'Escape' && dlgKey && !dlgKey.startsWith('must')) close(); });
@@ -73,6 +73,8 @@ function entered(r) {
 }
 function signedOut(msg) { U = null; S = null; gameSel = null; loginErr = msg || ''; wipe(); render(); }
 function wipe() { dlgKey = null; $('#layer').replaceChildren(); mode = sel = null; queue.length = 0; seen = { ...seen, game: '', over: '', pend: 0, turn: '', chat: 0 }; }
+const art = k => { const e = h('span.hero', { 'aria-hidden': 'true' }); e.innerHTML = SCENES[k] ? SCENES[k]() : ''; return e; };
+const SITE = '桌遊俱樂部'; // 網站名稱（登入、選擇遊戲）；各遊戲的名稱在 server.js 的 GAMES
 function loginView() {
   const nm = h('input', { id: 'nm', maxLength: 10, autocomplete: 'username', placeholder: '例如：小明', value: $('#nm') ? $('#nm').value : (saved() || {}).name || '' });
   const pw = h('input', { id: 'pw', type: 'password', maxLength: 32, autocomplete: 'current-password', placeholder: '例如：1234', value: $('#pw') ? $('#pw').value : '' });
@@ -84,22 +86,21 @@ function loginView() {
     if (!sock.connected) sock.connect();
     send('login', { name: nm.value, password: pw.value }, (r, e2) => { if (r) entered(r); else err.textContent = e2; });
   };
-  $('#app').replaceChildren(h('main.home.login', {}, h('div.crew', { 'aria-hidden': 'true' }, Object.keys(D.roles).slice(0, 6).map((r, i) => img(`pawn-${r}${i % 3 === 2 ? '-z' : ''}`))),
-    h('form.box', { onsubmit: go }, h('h1', {}, '病毒殭屍'), h('p.muted', { style: 'margin:0' }, '請輸入你的暱稱與密碼'),
-      h('label', { htmlFor: 'nm' }, h('b', {}, '暱稱')), nm, h('label', { htmlFor: 'pw' }, h('b', {}, '斷線重連密碼')), pw,
-      h('button.go', { type: 'submit' }, '進入遊戲'), err, h('p.muted', { style: 'margin:0;font-size:14px' }, '不用註冊，密碼自己取。斷線或關掉網頁後，用同樣的暱稱和密碼登入，會自動回到原本的遊戲。'))));
-  document.title = '病毒殭屍';
+  $('#app').replaceChildren(h('main.v-login', {}, h('form.login-card', { onsubmit: go }, art('dusk'), h('h1', {}, SITE), h('p', {}, '請輸入您的暱稱與密碼'),
+    h('label', { htmlFor: 'nm' }, '暱稱'), nm, h('label', { htmlFor: 'pw' }, '斷線重連密碼'), pw, h('button.go', { type: 'submit' }, '進入遊戲'), err,
+    h('p.tip', {}, '提示：玩家在遊戲中斷線或關閉網頁，使用相同的暱稱和密碼登入會自動接回遊戲。'))));
+  document.title = SITE;
 }
-const topbar = (title, ...b) => h('header.bar', {}, h('h1', {}, title), h('span.turn'), h('span.who', {}, U.name), b);
+const topbar = (title, ...b) => h('header.topbar', {}, h('h1', {}, title), h('span.chip', {}, '👤 ' + U.name), b);
 const logout = () => confirmBox('要登出嗎？', '登出後暱稱會釋放，別人就可以使用。', '登出', () => send('logout', {}, r => { if (r) { forget(); signedOut(); } }));
 
 // ---------- 選擇遊戲、大廳 ----------
 function pickView() {
-  $('#app').replaceChildren(topbar('選擇遊戲', btn('登出', logout)), h('main.home', {}, h('div.games', {}, D.games.map(g => {
+  $('#app').replaceChildren(topbar('🎲 選擇遊戲', btn('登出', logout)), h('main.game-pick', {}, D.games.map(g => {
     const busyR = rooms.filter(r => r.game === g.id && r.count), mine = busyR.some(r => r.players.includes(U.name));
-    return btn([h('img', { src: '/img/map.webp', alt: '' }), h('span.gt', {}, h('b', {}, g.name), h('span', {}, g.desc), h('span.muted', {}, `${g.min}～${g.max} 人・${busyR.length ? `${busyR.length} 個房間使用中` : '目前沒有人在玩'}`), mine && h('span.tag.g', {}, '你還有一局在進行'))], () => { gameSel = g.id; render(); }, 'gcard');
-  }))));
-  document.title = '選擇遊戲 - 病毒殭屍';
+    return btn([art(g.id), h('span.pick-icon', { 'aria-hidden': 'true' }, g.icon), h('span.pick-name', {}, g.name), h('span.pick-desc', {}, g.desc), h('span.pick-desc', {}, mine ? '你還有一局在進行，點進去重新加入' : `${g.min}～${g.max} 人${busyR.length ? `・${busyR.length} 個房間使用中` : ''}`)], () => { gameSel = g.id; render(); }, 'pick-card');
+  })));
+  document.title = '選擇遊戲 - ' + SITE;
 }
 const STAGE = { empty: '空房間', waiting: '等待玩家中', game: '遊戲進行中', over: '等待下一場' };
 function form(title, fields, yes, cb) {
@@ -119,16 +120,15 @@ function enterRoom(r) {
 function showRoles() { dialog('zoom', [h('h2', {}, '角色介紹'), h('p', { style: 'margin:0' }, '每個角色左邊是活人能力，右邊是現身成殭屍後的能力。'), h('div.pairs', {}, Object.keys(D.roles).map(k => h('div', {}, img('role-' + k, D.roles[k].name), img(`role-${k}-z`, D.roles[k].name + '（殭屍）')))), foot(btn('關閉', close))], { wide: 1 }); }
 function lobbyView() {
   const g = D.games.find(x => x.id === gameSel), list = rooms.filter(r => r.game === g.id), at = list.find(r => r.players.includes(U.name));
-  $('#app').replaceChildren(topbar(`${g.name}大廳`, D.games.length && btn('切換遊戲', () => { gameSel = null; render(); }), btn('登出', logout)), h('main.home', {},
-    h('div.crew', { 'aria-hidden': 'true' }, Object.keys(D.roles).map((r, i) => img(`pawn-${r}${i % 4 === 2 ? '-z' : ''}`))),
-    h('div', {}, h('h2', { style: 'font-size:28px' }, '門在身後鎖上了'), h('p.lead', {}, '建立一個房間，或加入朋友的房間。房主可以設定房間名稱和密碼。')),
+  $('#app').replaceChildren(topbar([h('span.ico', {}, g.icon + ' '), g.name + '大廳'], btn('切換遊戲', () => { gameSel = null; render(); }), btn('登出', logout)), h('main.wrap', {},
+    h('div.banner', {}, art(g.id), h('div.hero-text', {}, h('h2', {}, '古墓的門鎖上了', h('br'), '有人已經不是人類'), h('p', {}, '選擇建立房間或加入，房主可以設定密碼及房間名稱'))),
     h('div.rooms', {}, list.map(r => {
       const mine = r === at, no = !mine && (at || r.stage === 'game' || (r.stage !== 'empty' && r.count >= r.capacity));
       const t = mine ? '重新加入' : r.stage === 'empty' ? '建立房間' : r.stage === 'game' ? '遊戲中，無法加入' : r.count >= r.capacity ? '房間人數已滿' : '加入房間';
-      return h('div.box.room', { class: 'st-' + r.stage }, h('h2', {}, r.name, r.locked && h('span.tag.y', {}, '上鎖')), h('div.cnt', {}, r.stage === 'empty' ? '— / —' : `${r.count} / ${r.capacity}`, h('small', {}, ' 人')),
+      return h('div.panel.room', { class: 'st-' + r.stage }, h('h2', {}, r.name, r.locked && h('span', { title: '已上鎖', role: 'img', 'aria-label': '已上鎖' }, '🔒')), h('div.cnt', {}, r.stage === 'empty' ? '— / —' : `${r.count} / ${r.capacity}`, h('small', {}, ' 人')),
         h('div.muted', {}, STAGE[r.stage], r.host && `・房主 ${r.host}`), btn(t, () => enterRoom(r), no ? '' : 'go', { disabled: !!no }));
     })),
-    h('div.row', {}, btn('遊戲規則', () => open('/rules.html', '_blank')), btn('角色介紹', showRoles))));
+    h('div.infos', {}, btn('📖 遊戲規則', () => open('/rules.html', '_blank')), btn('🃏 角色介紹', showRoles))));
   document.title = `${g.name}大廳`;
 }
 
@@ -136,16 +136,21 @@ function lobbyView() {
 function roomView() {
   const host = S.host === S.you, n = S.members.length, bots = S.members.filter(m => m.bot).length, url = `${location.origin}/?room=${S.id}`;
   const edit = () => form('房間設定', [{ key: 'name', label: '房間名稱', value: S.name, max: 16 }, { key: 'password', label: `房間密碼（${S.locked ? '目前有上鎖，' : ''}空白就不上鎖）`, type: 'password' }], '儲存', v => send('opts', v));
-  $('#app').replaceChildren(topbar(S.name, btn('離開', leave)), h('main.home', {},
-    h('div.box', {}, h('div.row', {}, h('h2', { style: 'flex:1;white-space:nowrap' }, `玩家 ${n} / ${S.capacity}`), S.locked && h('span.tag.y', {}, '上鎖'), btn('複製邀請連結', () => navigator.clipboard.writeText(url).then(() => toast('已複製連結' + (S.locked ? '，記得把房間密碼也告訴朋友' : '')), () => prompt('複製這個連結', url))), host && btn('改名稱／密碼', edit)),
-      h('ul.members', {}, S.members.map(m => h('li', {}, h('i.dot', { class: m.on ? 'on' : '', title: m.on ? '在線' : '離線' }), h('span', {}, m.name, m.id === S.you && '（你）'), m.id === S.host && h('span.tag', {}, '房主'), m.total ? h('b', {}, `${m.total} 分`) : null,
-        host && m.id !== S.you && !m.bot && m.on && btn('轉移房主', () => send('transfer', { id: m.id }), 'link'), host && m.id !== S.you && btn('移除', () => send('kick', { id: m.id }), 'link')))),
-      h('div.row', {}, h('span', {}, '電腦玩家'), h('span.count', { role: 'group', 'aria-label': '電腦玩家人數' }, host && btn('−', () => send('bots', { count: bots - 1 }), '', { disabled: !bots, 'aria-label': '減少電腦玩家' }), h('b', {}, bots), host && btn('＋', () => send('bots', { count: bots + 1 }), '', { disabled: n >= S.capacity, 'aria-label': '增加電腦玩家' })), h('span', {}, '位')),
-      h('div.row', {}, h('label', {}, '人數上限 ', h('select', { disabled: !host, style: 'width:auto', onchange: e => send('opts', { capacity: +e.target.value }, (_, er) => er && render()) }, Array.from({ length: S.max - S.min + 1 }, (_, i) => S.min + i).map(v => h('option', { value: v, selected: v === S.capacity, disabled: v < n }, v + ' 人')))),
-        h('label', {}, '每回合時限 ', h('select', { disabled: !host, style: 'width:auto', onchange: e => send('opts', { turnSec: +e.target.value }) }, [[90, '90 秒'], [120, '2 分鐘'], [180, '3 分鐘'], [300, '5 分鐘'], [0, '不限時']].map(([v, t]) => h('option', { value: v, selected: v === S.turnSec }, t))))),
-      host ? h('div.row', {}, btn('開始遊戲', () => send('start'), 'go', { disabled: n < S.min }), n < S.min && h('span.muted', {}, `還差 ${S.min - n} 人才能開始`)) : h('p', { style: 'margin:0' }, n < S.min ? `還差 ${S.min - n} 人才能開始` : '等房主開始遊戲…'),
-      h('div.row', {}, btn('遊戲規則', () => open('/rules.html', '_blank')), btn('角色介紹', showRoles))),
-    talk(true)));
+  const lack = n < S.min ? `還差 ${S.min - n} 人才能開始` : '';
+  const count = (label, v, set, lo, hi) => h('div.set', {}, h('span', {}, label), h('span.count', { role: 'group', 'aria-label': label }, host && btn('−', () => set(v - 1), '', { disabled: v <= lo, 'aria-label': '減少' + label }), h('b', {}, v), host && btn('＋', () => set(v + 1), '', { disabled: v >= hi, 'aria-label': '增加' + label })));
+  const invite2 = () => navigator.clipboard.writeText(url).then(() => toast('已複製連結' + (S.locked ? '，記得把房間密碼也告訴朋友' : '')), () => prompt('複製這個連結', url));
+  $('#app').replaceChildren(topbar(S.name + (S.locked ? ' 🔒' : ''), btn('離開', leave)), h('main.wrap.roomv', {}, h('div.col', {},
+    h('div.panel', {}, host ? btn('開始遊戲' + (lack && `（${lack}）`), () => send('start'), 'go big', { disabled: !!lack }) : h('p.wait', {}, lack || '等房主開始遊戲…'),
+      h('div.row', {}, btn('🔗 複製邀請連結', invite2), host && btn('✏️ 改名稱／密碼', edit))),
+    h('div.panel', {}, h('h2', {}, `👥 遊戲成員 ${n} / ${S.capacity}`),
+      count('人數上限', S.capacity, v => send('opts', { capacity: v }), Math.max(S.min, n), S.max),
+      count('電腦玩家', bots, v => send('bots', { count: v }), 0, bots + S.capacity - n),
+      h('ul.members', {}, S.members.map(m => h('li', {}, h('i.dot', { class: m.on ? 'on' : '', title: m.on ? '在線' : '離線' }), h('span', {}, m.name, m.id === S.you && '（您）'), m.total ? h('b', {}, `${m.total} 分`) : null, m.id === S.host && h('span', { title: '房主', role: 'img', 'aria-label': '房主' }, '👑'),
+        host && m.id !== S.you && !m.bot && m.on && btn('轉移房主', () => send('transfer', { id: m.id })), host && m.id !== S.you && btn('移除', () => send('kick', { id: m.id })))))),
+    h('div.panel', {}, h('h2', {}, '遊戲設定'),
+      h('label.set', {}, h('span', {}, '每回合時限'), h('select', { disabled: !host, onchange: e => send('opts', { turnSec: +e.target.value }) }, [[90, '90 秒'], [120, '2 分鐘'], [180, '3 分鐘'], [300, '5 分鐘'], [0, '不限時']].map(([v, t]) => h('option', { value: v, selected: v === S.turnSec }, t)))),
+      h('div.infos', {}, btn('📖 遊戲規則', () => open('/rules.html', '_blank')), btn('🃏 角色介紹', showRoles)))),
+  h('div.panel.chatp', {}, h('h2', {}, '房間聊天'), talk(true))));
   document.title = S.name + ' - 病毒殭屍';
   scrollTalk();
 }
@@ -399,8 +404,11 @@ function clock() {
 }
 setInterval(clock, 500);
 function render() {
+  const inGame = U && S && S.game && G().me && !(G().over && backAt === gid());
+  document.body.classList.toggle('moon', !inGame); // 遊戲畫面以外：跟「陣營對抗」網站同一套月夜風格
+  document.body.classList.toggle('dusk', !U || (!S && !gameSel)); // 登入與選擇遊戲：背景換成晝夜交界
   if (!U) loginView();
-  else if (S) { if (S.game && G().me && !(G().over && backAt === gid())) game(); else roomView(); } else if (!gameSel) pickView(); else lobbyView();
+  else if (S) { if (inGame) game(); else roomView(); } else if (!gameSel) pickView(); else lobbyView();
 }
 let first = true, noAuto = false; // noAuto：在別處登入而被登出後，重新連線時不自動登入，要自己輸入密碼
 sock.on('state', x => {
