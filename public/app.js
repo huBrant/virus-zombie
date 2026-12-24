@@ -1,7 +1,8 @@
 'use strict';
 const D = window.DATA, $ = s => document.querySelector(s);
 const sock = io();
-let S = null, U = null, rooms = [], gameSel = null, invite = new URLSearchParams(location.search).get('room'), backAt = '', mode = null, sel = null, floor = innerWidth <= 860 ? 'me' : 'all', tab = 'log', got = 0;
+let S = null, U = null, rooms = [], gameSel = null, invite = new URLSearchParams(location.search).get('room'), backAt = '', mode = null, sel = null, zoomLv = innerWidth <= 860 ? 'room' : 'floor', place = null, // 地圖大小；place 是手動切換去看的房間，null 表示跟著自己
+   tab = 'log', got = 0;
 let seen = { game: 0, log: 0, pend: 0, over: 0, turn: '', chat: 0 }, busy = false, loginErr = '';
 const seeGame = () => !!(S && S.game && (S.game.me || S.spec)); // 有遊戲畫面可看：玩家或觀戰者
 const gid = () => `${S.id}:${S.gameNo}`;
@@ -31,7 +32,7 @@ function send(ev, data, ok) {
   busy = true; const free = setTimeout(() => { busy = false; }, 5000);
   sock.emit(ev, data, r => { clearTimeout(free); busy = false; if (r.error) { if (U) toast(r.error, 1); if (ok) ok(null, r.error); } else if (ok) ok(r.ok); });
 }
-const act = a => { mode = sel = null; send('act', a); };
+const act = a => { mode = sel = place = null; send('act', a); };
 
 // ---------- 對話框 ----------
 let dlgKey = null;
@@ -44,7 +45,7 @@ function dialog(key, body, o = {}) {
 function close() { dlgKey = null; $('#layer').replaceChildren(); if (S && S.game) later(); }
 addEventListener('keydown', e => { if (e.key === 'Escape' && dlgKey && !dlgKey.startsWith('must')) close(); });
 const foot = (...b) => h('div.foot', {}, b);
-const zoom = (pics, extra) => dialog('zoom', [h('div.cards.big', {}, pics.map(p => img(p))), extra, foot(btn('關閉', close))]);
+const zoom = (pics, ...extra) => dialog('zoom', [h('div.cards.big', {}, pics.map(p => img(p))), extra, foot(btn('關閉', close))]);
 function pickPlayers(title, ids, cb) {
   dialog('pick', [h('h2', {}, title), h('div.choice', {}, ids.map(id => { const p = P(id); return btn(`${p.name}（${D.roles[p.role].name}，${p.hp} 滴血）`, () => { close(); cb(id); }); })), foot(btn('取消', close))]);
 }
@@ -172,43 +173,119 @@ function proxy(on) {
 const G = () => S.game, P = id => G().players.find(p => p.id === id), me = () => P(S.you), L = () => G().me && G().me.legal;
 const ORG = [[136, 194], [1365, 194], [1365, 844]], C = 72.3;
 const xy = c => { const q = D.cells[c]; return [ORG[q.f][0] + q.c * C, ORG[q.f][1] + q.r * C]; };
-const BOX = { all: '112 130 2070 1312', 0: '122 180 1186 1257', 1: '1350 180 826 610', 2: '1350 830 826 610' };
+const ROOMS = D.floors.flatMap((F, f) => F.rooms.map(([name, a, b, c, d]) => ({ name, f, x: ORG[f][0] + a * C, y: ORG[f][1] + b * C, w: (c - a + 1) * C, h: (d - b + 1) * C })));
+const FBOX = [[122, 180, 1186, 1257], [1350, 180, 826, 610], [1350, 830, 826, 610]], ALL = [112, 130, 2070, 1312];
+const roomOf = c => ROOMS.find(r => r.name === D.cells[c].room);
+const at = c => `${D.cells[c].room}（${D.floors[D.cells[c].f].name}）`;
+// 相通的房間：門或樓梯。[自己這側的格子, 對面的格子, 是不是樓梯]
+const LINKS = [...D.doors.flatMap(d => d.edges.map(e => [...e, false])), ...D.stairs.map(([, a, b]) => [a, b, true])].flatMap(([a, b, z]) => [[a, b, z], [b, a, z]]);
+const setMode = m => { mode = m; place = null; render(); };
+const follow = () => { const p = me() && me().pos !== null ? me() : P(G().current); return p.pos === null ? 104 : p.pos; }; // 觀戰或出局時跟著目前行動的人
+// 目前看的地方：lv 是大小（all 全部、floor 樓層、room 房間），room 是看的房間。要在地圖上選格子時，自動換成看得到所有選項的大小
+function look() {
+  const room = place ? ROOMS.find(r => r.name === place) : roomOf(follow());
+  let lv = zoomLv;
+  if (mode && mode.cells && lv !== 'all') {
+    if (mode.cells.some(c => D.cells[c].f !== room.f)) lv = 'all';
+    else if (lv === 'room' && mode.cells.some(c => D.cells[c].room !== room.name)) lv = 'floor';
+  }
+  return { lv, room };
+}
+const goRoom = n => { place = n; zoomLv = 'room'; render(); };
+const reachable = () => { const l = L(); return new Set(l && !mode ? [...l.moves, ...l.wallMoves].map(c => D.cells[c].room) : []); };
 
 function mapView() {
-  const g = G(), l = L(), mine = me() || P(g.current); // 觀戰時跟著目前行動的人
-  const f = floor === 'me' ? (mine.pos !== null ? D.cells[mine.pos].f : 0) : floor;
-  const svg = s('svg', { class: 'map', viewBox: BOX[f], role: 'img', 'aria-label': '遊戲地圖' }, s('image', { href: '/img/map.webp', x: 0, y: 0, width: 2296, height: 1624 }));
+  const g = G(), l = L(), { lv, room } = look(), can = reachable();
+  const box = lv === 'all' ? ALL : lv === 'floor' ? FBOX[room.f] : [room.x - C * 0.8, room.y - C * 0.8, room.w + C * 1.6, room.h + C * 1.6];
+  const small = innerWidth <= 860, wide = small ? innerWidth - 12 : innerWidth - 590, tall = small ? innerHeight * 0.6 : innerHeight - 240;
+  const u = Math.max(box[2] / wide, box[3] / tall), px = (n, min = 0) => Math.max(min, n * u); // 螢幕上的 n 像素換算成地圖單位，縮小時字才不會太小
+  const svg = s('svg', { class: 'map ' + lv, viewBox: box.join(' '), role: 'img', 'aria-label': '遊戲地圖' }, s('image', { href: '/img/map.webp', x: 0, y: 0, width: 2296, height: 1624 }));
   const sq = (c, cls, i = 3) => { const [x, y] = xy(c); return s('rect', { x: x + i, y: y + i, width: C - 2 * i, height: C - 2 * i, class: cls }); };
+  const label = (x, y, t, size, a = {}) => s('text', { x, y, 'text-anchor': 'middle', 'font-size': size, 'font-weight': 700, stroke: '#fff', 'stroke-width': size / 3.6, 'paint-order': 'stroke', ...a }, t);
   // 原圖的圓圈是所有可能位置；沒有標誌的圓圈蓋掉，剩下的才能拿
   for (const c of D.spots) if (!g.markers.includes(c)) { const [x, y] = xy(c); svg.append(s('circle', { cx: x + C / 2, cy: y + C / 2, r: 28, fill: '#d3d1c2', opacity: 0.72 })); }
   for (const c of g.markers) { const [x, y] = xy(c); svg.append(s('circle', { cx: x + C / 2, cy: y + C / 2, r: 27, fill: '#9b3820', stroke: '#1f2623', 'stroke-width': 4 }), s('text', { x: x + C / 2, y: y + C / 2 + 12, 'text-anchor': 'middle', 'font-size': 34, 'font-weight': 700, fill: '#fff' }, '?')); }
   if (mode && mode.cells) for (const c of mode.cells) svg.append(sq(c, 'pickc'));
   else if (l && !mode) { for (const c of l.moves) svg.append(sq(c, 'mv')); for (const c of l.wallMoves) svg.append(sq(c, 'mvw')); }
   for (const [c, n] of g.piles) { const [x, y] = xy(c); svg.append(s('rect', { x: x + 6, y: y + 40, width: 26, height: 28, fill: '#e5dabc', stroke: '#1f2623', 'stroke-width': 3 }), s('text', { x: x + 19, y: y + 63, 'text-anchor': 'middle', 'font-size': 23, 'font-weight': 700 }, String(n))); }
-  for (const c of g.traps) { const [x, y] = xy(c); svg.append(s('image', { href: '/img/card-trap.webp', x: x + 8, y: y + 8, width: 56, height: 56, preserveAspectRatio: 'xMidYMin slice' }), s('text', { x: x + C / 2, y: y + 46, 'text-anchor': 'middle', 'font-size': 30, 'font-weight': 700, fill: '#9b3820', stroke: '#fff', 'stroke-width': 5, 'paint-order': 'stroke' }, '夾')); }
+  for (const c of g.traps) { const [x, y] = xy(c); svg.append(s('image', { href: '/img/card-trap.webp', x: x + 8, y: y + 8, width: 56, height: 56, preserveAspectRatio: 'xMidYMin slice' }), label(x + C / 2, y + 46, '夾', 30, { fill: '#9b3820' })); }
   for (const c of g.circles) { const [x, y] = xy(c); svg.append(s('circle', { cx: x + C / 2, cy: y + C / 2, r: 33, fill: 'none', stroke: '#1f6b55', 'stroke-width': 7, 'stroke-dasharray': '9 5' })); }
   const doorMark = (id, cls, on) => { for (const [a, b] of D.doors[id].edges) { const [x, y] = xy(a), [X, Y] = xy(b), w = X > x; const r = { x: w ? X - 13 : X + 5, y: w ? Y + 5 : Y - 13, width: w ? 26 : C - 10, height: w ? C - 10 : 26 }; svg.append(s('rect', { ...r, fill: cls, stroke: '#1f2623', 'stroke-width': 3, onclick: on, style: on && 'cursor:pointer' })); } };
   if (g.roped !== null) doorMark(g.roped, '#d9b25a');
-  if (sel !== null) svg.append(sq(sel, 'sel', 5));
-  const taps = s('g', {});
-  D.cells.forEach((q, c) => { if (f === 'all' || q.f === f) { const [x, y] = xy(c); taps.append(s('rect', { x, y, width: C, height: C, class: 'tap', onclick: () => tapCell(c) })); } });
-  for (const p of g.players) if (p.pos !== null) {
-    const [x, y] = xy(p.pos), cx = x + C / 2, cy = y + C / 2;
+  if (lv === 'all') for (const r of ROOMS) svg.append(label(r.x + r.w / 2, r.y + r.h / 2 + px(5), r.name, Math.min(px(12, 40), r.w / r.name.length), { 'stroke-width': px(3) }));
+  // 棋子：全部地圖時畫大一點；先畫別人，自己和目前行動的人在最上面
+  const R = lv === 'all' ? Math.max(33, Math.min(px(10), 56)) : 31, top = p => (p.id === S.you ? 2 : p.id === g.current ? 1 : 0);
+  for (const p of [...g.players].sort((a, b) => top(a) - top(b))) if (p.pos !== null) {
+    const [x, y] = xy(p.pos), cx = x + C / 2, cy = y + C / 2, you = p.id === S.you;
     svg.append(s('g', { 'pointer-events': 'none' },
-      p.id === g.current && s('circle', { cx, cy, r: 38, class: 'turnring' }),
-      s('clipPath', { id: 'cp' + p.seat }, s('circle', { cx, cy, r: 31 })),
-      s('image', { href: `/img/pawn-${p.role}${p.revealed ? '-z' : ''}.webp`, x: cx - 31, y: cy - 31, width: 62, height: 62, 'clip-path': `url(#cp${p.seat})` }),
-      s('circle', { cx, cy, r: 31, fill: 'none', stroke: p.id === S.you ? '#1f7ab8' : p.revealed ? '#4d6a3c' : '#1f2623', 'stroke-width': p.id === S.you ? 7 : 4 }),
-      s('text', { x: cx, y: y + C + 3, 'text-anchor': 'middle', 'font-size': 21, 'font-weight': 700, stroke: '#fff', 'stroke-width': 6, 'paint-order': 'stroke' }, p.name)));
+      p.id === g.current && s('circle', { cx, cy, r: R + 7, class: 'turnring' }),
+      s('clipPath', { id: 'cp' + p.seat }, s('circle', { cx, cy, r: R })),
+      s('image', { href: `/img/pawn-${p.role}${p.revealed ? '-z' : ''}.webp`, x: cx - R, y: cy - R, width: 2 * R, height: 2 * R, 'clip-path': `url(#cp${p.seat})` }),
+      s('circle', { cx, cy, r: R, fill: 'none', stroke: you ? '#1f7ab8' : p.revealed ? '#4d6a3c' : '#1f2623', 'stroke-width': you ? 8 : 4 }),
+      (you || lv !== 'all' || u < 3) && label(cx, cy + R + px(5, 6), you ? '你' : p.name, px(12, 20), you ? { fill: '#14608f' } : {})));
   }
+  // 選到的格子：橘框加圖釘，縮小時也看得到
+  if (sel !== null) { const [x, y] = xy(sel), k = Math.max(1, u / 2); svg.append(sq(sel, 'sel', 5), s('path', { class: 'pin', d: `M${x + C / 2} ${y + 14}l${-15 * k} ${-24 * k}a${17 * k} ${17 * k} 0 1 1 ${30 * k} 0z` })); }
+  if (lv === 'room') { // 房間外面蓋淡，門外標出通往哪裡，點了就切過去
+    const [bx, by, bw, bh] = box, q = 7;
+    svg.append(s('path', { d: `M${bx} ${by}h${bw}v${bh}h${-bw}zM${room.x - q} ${room.y - q}v${room.h + 2 * q}h${room.w + 2 * q}v${-room.h - 2 * q}z`, fill: '#cbcfc4', opacity: 0.8 }));
+  }
+  { const [bx, by, bw, bh] = box; svg.append(s('path', { d: `M-9000 -9000h20000v20000h-20000zM${bx} ${by}v${bh}h${bw}v${-bh}z`, fill: '#cbcfc4' })); } // 範圍外不露出別的樓層
+  const taps = s('g', {});
+  D.cells.forEach((q, c) => {
+    if (lv === 'all' || q.f === room.f) { const [x, y] = xy(c); taps.append(s('rect', { x, y, width: C, height: C, class: 'tap', 'data-c': c, onclick: () => tapCell(c, lv, room) })); }
+  });
   svg.append(taps);
+  if (lv === 'room') {
+    const done = new Set();
+    for (const [a, b, z] of LINKS) {
+      const to = D.cells[b].room; if (D.cells[a].room !== room.name || z || done.has(to)) continue;
+      done.add(to);
+      const [x, y] = xy(a), [X, Y] = xy(b), side = Math.abs(X - x) > 1, cs = [...to], f = 25;
+      const cx = side ? (X > x ? X + 28 : X + C - 28) : X + C / 2, cy = side ? Y + C / 2 : (Y > y ? Y + 28 : Y + C - 28), w = side ? 38 : cs.length * f + 16, hh = side ? cs.length * f + 14 : 38;
+      const left = Math.max(box[0] + 4, Math.min(cx - w / 2, box[0] + box[2] - w - 4));
+      svg.append(s('g', { class: 'door' + (can.has(to) ? ' can' : ''), onclick: () => { if (!mode) goRoom(to); } }, s('rect', { x: left, y: cy - hh / 2, width: w, height: hh, rx: 7 }),
+        ...(side ? cs.map((t, i) => s('text', { x: left + w / 2, y: cy - hh / 2 + 28 + i * f, 'text-anchor': 'middle', 'font-size': f - 1 }, t)) : [s('text', { x: left + w / 2, y: cy + 9, 'text-anchor': 'middle', 'font-size': f }, to)])));
+    }
+  }
   if (mode && mode.doors) for (const d of mode.doors) doorMark(d, '#f0a020', () => { const m = mode; mode = null; m.cb(d); });
-  return h('div.mapwrap', {}, h('div.floors', {}, [['all', '全部'], [0, '一樓'], [1, '二樓'], [2, '地下'], ['me', S.spec ? '跟隨' : '跟著我']].map(([k, t]) => btn(t, () => { floor = k; render(); }, floor === k ? 'sel' : '', { 'aria-pressed': floor === k }))),
+
+  const near = new Set(LINKS.filter(([a]) => D.cells[a].room === room.name).map(([, b]) => D.cells[b].room));
+  const chips = lv !== 'room' || mode ? [] : ROOMS.filter(r => r !== room && (can.has(r.name) || near.has(r.name))).sort((a, b) => can.has(b.name) - can.has(a.name));
+  const mine = me(), seg = (k, t) => btn(t, () => { if (zoomLv !== k && k === 'room' && sel !== null) place = D.cells[sel].room; zoomLv = k; render(); }, lv === k ? 'sel' : '', { 'aria-pressed': lv === k });
+  const home = roomOf(follow());
+  return h('div.mapwrap', {}, h('div.ctrl', {},
+    h('div.floors', {}, seg('all', '小 全部'), seg('floor', '中 樓層'), seg('room', '大 房間')),
+    lv === 'floor' && h('div.floors', {}, D.floors.map((F, f) => btn(F.name, () => { place = f === home.f ? null : ROOMS.find(r => r.f === f).name; render(); }, f === room.f ? 'sel' : '', { 'aria-pressed': f === room.f }))),
+    h('div.where', {}, lv !== 'all' && mini(room, lv, can), h('div.wtext', {},
+      h('div', {}, '目前看：', h('b', {}, lv === 'all' ? '全部房間' : lv === 'floor' ? D.floors[room.f].name : `${room.name}（${D.floors[room.f].name}）`)),
+      mine && mine.pos !== null && h('div.w-me', {}, '你在：', h('b', {}, at(mine.pos))),
+      sel !== null && h('div.w-sel', {}, '你點了：', h('b', {}, at(sel))),
+      lv === 'all' ? h('div', {}, '點一個房間可以放大看') : (lv === 'floor' ? home.f !== room.f : home !== room) && btn(mine && mine.pos !== null ? '回到我的位置' : '跟著目前玩家', () => { place = null; render(); }))),
+    chips.length > 0 && h('div.chips', {}, h('span', {}, can.size ? '綠色走得到：' : '相通的房間：'), chips.map(r => btn(r.name, () => goRoom(r.name), can.has(r.name) ? 'can' : '')))),
     svg, h('div.news', {}, g.logs.filter(x => x.kind !== 'turn').slice(-3).map(x => h('div', {}, x.text))));
 }
-function tapCell(c) {
+// 小地圖：現在看的房間、走得到的房間、所有人的位置。點一下切換
+function mini(room, lv, can) {
+  const g = G(), v = s('svg', { class: 'mini', viewBox: '118 176 2068 1264', role: 'img', 'aria-label': '小地圖，點房間切換' });
+  for (const r of ROOMS) v.append(s('rect', { x: r.x, y: r.y, width: r.w, height: r.h, class: 'mr' + (can.has(r.name) ? ' can' : '') + ((lv === 'floor' ? r.f === room.f : r === room) ? ' on' : ''), onclick: () => { if (mode) return; place = r.name; render(); } }, s('title', {}, r.name)));
+  const dot = (c, cls, r) => { const [x, y] = xy(c); v.append(s('circle', { cx: x + C / 2, cy: y + C / 2, r, class: cls })); };
+  for (const p of g.players) if (p.pos !== null && p.id !== S.you) dot(p.pos, 'd-o', 42);
+  if (me() && me().pos !== null) dot(me().pos, 'd-me', 52);
+  if (sel !== null) dot(sel, 'd-sel', 46);
+  return v;
+}
+function tapCell(c, lv, room) {
+  const name = D.cells[c].room;
+  if (mode && mode.cells) {
+    const same = mode.cells.filter(x => D.cells[x].room === name), hit = mode.cells.includes(c) ? c : lv === 'all' && same.length === 1 ? same[0] : null; // 全部地圖格子很小，點到那個房間就算
+    if (hit !== null) { const m = mode; mode = null; m.cb(hit); render(); } else if (lv === 'all' && same.length) { place = name; zoomLv = 'floor'; render(); }
+    return;
+  }
+  if (mode) return;
+  if (lv === 'all' || (lv === 'room' && name !== room.name)) return goRoom(name);
   if (S.spec) return;
-  if (mode && mode.cells) { if (mode.cells.includes(c)) { const m = mode; mode = null; m.cb(c); render(); } return; }
+  if (!place) place = room.name; // 畫面停在點的地方
   sel = sel === c ? null : c; render();
 }
 const status = p => [
@@ -221,8 +298,8 @@ function players() {
   return h('div.pl', {}, g.players.map(p => {
     const m = S.members.find(x => x.id === p.id), k = g.me && g.me.know[p.id];
     return btn([img(`pawn-${p.role}${p.revealed ? '-z' : ''}`), h('b', {}, p.name, p.id === S.you && '（你）'), h('span.hp', { title: '血量' }, p.out ? '' : `♥ ${p.hp}`),
-      h('span.st', {}, h('span', {}, `${D.roles[p.role].name}・${p.cards} 張`), m && !m.on && h('span.tag', {}, '離線'), m && m.ai && h('span.tag.y', {}, '電腦代打'), k && !p.revealed && !p.out && h('span.tag.r', { title: '只有你知道' }, k === 'king' ? '你知道：殭屍王' : '你知道：殭屍'), status(p).map(([t, c]) => h('span.tag', { class: c }, t)))],
-    () => zoom([`role-${p.role}`, `role-${p.role}-z`], h('p', { style: 'margin:0' }, `${p.name}。左邊是活人能力，右邊是現身後的殭屍能力。`)), 'p' + (p.id === g.current ? ' cur' : '') + (p.revealed ? ' z' : '') + (p.out ? ' out' : ''));
+      h('span.st', {}, h('span', {}, `${D.roles[p.role].name}・${p.cards} 張`), p.pos !== null && h('span.loc', {}, `📍 ${D.cells[p.pos].room}`), m && !m.on && h('span.tag', {}, '離線'), m && m.ai && h('span.tag.y', {}, '電腦代打'), k && !p.revealed && !p.out && h('span.tag.r', { title: '只有你知道' }, k === 'king' ? '你知道：殭屍王' : '你知道：殭屍'), status(p).map(([t, c]) => h('span.tag', { class: c }, t)))],
+    () => zoom([`role-${p.role}`, `role-${p.role}-z`], h('p', { style: 'margin:0' }, `${p.name}。左邊是活人能力，右邊是現身後的殭屍能力。`), p.pos !== null && btn(`在地圖上看：${at(p.pos)}`, () => { close(); goRoom(D.cells[p.pos].room); }, 'go')), 'p' + (p.id === g.current ? ' cur' : '') + (p.revealed ? ' z' : '') + (p.out ? ' out' : ''));
   }));
 }
 function talk(lob) {
@@ -241,13 +318,13 @@ function scrollTalk() { const e = $('.lines'); if (e) e.scrollTop = e.scrollHeig
 
 function useIt(u, name, base) {
   if (u.players) return pickPlayers(`${name}：選一個人`, u.players, t => act({ ...base, target: t }));
-  if (u.cells) { mode = { text: `${name}：在地圖上點亮起來的格子`, cells: u.cells, cb: c => act({ ...base, cell: c }) }; if (base.scroll) floor = 'all'; return render(); }
-  if (u.doors) { if (u.doors.length === 1) return act({ ...base, door: u.doors[0] }); mode = { text: '點一扇亮起來的門', doors: u.doors, cb: d => act({ ...base, door: d }) }; return render(); }
+  if (u.cells) return setMode({ text: `${name}：在地圖上點亮起來的格子`, cells: u.cells, cb: c => act({ ...base, cell: c }) });
+  if (u.doors) { if (u.doors.length === 1) return act({ ...base, door: u.doors[0] }); return setMode({ text: '點一扇亮起來的門', doors: u.doors, cb: d => act({ ...base, door: d }) }); }
   act(base);
 }
 function showCard(c) {
   const l = L(), u = l && l.cards[c.id], got2 = c.k === 'virus' ? h('p', { style: 'margin:0' }, `第 ${c.got + 2} 輪起可以在交易時傳給別人。`) : null;
-  dialog('zoom', [h('div.cards.big', {}, cardImg(c.k)), got2, foot(btn('關閉', close), u && btn('使用', () => { close(); useIt(u, D.cards[c.k], { type: 'use', card: c.id, scroll: c.k === 'scroll' }); }, 'go'))]);
+  dialog('zoom', [h('div.cards.big', {}, cardImg(c.k)), got2, foot(btn('關閉', close), u && btn('使用', () => { close(); useIt(u, D.cards[c.k], { type: 'use', card: c.id }); }, 'go'))]);
 }
 function doAttack(ids) {
   const g = G(), l = L(), o = [];
@@ -272,7 +349,7 @@ function takeAt(c) {
   if (L().eyes) return dialog('pick', [h('h2', {}, '拿取標誌'), h('p', { style: 'margin:0' }, '要用「眼光」多抽 1 張物品牌再選嗎？整場只能用 1 次，翻到武器標誌就不會用掉。'), foot(btn('一般拿取', () => { close(); act({ type: 'take', cell: c }); }), btn('使用眼光', () => { close(); act({ type: 'take', cell: c, eyes: true }); }, 'go'))]);
   act({ type: 'take', cell: c });
 }
-function onMap(cells, text, f) { if (cells.length === 1) return f(cells[0]); mode = { cells, text, cb: f }; render(); }
+function onMap(cells, text, f) { if (cells.length === 1) return f(cells[0]); setMode({ cells, text, cb: f }); }
 
 function actions() {
   const g = G(), l = L(), m = g.me;
@@ -283,6 +360,7 @@ function actions() {
   if (me().out) return [h('span.hint', {}, '你已經出局，可以繼續看到最後。')];
   if (S.proxy) return [h('span.hint', {}, '電腦正在幫你玩'), btn('取消代打', () => proxy(false), 'go')];
   if (g.pending) return [btn('回答詢問', () => { seen.pend = 0; later(); }, 'go')];
+  const back = m.undo && btn(`↩ 收回：${m.undo}`, () => act({ type: 'undo' }), 'back');
   if (!l) return [h('span.hint', {}, g.current === S.you ? `等 ${P(g.waiting).name} 回應…` : `現在是 ${P(g.current).name} 的回合${g.waiting !== g.current ? `，等 ${P(g.waiting).name} 回應` : ''}`)];
   const a = [], z = [];
   if (sel !== null) {
@@ -295,7 +373,7 @@ function actions() {
       if (l.trade.includes(who.id)) z.push(btn(`和 ${who.name} 交易`, () => doTrade(who.id), 'go'));
       if (l.bite.includes(who.id)) z.push(btn(`咬 ${who.name}`, () => act({ type: 'bite', target: who.id }), 'bad'));
     }
-    if (z.length) return [...z, btn('取消', () => { sel = null; render(); })];
+    if (z.length) return [h('span.hint', {}, `你點了 ${at(sel)}`), ...z, btn('取消', () => { sel = null; render(); })];
   }
   if (l.mission) a.push(btn(l.mission.label, () => act({ type: 'mission' }), 'go'));
   if (l.takes.length) a.push(btn('拿取標誌', () => onMap(l.takes, '點要拿的標誌', takeAt)));
@@ -309,7 +387,7 @@ function actions() {
   if (l.unrope) a.push(btn('拆除繩索', () => act({ type: 'unrope' })));
   if (l.flip) a.push(btn('現身', () => confirmBox('要現身嗎？', '大家都會知道你是殭屍。之後不能拿取、交易、用武器和大部分道具，也不能翻回來，但可以用殭屍能力。', '現身', () => act({ type: 'reveal' }))));
   return [h('span.hint', {}, l.moves.length ? `可走 ${l.max} 步，點綠色格子` : m.moved ? '已移動' : '這回合不能移動', m.acted ? '・已行動' : ''), ...a,
-    btn('結束回合', () => (!m.moved && !m.acted ? confirmBox('直接結束回合？', '你還沒有移動，也沒有行動。', '結束回合', () => act({ type: 'end' }), 'go') : act({ type: 'end' })))];
+    back, btn('結束回合', () => (!m.moved && !m.acted ? confirmBox('直接結束回合？', '你還沒有移動，也沒有行動。', '結束回合', () => act({ type: 'end' }), 'go') : act({ type: 'end' })))];
 }
 function dock() {
   const g = G(), m = g.me; if (!m) return h('div.dock.watching', {}, h('div.acts', {}, actions()));
@@ -402,7 +480,7 @@ function news() {
   }
   seen.log = last;
   const turn = `${g.turnNo}:${g.waiting}`;
-  if (turn !== seen.turn) { mode = sel = null; if (dlgKey && ['pick', 'cards', 'confirm'].includes(dlgKey)) { dlgKey = null; $('#layer').replaceChildren(); } if (!S.proxy && g.current === S.you && g.waiting === S.you && !g.pending && !g.over && !seen.turn.startsWith(g.turnNo + ':')) toast('輪到你了'); seen.turn = turn; }
+  if (turn !== seen.turn) { mode = sel = null; if (!me() || g.waiting === S.you) place = null; if (dlgKey && ['pick', 'cards', 'confirm'].includes(dlgKey)) { dlgKey = null; $('#layer').replaceChildren(); } if (!S.proxy && g.current === S.you && g.waiting === S.you && !g.pending && !g.over && !seen.turn.startsWith(g.turnNo + ':')) toast('輪到你了'); seen.turn = turn; }
 }
 function clock() {
   const e = $('#time'); if (!e || !S) return;

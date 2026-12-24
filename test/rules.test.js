@@ -157,3 +157,27 @@ test('第 10 輪結束，殭屍族獲勝與稱號', () => {
   const g = setup(4, 10); for (const p of ['a', 'b', 'c', 'd']) g.act(p, { type: 'end' });
   assert.equal(g.over.winner, 'zombie'); assert.equal(g.over.rows[2].score, 3); assert.ok(g.over.rows[2].titles.includes('殭屍王'));
 });
+
+test('收回：移動和道具可以一步一步收回，抽牌、結束回合後不行', () => {
+  const g = setup(), a = g.P.a, from = a.pos; const [trap, web] = g.give('a', 'trap', 'web');
+  assert.throws(() => g.act('a', { type: 'undo' }), /沒有可以收回/);
+  const L = g.legal(a), spot = L.cards[trap].cells[0];
+  g.act('a', { type: 'use', card: trap, cell: spot }); g.act('a', { type: 'use', card: web, target: 'b' });
+  g.act('a', { type: 'move', cell: spot }); // 踩到自己的夾子
+  assert.equal(g.traps.size, 0); assert.equal(g.view('a').me.undo, '移動'); assert.equal(g.view('b').me.undo, null);
+  assert.throws(() => g.act('b', { type: 'undo' }), /還沒輪到你/);
+  g.act('a', { type: 'undo' });
+  assert.deepEqual([a.pos, a.moved, g.traps.has(spot)], [from, false, true]); assert.ok(!g.logs.some(l => /踩中/.test(l.text)));
+  g.act('a', { type: 'undo' }); assert.ok(!g.P.b.next.web);
+  g.act('a', { type: 'undo' }); assert.deepEqual([g.traps.size, a.hand.map(c => c.id)], [0, [trap, web]]);
+  assert.deepEqual(g.legal(a), L, '回到一開始的狀態');
+  assert.throws(() => g.act('a', { type: 'move', cell: -1 })); assert.equal(g.undos.length, 0);
+  // 移動後拿標誌：已經看到牌，移動不能再收回
+  const to = g.legal(a).moves.find(c => M.neighbors(c).length > 1); g.act('a', { type: 'move', cell: to });
+  g.markers.set(to, 'weapon'); g.act('a', { type: 'take', cell: to });
+  assert.equal(g.view('a').me.undo, null); assert.throws(() => g.act('a', { type: 'undo' }), /沒有可以收回/);
+  // 先拿再走：可以收回走路，拿到的牌留著
+  const n = (g.act('a', { type: 'end' }), g.turn('a'), g.markers.set(a.pos, 'weapon'), g.act('a', { type: 'take', cell: a.pos }), a.hand.length);
+  g.act('a', { type: 'move', cell: g.legal(a).moves[0] }); g.act('a', { type: 'undo' }); assert.deepEqual([a.pos, a.hand.length, a.acted], [to, n, true]);
+  g.act('a', { type: 'move', cell: g.legal(a).moves[0] }); g.act('a', { type: 'end' }); assert.equal(g.undos.length, 0);
+});

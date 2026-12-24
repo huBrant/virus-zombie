@@ -6,6 +6,9 @@ class RuleError extends Error {}
 const fail = msg => { throw new RuleError(msg); };
 const LAST_ROUND = 10;
 const isTask = k => CARDS[k][2] === 'task';
+// 可以收回的動作：結果完全公開、沒有擲骰也沒有看到新資訊。抽牌、攻擊、交易、查看之後就不能收回之前的動作
+const UNDO_CARDS = ['energy', 'medkit', 'antidote', 'scroll', 'trap', 'rope', 'web', 'needle', 'circle'];
+const UNDO_STATE = ['traps', 'piles', 'circles', 'roped', 'ropeCard'];
 const isEscapeItem = k => isTask(k) || k === 'sniper' || k === 'shotgun';
 
 class Game {
@@ -15,7 +18,7 @@ class Game {
     const cfg = SETUP[this.n];
     if (!cfg) fail('人數必須是 4～7 人');
     this.nextCard = 1; this.nextLog = 1; this.nextPending = 1;
-    this.logs = []; this.pending = null; this.over = null;
+    this.logs = []; this.undos = []; this.pending = null; this.over = null;
     this.round = 1; this.turnNo = 0;
     this.traps = new Set(); this.piles = new Map(); this.circles = [];
     this.roped = null; this.ropeCard = null; this.kingOut = false;
@@ -106,7 +109,7 @@ class Game {
   }
   startTurn() {
     const p = this.cur;
-    this.turnNo++;
+    this.turnNo++; this.undos = [];
     p.now = p.next; p.next = fx();
     p.moved = p.acted = false; p.bites = 0;
     this.log(`輪到 ${p.name}`, 'turn');
@@ -378,6 +381,29 @@ class Game {
     if (!p || p !== this.cur) fail('還沒輪到你');
     if (this.pending) fail('正在等待回應');
     if (!a || typeof a !== 'object') fail('無效的指令');
+    if (a.type === 'undo') return this.undo(p);
+    const label = this.undoLabel(p, a), snap = label && this.snapshot(label), turn = this.turnNo;
+    this.run(p, a);
+    if (snap && turn === this.turnNo && !this.pending && !this.over) this.undos.push(snap); else this.undos = [];
+  }
+  undoLabel(p, a) {
+    if (a.type === 'move') return '移動';
+    if (a.type === 'unrope') return '拆除繩索';
+    if (a.type === 'use') { const c = p.hand.find(c => c.id === a.card); return c && UNDO_CARDS.includes(c.k) ? CARDS[c.k][0] : ''; }
+    if (a.type === 'ability' && p.role !== 'detective') return ROLES[p.role][p.zombie ? 'z' : 'h'][0];
+    return '';
+  }
+  snapshot(label) {
+    return { label, log: this.nextLog, data: structuredClone({ players: this.players, ...Object.fromEntries(UNDO_STATE.map(k => [k, this[k]])) }) };
+  }
+  undo(p) {
+    const u = this.undos.pop() || fail('沒有可以收回的動作');
+    this.players.forEach((x, i) => Object.assign(x, u.data.players[i]));
+    for (const k of UNDO_STATE) this[k] = u.data[k];
+    this.logs = this.logs.filter(l => l.id < u.log);
+    this.log(`${p.name} 收回了「${u.label}」`);
+  }
+  run(p, a) {
     const L = this.legal(p);
     const inside = (list, x, msg) => (list && list.includes(x)) || fail(msg);
     const target = () => this.byId(a.target);
@@ -744,6 +770,7 @@ class Game {
         id: me.id, hand: me.hand, mission: me.mission, zombie: me.zombie, king: me.king, know: me.know, vaccine: me.vaccine,
         slayer: me.slayer, hUses: me.hUses, zUses: me.zUses, moved: me.moved, acted: me.acted, bites: me.bites,
         press: me.press, kingOut: this.kingOut, legal: this.legal(me),
+        undo: me === this.cur && !q && !end && this.undos.length ? this.undos[this.undos.length - 1].label : null,
       },
       logs: this.logs.filter(l => !l.to || l.to === pid).slice(-200).map(({ to, ...l }) => l),
       over: this.over,

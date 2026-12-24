@@ -18,7 +18,7 @@ app.disable('x-powered-by');
 app.get('/health', (_, res) => res.send('ok'));
 // 前端畫圖需要的公開資料（牌名、地圖），不含任何牌局內容
 app.get('/data.js', (_, res) => res.type('js').send(`window.DATA=${JSON.stringify({
-  floors: M.FLOORS, cells: M.cells, doors: M.doors, spots: M.spots, exits: M.exits, roles: D.ROLES,
+  floors: M.FLOORS, cells: M.cells, doors: M.doors, stairs: M.stairs, spots: M.spots, exits: M.exits, roles: D.ROLES,
   cards: Object.fromEntries(Object.entries(D.CARDS).map(([k, v]) => [k, v[0]])),
   types: Object.fromEntries(Object.entries(D.CARDS).map(([k, v]) => [k, v[2]])),
   games: GAMES, missions: Object.fromEntries(Object.entries(D.MISSIONS).map(([k, v]) => [k, v.name])),
