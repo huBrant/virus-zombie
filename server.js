@@ -21,53 +21,74 @@ app.get('/data.js', (_, res) => res.type('js').send(`window.DATA=${JSON.stringif
   floors: M.FLOORS, cells: M.cells, doors: M.doors, spots: M.spots, exits: M.exits, roles: D.ROLES,
   cards: Object.fromEntries(Object.entries(D.CARDS).map(([k, v]) => [k, v[0]])),
   types: Object.fromEntries(Object.entries(D.CARDS).map(([k, v]) => [k, v[2]])),
-  missions: Object.fromEntries(Object.entries(D.MISSIONS).map(([k, v]) => [k, v.name])),
+  games: GAMES, missions: Object.fromEntries(Object.entries(D.MISSIONS).map(([k, v]) => [k, v.name])),
 })}`));
 app.use('/img', express.static(path.join(__dirname, 'public/img'), { maxAge: '7d' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
-const rooms = new Map();
 const LIMITS = [0, 90, 120, 180, 300];
 const BOT_NAMES = ['阿呆', '小骨', '夜貓', '老墓', '蝙蝠', '烏鴉'];
-const cleanName = s => String(s || '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g, '').trim().slice(0, 10);
-
-function newCode() {
-  const abc = 'ABCDEFGHJKMNPQRSTUVWXYZ';
-  let c;
-  do c = Array.from({ length: 4 }, () => abc[crypto.randomInt(abc.length)]).join(''); while (rooms.has(c));
-  return c;
-}
+const WAIT_OFF_MS = Number(process.env.WAIT_OFF_MS) || 120000; // 等待房間離線多久移出
+const AWAY_MS = Number(process.env.AWAY_MS) || 60000; // 遊戲中離線多久由電腦代打
+const GAME_OFF_MS = Number(process.env.GAME_OFF_MS) || 300000; // 遊戲中全員離線多久關閉房間
+const clean = (t, n) => String(t || '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g, '').trim().slice(0, n);
+const fail = msg => { throw new RuleError(msg); };
 const rng = () => crypto.randomInt(2 ** 32) / 2 ** 32;
 
+// 之後要加新遊戲：在這裡加一筆，並讓 Room.start 建立對應的牌局
+const GAMES = [{ id: 'zombie', name: '病毒殭屍', desc: '找齊東西，在古墓崩塌前逃出去。小心身邊的殭屍。', min: 4, max: 7 }];
+
+// ---------- 帳號（只在記憶體，伺服器重啟就清空） ----------
+const users = new Map(); // 暱稱 -> { name, salt, hash, token, sock, room, seen }
+const hashPw = (pw, salt) => crypto.scryptSync(pw, salt, 32);
+function checkName(v) {
+  if (typeof v !== 'string' || !v) fail('請輸入暱稱');
+  if (/\s/.test(v) || clean(v, 99) !== v) fail('暱稱不能包含空白字元');
+  if ([...v].length > 10) fail('暱稱最多 10 個字');
+  if (v.startsWith('電腦')) fail('暱稱不能用「電腦」開頭');
+  return v;
+}
+
 class Room {
-  constructor(code) {
-    Object.assign(this, { code, members: [], host: null, turnSec: 180, game: null, gameNo: 0, chat: [], chatId: 1, key: '', deadline: 0, left: 0, seen: Date.now(), scored: false });
+  constructor(id, game, defName) { Object.assign(this, { id, kind: game, defName, chatId: 1, gameNo: 0 }); this.reset(); }
+  reset() {
+    for (const m of this.members || []) if (m.sock) out(m);
+    Object.assign(this, { name: this.defName, members: [], host: null, pw: null, capacity: this.kind.max, turnSec: 180, game: null, chat: [], key: '', turnKey: '', deadline: 0, left: 0, scored: false });
   }
+  get playing() { return !!this.game && !this.game.over; }
+  get stage() { return !this.members.length ? 'empty' : this.playing ? 'game' : this.game ? 'over' : 'waiting'; }
+  summary() {
+    const h = this.members.find(m => m.id === this.host);
+    return { id: this.id, game: this.kind.id, name: this.name, stage: this.stage, count: this.members.length, capacity: this.capacity, locked: !!this.pw, host: h ? h.name : null, players: this.members.filter(m => !m.bot).map(m => m.name) };
+  }
+  setPw(pw) { const v = typeof pw === 'string' ? pw.slice(0, 32) : ''; const salt = crypto.randomBytes(8); this.pw = v ? { salt, hash: hashPw(v, salt) } : null; }
+  checkPw(pw) { if (this.pw && !crypto.timingSafeEqual(hashPw(String(pw || '').slice(0, 32), this.pw.salt), this.pw.hash)) fail('房間密碼錯誤'); }
   add(name, isBot) {
-    if (this.members.length >= 7) throw new RuleError('房間已滿（最多 7 人）');
-    if (this.game && !this.game.over) throw new RuleError('遊戲進行中，請等這一場結束');
-    if (this.members.some(m => m.name === name)) throw new RuleError('這個暱稱已經有人用了');
-    const m = { id: crypto.randomBytes(6).toString('hex'), token: crypto.randomBytes(18).toString('hex'), name, bot: isBot, sock: null, total: 0, offAt: 0 };
+    if (this.playing) fail('遊戲進行中，無法加入');
+    if (this.members.length >= this.capacity) fail('房間人數已滿');
+    const m = { id: crypto.randomBytes(6).toString('hex'), name, bot: !!isBot, sock: null, total: 0, offAt: Date.now() };
     this.members.push(m);
     if (!this.host && !isBot) this.host = m.id;
     return m;
   }
-  remove(id) {
-    this.members = this.members.filter(m => m.id !== id);
-    this.fixHost();
+  remove(m) {
+    this.members = this.members.filter(x => x !== m);
+    if (!this.members.some(x => !x.bot)) return this.reset();
+    this.fixHost(true);
   }
-  fixHost() {
+  fixHost(now) {
     const h = this.members.find(m => m.id === this.host);
-    if (h && (h.sock || Date.now() - h.offAt < 30000)) return;
+    if (h && (h.sock || (!now && Date.now() - h.offAt < 30000))) return;
     const o = this.members.find(m => !m.bot && m.sock);
-    if (o) this.host = o.id; else if (!h) this.host = null;
+    if (o) { this.host = o.id; this.say('', `房主轉移給 ${o.name}`, 1); } else if (!h) this.host = (this.members.find(m => !m.bot) || {}).id || null;
   }
   say(name, text, sys) { this.chat.push({ id: this.chatId++, name, text, sys }); if (this.chat.length > 200) this.chat.shift(); }
   start() {
     if (this.game && !this.game.over) throw new RuleError('遊戲已經開始');
-    if (this.members.length < 4) throw new RuleError('至少要 4 人（可以加入電腦玩家）');
+    if (this.members.length < this.kind.min) fail(`至少要 ${this.kind.min} 人（可以加入電腦玩家）`);
     this.game = new Game(this.members, rng);
-    this.gameNo++; this.scored = false; this.key = '';
+    this.gameNo++; this.scored = false; this.key = ''; this.idleAt = 0;
+    for (const m of this.members) m.proxy = false;
   }
   // 時限：回合中等別人回應時，回合的時間會暫停
   clock() {
@@ -78,18 +99,30 @@ class Room {
     const now = Date.now(), turn = `${this.gameNo}:${g.turnNo}`;
     if (this.turnKey !== turn) { this.turnKey = turn; this.left = this.turnSec * 1000; }
     else if (this.key.endsWith(':') && this.deadline) this.left = Math.max(20000, this.deadline - now);
-    this.key = key; this.keyAt = now;
+    this.key = key;
     this.deadline = !this.turnSec ? 0 : now + (q ? (q.kind === 'offer' ? 60000 : 30000) : this.left);
+  }
+  // 這個座位現在由電腦操作嗎：電腦玩家、自己開啟代打、按了離開、或離線太久
+  auto(m) { return m.bot || m.proxy || (!m.sock && (m.left || Date.now() - m.offAt > AWAY_MS)); }
+  setBots(n) {
+    const bots = this.members.filter(m => m.bot);
+    if (!Number.isInteger(n) || n < 0 || n > BOT_NAMES.length) fail('電腦人數不正確');
+    if (this.members.length - bots.length + n > this.capacity) fail('房間人數已滿');
+    for (const b of bots.slice(n)) this.remove(b);
+    for (let i = bots.length; i < n; i++) this.add(BOT_NAMES.map(x => '電腦' + x).find(x => !this.members.some(m => m.name === x)), true);
   }
   actor() { const g = this.game; return this.members.find(m => m.id === (g.pending ? g.pending.pid : g.cur.id)); }
   tick(now) {
     const g = this.game;
     if (!g || g.over) return;
-    const m = this.actor();
-    // 離線超過 60 秒的人自動用預設行動，避免卡住（不限時的房間也一樣）
-    const away = !m || (!m.bot && !m.sock && now - Math.max(m.offAt, this.keyAt || 0) > (now - m.offAt > 60000 ? 5000 : 60000));
-    if (away || (this.deadline && now > this.deadline + 500 && !(m && m.bot))) { g.timeout(); this.push(); return; }
-    if (m && m.bot && now - (this.botAt || 0) >= BOT_MS) {
+    // 沒有任何真人在線：整局暫停（電腦也不動），有人回來再繼續
+    if (!this.members.some(m => m.sock)) { this.idleAt = this.idleAt || now; return; }
+    if (this.idleAt) { if (this.deadline) this.deadline += now - this.idleAt; this.idleAt = 0; this.push(); }
+    const autos = this.members.filter(m => !m.bot && this.auto(m)).map(m => m.id).join();
+    if (autos !== this.autos) { this.autos = autos; this.push(); }
+    const m = this.actor(), ai = m && this.auto(m);
+    if (!m || (!ai && this.deadline && now > this.deadline + 500)) { g.timeout(); this.push(); return; }
+    if (ai && now - (this.botAt || 0) >= BOT_MS) {
       this.botAt = now;
       const v = g.view(m.id);
       try {
@@ -102,7 +135,6 @@ class Room {
     }
   }
   push() {
-    this.seen = Date.now();
     const g = this.game;
     if (g && g.over && !this.scored) {
       this.scored = true;
@@ -110,28 +142,38 @@ class Room {
     }
     this.clock();
     for (const m of this.members) if (m.sock) m.sock.emit('state', this.view(m));
+    roomsChanged();
   }
   view(m) {
+    const game = this.game ? this.game.view(m.id) : null;
+    if (m.proxy && game && game.me) { game.pending = null; game.me.legal = null; } // 代打中：不能操作，也不跳詢問
     return {
-      code: this.code, you: m.id, host: this.host, turnSec: this.turnSec, gameNo: this.gameNo,
-      members: this.members.map(x => ({ id: x.id, name: x.name, bot: !!x.bot, on: x.bot || !!x.sock, total: x.total })),
+      id: this.id, name: this.name, locked: !!this.pw, capacity: this.capacity, min: this.kind.min, max: this.kind.max, you: m.id, host: this.host, turnSec: this.turnSec, gameNo: this.gameNo,
+      members: this.members.map(x => ({ id: x.id, name: x.name, bot: !!x.bot, on: x.bot || !!x.sock, ai: this.playing && !x.bot && !!this.auto(x), total: x.total })),
       left: this.deadline ? Math.max(0, this.deadline - Date.now()) : null,
-      chat: this.chat.slice(-100), game: this.game ? this.game.view(m.id) : null,
+      chat: this.chat.slice(-100), proxy: !!m.proxy, game,
     };
   }
 }
 
+const rooms = new Map(GAMES.flatMap(g => ['一號房', '二號房', '三號房'].map((n, i) => { const r = new Room(`${g.id}${i + 1}`, g, n); return [r.id, r]; })));
+function out(m) { const u = users.get(m.name); if (u) u.room = null; const k = m.sock; m.sock = null; if (k) k.emit('state', null); }
+let lastRooms = '', roomsTimer = null;
+const roomList = () => [...rooms.values()].map(r => r.summary());
+function roomsChanged() {
+  if (roomsTimer) return;
+  roomsTimer = setImmediate(() => { roomsTimer = null; const j = JSON.stringify(roomList()); if (j !== lastRooms) { lastRooms = j; io.to('in').emit('rooms', JSON.parse(j)); } });
+}
+// 這個人還佔著座位的房間（遊戲中按離開的人仍是那局的玩家）
+const seatOf = name => { for (const r of rooms.values()) { const m = r.members.find(x => !x.bot && x.name === name); if (m) return { r, m }; } return null; };
+
 io.on('connection', sock => {
-  let room = null, me = null, tokens = 20, last = Date.now();
-  const attach = (r, m) => {
-    if (m.sock && m.sock !== sock) { m.sock.emit('replaced'); m.sock.disconnect(true); }
-    room = r; me = m; m.sock = sock; m.offAt = 0;
-    r.fixHost(); r.push();
-    return { code: r.code, token: m.token };
-  };
-  const need = () => { if (!room || !me || me.sock !== sock) throw new RuleError('請先加入房間'); };
-  const host = () => { need(); if (room.host !== me.id) throw new RuleError('只有房主可以操作'); };
-  const idle = () => { if (room.game && !room.game.over) throw new RuleError('遊戲進行中'); };
+  let me = null, tokens = 20, last = Date.now(), tries = 0;
+  const user = () => { const u = me && users.get(me); if (!u || u.sock !== sock) fail('請重新登入'); return u; };
+  const here = () => { const u = user(), r = u.room && rooms.get(u.room), m = r && r.members.find(x => !x.bot && x.name === me); if (!m || m.sock !== sock) fail('你不在房間裡'); return { u, r, m }; };
+  const host = () => { const x = here(); if (x.r.host !== x.m.id) fail('只有房主可以操作'); if (x.r.playing) fail('遊戲進行中'); return x; };
+  const target = (r, id) => r.members.find(x => x.id === id) || fail('找不到這個人');
+  const sit = (u, r, m) => { u.room = r.id; m.sock = sock; m.offAt = 0; m.left = false; r.fixHost(); r.push(); };
   const on = (ev, fn) => sock.on(ev, (data, ack) => {
     const reply = typeof ack === 'function' ? ack : () => {};
     const now = Date.now(); tokens = Math.min(20, tokens + (now - last) / 150); last = now;
@@ -141,69 +183,112 @@ io.on('connection', sock => {
       reply({ error: e instanceof RuleError ? e.message : '發生錯誤，請再試一次' });
     }
   });
-  const name = d => cleanName(d.name) || (() => { throw new RuleError('請輸入暱稱'); })();
+  const enter = u => {
+    if (me && me !== u.name) fail('請先登出');
+    if (u.sock && u.sock !== sock) { const o = u.sock; u.sock = null; o.emit('kicked', '你的帳號已在其他裝置或分頁登入'); o.disconnect(true); }
+    u.sock = sock; u.seen = Date.now(); me = u.name;
+    sock.join('in');
+    sock.emit('rooms', roomList());
+    const s = seatOf(me);
+    if (s) sit(u, s.r, s.m); else { u.room = null; sock.emit('state', null); }
+    return { name: me, token: u.token, room: s ? s.r.id : null, game: s ? s.r.kind.id : null };
+  };
 
+  on('login', d => {
+    const n = checkName(d.name), pw = d.password;
+    if (typeof pw !== 'string' || !pw) fail('請輸入斷線重連密碼');
+    if (pw.length > 32) fail('密碼最多 32 個字元');
+    if (++tries > 10) fail('嘗試太多次了，請重新整理頁面再試');
+    let u = users.get(n);
+    if (u) { if (!crypto.timingSafeEqual(hashPw(pw, u.salt), u.hash)) fail('這個暱稱有人使用了，或密碼錯誤'); } else {
+      if (users.size >= 2000) fail('目前人數太多，請稍後再試');
+      const salt = crypto.randomBytes(8);
+      u = { name: n, salt, hash: hashPw(pw, salt), token: crypto.randomBytes(24).toString('hex'), sock: null, room: null, seen: Date.now() };
+      users.set(n, u);
+    }
+    const r = enter(u); tries = 0; return r;
+  });
+  // 重新整理或斷線後自動登入。soft：新分頁沿用舊登入，若原分頁還開著就不搶
+  on('auto', d => {
+    const u = users.get(String(d.name));
+    if (!u || typeof d.token !== 'string' || d.token !== u.token) fail('請重新登入');
+    if (d.soft && u.sock && u.sock !== sock) fail('busy');
+    return enter(u);
+  });
+  on('logout', () => {
+    const u = user(), s = seatOf(me);
+    if (s) { if (s.r.playing) fail('你還有一局遊戲在進行，結束後才能登出'); out(s.m); s.r.say('', `${me} 離開房間`, 1); s.r.remove(s.m); s.r.push(); }
+    users.delete(u.name); sock.leave('in'); me = null;
+  });
   on('create', d => {
-    if (room) throw new RuleError('你已經在房間裡');
-    if (rooms.size >= 200) throw new RuleError('房間太多了，請稍後再試');
-    const n = name(d), r = new Room(newCode());
-    rooms.set(r.code, r);
-    return attach(r, r.add(n));
+    const u = user(), r = rooms.get(d.room) || fail('找不到房間');
+    if (seatOf(me)) fail('你還在另一個房間裡，請先回到那個房間');
+    if (r.members.length) fail('這個房間已經有人建立了');
+    r.reset(); r.name = clean(d.name, 16) || r.defName; r.setPw(d.password);
+    const m = r.add(me); r.say('', `${me} 建立了房間`, 1); sit(u, r, m);
   });
   on('join', d => {
-    if (room) throw new RuleError('你已經在房間裡');
-    const r = rooms.get(String(d.code || '').trim().toUpperCase());
-    if (!r) throw new RuleError('找不到這個房間');
-    const m = r.add(name(d));
-    r.say('', `${m.name} 加入房間`, 1);
-    return attach(r, m);
-  });
-  on('resume', d => {
-    const r = rooms.get(String(d.code || '').toUpperCase()), m = r && r.members.find(x => !x.bot && x.token === d.token);
-    if (!m) throw new RuleError('房間已經不存在');
-    return attach(r, m);
+    const u = user(), r = rooms.get(d.room) || fail('找不到房間'), s = seatOf(me);
+    if (s) { if (s.r !== r) fail('你還在另一個房間裡，請先回到那個房間'); return void sit(u, r, s.m); }
+    if (!r.members.length) fail('房間尚未建立');
+    if (r.playing) fail('遊戲進行中，無法加入');
+    r.checkPw(d.password);
+    const m = r.add(me); r.say('', `${me} 加入房間`, 1); sit(u, r, m);
   });
   on('leave', () => {
-    need(); idle();
-    const r = room, m = me;
-    room = me = null; m.sock = null;
-    r.remove(m.id); r.say('', `${m.name} 離開房間`, 1);
+    const { r, m } = here();
+    out(m); m.offAt = Date.now();
+    if (r.playing) { m.left = true; r.say('', `${me} 離開了遊戲畫面，先由電腦代打`, 1); r.fixHost(true); } else { r.say('', `${me} 離開房間`, 1); r.remove(m); }
     r.push();
   });
-  on('bot', () => {
-    host(); idle();
-    const n = BOT_NAMES.map(x => '電腦' + x).find(x => !room.members.some(m => m.name === x));
-    if (!n) throw new RuleError('電腦玩家已達上限');
-    room.add(n, true); room.push();
+  on('bots', d => { const { r } = host(); r.setBots(d.count); r.push(); });
+  on('proxy', d => {
+    const { r, m } = here(), want = !!d.on;
+    if (!r.playing) fail('遊戲進行中才能使用電腦代打');
+    if (want === !!m.proxy) return;
+    m.proxy = want;
+    if (!want && r.deadline) r.deadline = Math.max(r.deadline, Date.now() + 20000); // 接回來時至少有 20 秒
+    r.say('', want ? `${me} 開啟電腦代打` : `${me} 取消電腦代打，自己操作`, 1); r.push();
   });
   on('kick', d => {
-    host(); idle();
-    const m = room.members.find(x => x.id === d.id);
-    if (!m || m === me) throw new RuleError('不能移除這個人');
-    if (m.sock) { m.sock.emit('kicked'); m.sock.disconnect(true); }
-    room.remove(m.id); room.push();
+    const { r, m } = host(), t = target(r, d.id);
+    if (t === m) fail('不能移除自己');
+    if (t.sock) { t.sock.emit('notice', '你被房主移出房間'); out(t); }
+    r.say('', `${t.name} 被移出房間`, 1); r.remove(t); r.push();
   });
-  on('opts', d => { host(); idle(); if (LIMITS.includes(d.turnSec)) room.turnSec = d.turnSec; room.push(); });
-  on('start', () => { host(); room.start(); room.push(); });
-  on('act', d => { need(); if (!room.game) throw new RuleError('遊戲還沒開始'); room.game.act(me.id, d); room.push(); });
-  on('respond', d => { need(); if (!room.game) throw new RuleError('遊戲還沒開始'); room.game.respond(me.id, d.id, d.r); room.push(); });
-  on('chat', d => { need(); const t = String(d.text || '').trim().slice(0, 200); if (t) { room.say(me.name, t); room.push(); } });
+  on('transfer', d => { const { r } = host(), t = target(r, d.id); if (t.bot || !t.sock) fail('只能轉移給在線的玩家'); r.host = t.id; r.say('', `房主轉移給 ${t.name}`, 1); r.push(); });
+  on('opts', d => {
+    const { r } = host();
+    if (LIMITS.includes(d.turnSec)) r.turnSec = d.turnSec;
+    if (Number.isInteger(d.capacity)) { if (d.capacity < Math.max(r.kind.min, r.members.length) || d.capacity > r.kind.max) fail('人數上限不能低於目前人數'); r.capacity = d.capacity; }
+    if (typeof d.name === 'string') r.name = clean(d.name, 16) || r.defName;
+    if (typeof d.password === 'string') r.setPw(d.password);
+    r.push();
+  });
+  on('start', () => { const { r } = host(); r.start(); r.push(); });
+  on('act', d => { const { r, m } = here(); if (!r.game) fail('遊戲還沒開始'); if (m.proxy) fail('電腦代打中，請先取消代打'); r.game.act(m.id, d); r.push(); });
+  on('respond', d => { const { r, m } = here(); if (!r.game) fail('遊戲還沒開始'); if (m.proxy) fail('電腦代打中，請先取消代打'); r.game.respond(m.id, d.id, d.r); r.push(); });
+  on('chat', d => { const { r } = here(), t = String(d.text || '').trim().slice(0, 200); if (t) { r.say(me, t); r.push(); } });
   sock.on('disconnect', () => {
-    if (me && me.sock === sock) { me.sock = null; me.offAt = Date.now(); room.push(); }
+    const u = me && users.get(me);
+    if (!u || (u.sock && u.sock !== sock)) return;
+    u.sock = null; u.seen = Date.now();
+    const s = seatOf(me);
+    if (s && s.m.sock === sock) { s.m.sock = null; s.m.offAt = Date.now(); s.r.push(); }
   });
 });
 
 setInterval(() => {
   const now = Date.now();
   for (const r of rooms.values()) {
+    if (!r.members.length) continue;
     try { r.tick(now); } catch (e) { console.error('tick', e); }
     const h = r.host; r.fixHost(); if (h !== r.host) r.push();
-    // 等待房間離線 2 分鐘就移除；全員離線 15 分鐘關閉房間
-    if (!r.game || r.game.over) for (const m of [...r.members]) if (!m.bot && !m.sock && now - m.offAt > 120000) { r.remove(m.id); r.push(); }
-    const humans = r.members.filter(m => !m.bot);
-    if (!humans.length || humans.every(m => !m.sock && now - m.offAt > 900000)) rooms.delete(r.code);
+    if (!r.playing) for (const m of [...r.members]) if (!m.bot && !m.sock && now - m.offAt > WAIT_OFF_MS) { r.remove(m); r.push(); }
+    if (r.members.length && r.members.every(m => m.bot || (!m.sock && now - m.offAt > GAME_OFF_MS))) { r.reset(); roomsChanged(); }
   }
+  for (const [n, u] of users) if (!u.sock && now - u.seen > 1800000 && !seatOf(n)) users.delete(n);
 }, 250).unref();
 
 if (require.main === module) server.listen(process.env.PORT || 3000, () => console.log(`病毒殭屍 http://localhost:${server.address().port}`));
-module.exports = { server, rooms, io };
+module.exports = { server, rooms, users, io };

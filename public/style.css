@@ -31,6 +31,23 @@ a{color:var(--green)}
 .members li span:first-of-type{flex:1}
 .dot{width:10px;height:10px;border-radius:50%;background:#a5a89f;flex:none}.dot.on{background:#2f9b6c}
 
+.count{display:inline-flex;align-items:center;gap:10px}.count b{font:700 24px/1 var(--serif);min-width:1.2em;text-align:center}.count button{min-width:44px;font-size:20px;line-height:1}
+
+/* 登入、選遊戲、大廳 */
+.home.login{max-width:460px;gap:0}.home.login .crew{border-bottom:0}.home.login .box{padding:22px}.home.login h1{font-size:46px}
+.home .row label{display:flex;align-items:center;gap:7px}
+#app>.bar{position:sticky;top:0;z-index:5;margin:0}#app>.bar .turn{min-width:0}
+.who{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:9em}
+.games,.rooms{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:18px}
+.games{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),400px))}
+.gcard{padding:0;border:4px solid var(--ink);text-align:left;font-weight:400;display:grid;align-content:start}
+.gcard img{width:100%;height:190px;object-fit:cover;object-position:20% 60%;display:block;border-bottom:4px solid var(--ink)}
+.gt{display:grid;gap:4px;padding:14px;justify-items:start}.gt b{font:700 28px/1.2 var(--serif)}
+.room h2{display:flex;gap:8px;align-items:center;font-size:23px;overflow-wrap:anywhere}
+.room.st-game{background:#dcc9be}.room.st-waiting,.room.st-over{background:#dbe5d3}
+.cnt{font:700 36px/1 var(--serif)}.cnt small{font-size:15px}
+.pairs{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}.pairs div{display:flex;gap:4px}.pairs img{width:50%;min-width:0;border:2px solid var(--ink)}
+
 /* 遊戲 */
 .game{display:grid;grid-template-columns:minmax(0,1fr) 330px;grid-template-rows:auto minmax(0,1fr) auto;height:100dvh;gap:8px;padding:8px}
 .bar{grid-column:1/-1;display:flex;align-items:center;gap:12px;background:var(--ink);color:#fff;padding:6px 12px;flex-wrap:wrap}
@@ -111,7 +128,7 @@ svg .turnring{fill:none;stroke:#f0a020;stroke-width:8;animation:pulse 1.4s infin
 
 @media (max-width:860px){
   .game{display:flex;flex-direction:column;height:auto;min-height:100dvh;gap:6px;padding:6px}
-  .bar{position:sticky;top:0;z-index:5;gap:4px 10px;margin:-6px -6px 0}.bar h1{display:none}.rounds i{width:19px}
+  .bar{position:sticky;top:0;z-index:5;gap:4px 10px;margin:-6px -6px 0}.game .bar h1{display:none}.rounds i{width:19px}
   .side{display:contents}
   .pl{order:1;display:flex;overflow-x:auto;max-height:none;padding:3px}
   .p{width:158px}.p .st{min-height:20px}
