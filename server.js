@@ -1,5 +1,6 @@
 'use strict';
 const http = require('http');
+const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const express = require('express');
@@ -17,7 +18,10 @@ const BOT_MS = Number(process.env.BOT_MS || 1100);
 app.disable('x-powered-by');
 app.get('/health', (_, res) => res.send('ok'));
 // 前端畫圖需要的公開資料（牌名、地圖），不含任何牌局內容
+// 網頁版本：更新網站後，還開著舊網頁的人重新連上時會自動重新整理
+const VERSION = crypto.createHash('sha1').update(['app.js', 'map-art.js', 'scenes.js', 'style.css', 'index.html'].map(f => fs.readFileSync(path.join(__dirname, 'public', f))).join('')).digest('hex').slice(0, 10);
 app.get('/data.js', (_, res) => res.type('js').send(`window.DATA=${JSON.stringify({
+  v: VERSION,
   floors: M.FLOORS, cells: M.cells, doors: M.doors, stairs: M.stairs, spots: M.spots, exits: M.exits, roles: D.ROLES,
   cards: Object.fromEntries(Object.entries(D.CARDS).map(([k, v]) => [k, v[0]])),
   types: Object.fromEntries(Object.entries(D.CARDS).map(([k, v]) => [k, v[2]])),
@@ -190,6 +194,7 @@ const seatOf = name => { for (const r of rooms.values()) { const m = [...r.membe
 
 io.on('connection', sock => {
   let me = null, tokens = 20, last = Date.now(), tries = 0;
+  sock.emit('ver', VERSION);
   const user = () => { const u = me && users.get(me); if (!u || u.sock !== sock) fail('請重新登入'); return u; };
   const here = () => { const u = user(), r = u.room && rooms.get(u.room), m = r && [...r.members, ...r.specs].find(x => !x.bot && x.name === me); if (!m || m.sock !== sock) fail('你不在房間裡'); return { u, r, m }; };
   const host = () => { const x = here(); if (x.r.host !== x.m.id) fail('只有房主可以操作'); if (x.r.playing) fail('遊戲進行中'); return x; };

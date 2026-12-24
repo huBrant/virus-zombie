@@ -146,6 +146,7 @@ svg .turnring{fill:none;stroke:#f0a020;stroke-width:8;animation:pulse 1.4s infin
 .minec img,.hand img{height:118px;display:block;border-radius:4px;border:2px solid var(--ink)}
 .dockr{min-width:0;display:grid;gap:6px}
 .acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center;min-height:40px}
+.acts .steps{display:grid;line-height:1.35;flex:1 1 100%;grid-template-columns:auto 1fr;gap:0 12px}.acts .steps b{color:var(--green)}
 .acts .hint{font-weight:600}
 .hand{display:flex;gap:4px;overflow-x:auto;padding:3px}
 .hand img{height:96px}@media (hover:hover){.hand button:hover{transform:translateY(-3px);background:none}}
@@ -181,7 +182,7 @@ svg .turnring{fill:none;stroke:#f0a020;stroke-width:8;animation:pulse 1.4s infin
   .side{display:contents}
   .pl{order:1;display:flex;overflow-x:auto;max-height:none;padding:3px}
   .p{width:178px}.p .st{min-height:20px}
-  .mapwrap{order:2;display:block}svg.map{height:auto;max-height:60dvh}.where{flex-direction:row;gap:10px;align-items:center;margin-bottom:4px}.where .mini{width:150px}.ctrl{width:auto;overflow:visible}.floors button{flex:1}
+  .mapwrap{order:2;display:block}svg.map{height:auto;max-height:60dvh}.where{flex-direction:row;gap:10px;align-items:center;margin-bottom:4px}.where .mini{width:150px}.ctrl{width:auto;overflow:visible}.nowbox.mine{display:none}.floors button{flex:1}
   /* 按鈕列黏在畫面下方，地圖再高也按得到 */
   .dock,.dockr{display:contents}.dock.watching{display:contents}.acts{order:3;position:sticky;bottom:0;z-index:4;background:var(--bg);border-top:2px solid var(--ink);margin:0 -6px;padding:6px}
   .dockr>.row,.hand{order:4}.minec{order:5}

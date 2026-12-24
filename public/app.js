@@ -290,7 +290,7 @@ function nowPanel() {
   return h('div.nowbox', { class: mineTurn ? 'mine' : '' },
     who(cur, g.over ? '遊戲結束' : mineTurn ? '輪到你了' : `輪到 ${cur.name}`, now),
     !g.over && g.waiting !== g.current && h('div.w-sel', {}, h('b', {}, g.waiting === S.you ? '等你回應' : `等 ${P(g.waiting).name} 回應…`)),
-    last && last !== cur && (mineTurn || !now.length) && k > 0 && who(last, `上一位 ${last.name}`, cut[k - 1]),
+    last && last !== cur && (mineTurn ? !me().out && !G().me.moved && !G().me.acted && innerWidth > 860 : !now.length) && k > 0 && who(last, `上一位 ${last.name}`, cut[k - 1]),
     canCam() && h('div.floors', {}, [['me', '看我的位置'], ['cur', '看輪到的人']].map(([c, t]) => btn(t, () => { cam = c; place = null; render(); }, cam === c ? 'sel' : '', { 'aria-pressed': cam === c }))));
 }
 // 小地圖：現在看的房間、走得到的房間、所有人的位置。點一下切換
@@ -384,7 +384,7 @@ function onMap(cells, text, f) { if (cells.length === 1) return f(cells[0]); set
 // 走樓梯：直接走到另一頭
 function stairBtn(c, out) {
   const l = L(), to = STAIR.get(c), F = D.floors[D.cells[to].f].name;
-  if (l.moves.includes(to)) out.push(btn(`${up(c)} 走樓梯到${F}${D.cells[to].room}（${l.dist[to]} 步）`, () => act({ type: 'move', cell: to }), 'go'));
+  if (l.moves.includes(to)) out.push(btn(`${up(c)} 走樓梯到${F}${D.cells[to].room}（走 ${l.dist[to]} 步，走完剩 ${l.max - l.dist[to]} 步）`, () => act({ type: 'move', cell: to }), 'go'));
   else if (l.max && G().players.some(p => p.pos === to)) out.push(h('span.hint', {}, `樓梯另一頭（${D.cells[to].room}）有人站著`));
 }
 function actions() {
@@ -401,7 +401,7 @@ function actions() {
   const a = [], z = [];
   if (sel !== null) {
     const who = g.players.find(p => p.pos === sel), wall = l.wallMoves.includes(sel);
-    if (l.moves.includes(sel) || wall) z.push(btn(`${wall ? '穿牆移動到這裡' : '移動到這裡'}（${l.dist[sel]} 步${g.traps.includes(sel) ? '，會踩到捕獸夾' : ''}）`, () => act({ type: 'move', cell: +sel }), 'go'));
+    if (l.moves.includes(sel) || wall) z.push(btn(`${wall ? '穿牆移動到這裡' : '移動到這裡'}（走 ${l.dist[sel]} 步，${g.traps.includes(sel) ? '會踩到捕獸夾停下' : `走完剩 ${l.max - l.dist[sel]} 步`}）`, () => act({ type: 'move', cell: +sel }), 'go'));
     if (STAIR.has(sel)) stairBtn(sel, z);
     if (l.takes.includes(sel)) z.push(btn('拿這個標誌', () => takeAt(sel), 'go'));
     if (l.piles.includes(sel)) z.push(btn('撿起這堆牌', () => act({ type: 'pickup', cell: sel }), 'go'));
@@ -424,7 +424,7 @@ function actions() {
   if (l.ability) { const r = D.roles[me().role][m.zombie ? 'z' : 'h']; a.push(btn(`能力：${r[0]}`, () => useIt(l.ability, r[0], { type: 'ability' }), '', { title: r[2] })); }
   if (l.unrope) a.push(btn('拆除繩索', () => act({ type: 'unrope' })));
   if (l.flip) a.push(btn('現身', () => confirmBox('要現身嗎？', '大家都會知道你是殭屍。之後不能拿取、交易、用武器和大部分道具，也不能翻回來，但可以用殭屍能力。', '現身', () => act({ type: 'reveal' }))));
-  return [h('span.hint', {}, l.moves.length ? `${m.moved ? '還能走' : '可走'} ${l.max} 步，點綠色格子` : m.moved ? (l.max ? '沒有地方可以走' : '移動用完了') : '這回合不能移動', m.acted ? '・已行動' : ''), ...a,
+  return [h('span.steps', {}, h('b', {}, l.halt ? '踩到捕獸夾，這回合不能再走' : l.max ? `移動：還剩 ${l.max} 步${l.used ? `（已走 ${l.used} 步）` : ''}` : l.used ? `移動：${l.used} 步都走完了` : '移動：這回合不能移動'), l.moves.length ? h('span', {}, '點綠色格子走') : l.max > 0 && h('span', {}, '旁邊沒有空格可以走'), h('span', {}, m.acted ? '行動：這回合用過了' : '行動：還能做 1 次')), ...a,
     back, btn('結束回合', () => (!m.moved && !m.acted ? confirmBox('直接結束回合？', '你還沒有移動，也沒有行動。', '結束回合', () => act({ type: 'end' }), 'go') : act({ type: 'end' })))];
 }
 function dock() {
@@ -436,6 +436,16 @@ function dock() {
     h('div.row', {}, h('span.me', { class: m.zombie ? 'zz' : 'hh' }, m.king ? '你是殭屍王' : m.zombie ? '你是殭屍' : '你是人類'), lim > 0 && lim < 9 && (!m.zombie || p.revealed) && h('span.muted', {}, `${r[m.zombie ? 'z' : 'h'][0]}剩 ${n} 次`), m.vaccine && !m.zombie && h('span.tag.g', {}, '已抵銷過病毒'), m.slayer && !m.zombie && h('span.tag.g', {}, '已殺過殭屍'), !S.proxy && !g.over && !p.out && btn('電腦代打', () => proxy(true), 'link')),
     h('div.hand', {}, m.hand.map(c => btn([cardImg(c.k), m.press && m.press.card === c.id && h('span.tag.y.press', {}, '壓著')], () => showCard(c), l && l.cards[c.id] ? 'can' : '')), !m.hand.length && h('span.muted', {}, '沒有手牌'))));
 }
+// 手機：輪到你、走動、行動或切換地圖後，自動捲到整張地圖都看得到，不會被下方按鈕列蓋住
+let viewKey = '';
+function showMap() {
+  if (innerWidth > 860 || !L()) { viewKey = ''; return; }
+  const { lv, room } = look(), k = [gid(), G().turnNo, me().pos, G().me.acted, lv, room.name].join();
+  if (k === viewKey) return;
+  viewKey = k;
+  const r = $('svg.map').getBoundingClientRect(), top = $('.bar').getBoundingClientRect().bottom + 4, end = $('.acts').getBoundingClientRect().top - 4;
+  if (r.bottom > end) scrollBy(0, Math.min(r.bottom - end, r.top - top)); else if (r.top < top) scrollBy(0, r.top - top);
+}
 function game() {
   const g = G(), keep = $('.hand') ? $('.hand').scrollLeft : 0, plx = $('.pl') ? $('.pl').scrollLeft : 0, typing = document.activeElement && document.activeElement.id === 'say';
   const lines = $('.lines'), up = lines && lines.scrollHeight - lines.scrollTop - lines.clientHeight > 60 ? lines.scrollTop : null, y = scrollY;
@@ -446,7 +456,7 @@ function game() {
     mapView(), h('div.side', {}, players(), talk()), dock()));
   $('.hand') && ($('.hand').scrollLeft = keep); $('.pl').scrollLeft = plx; scrollTalk(); if (up !== null) $('.lines').scrollTop = up;
   if (typing && $('#say')) { const e = $('#say'); e.focus(); e.setSelectionRange(e.value.length, e.value.length); }
-  scrollTo(0, y); clock();
+  scrollTo(0, y); showMap(); clock();
   document.title = mine ? '● 輪到你了 - 病毒殭屍' : '病毒殭屍';
 }
 
@@ -557,6 +567,7 @@ sock.on('connect', () => {
     signedOut(e === 'busy' || !o.token ? '' : '伺服器重新啟動過，請重新登入');
   });
 });
+sock.on('ver', v => { if (v === D.v) return; try { if (sessionStorage.rv === v) return; sessionStorage.rv = v; } catch { return; } location.reload(); });
 sock.on('disconnect', () => U && toast('連線中斷，重新連線中…', 1));
 sock.on('kicked', t => { noAuto = true; store(sessionStorage, null); signedOut(t); sock.disconnect(); });
 // 免費伺服器 15 分鐘沒有流量會休眠；在房間裡時定期敲一下

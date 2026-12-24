@@ -269,7 +269,7 @@ class Game {
   // ---------- 合法行動 ----------
   legal(p) {
     if (this.over || this.pending || p !== this.cur || p.out) return null;
-    const L = { moves: [], wallMoves: [], takes: [], piles: [], weapons: {}, bite: [], trade: [], cards: {}, breaks: [], unrope: false, flip: p.zombie && !p.revealed, kingFlip: [], ability: null, mission: null, max: p.halt ? 0 : Math.max(0, this.moveMax(p) - p.steps), dist: {} }; // max 還能走幾步；dist 走到各格要幾步
+    const L = { moves: [], wallMoves: [], takes: [], piles: [], weapons: {}, bite: [], trade: [], cards: {}, breaks: [], unrope: false, flip: p.zombie && !p.revealed, kingFlip: [], ability: null, mission: null, max: p.halt ? 0 : Math.max(0, this.moveMax(p) - p.steps), used: p.steps, halt: p.halt, dist: {} }; // max 還能走幾步；dist 走到各格要幾步
     const act = !p.acted, hid = !p.revealed;
     if (L.max) {
       const wall = p.revealed && p.role === 'robber' && p.zUses > 0 ? 1 : 0;
