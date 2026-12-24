@@ -31,6 +31,7 @@ const BOT_NAMES = ['阿呆', '小骨', '夜貓', '老墓', '蝙蝠', '烏鴉'];
 const WAIT_OFF_MS = Number(process.env.WAIT_OFF_MS) || 120000; // 等待房間離線多久移出
 const AWAY_MS = Number(process.env.AWAY_MS) || 60000; // 遊戲中離線多久由電腦代打
 const GAME_OFF_MS = Number(process.env.GAME_OFF_MS) || 300000; // 遊戲中全員離線多久關閉房間
+const MAX_PEOPLE = 30; // 一個房間最多幾人（含觀戰）
 const clean = (t, n) => String(t || '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g, '').trim().slice(0, n);
 const fail = msg => { throw new RuleError(msg); };
 const rng = () => crypto.randomInt(2 ** 32) / 2 ** 32;
@@ -52,14 +53,14 @@ function checkName(v) {
 class Room {
   constructor(id, game, defName) { Object.assign(this, { id, kind: game, defName, chatId: 1, gameNo: 0 }); this.reset(); }
   reset() {
-    for (const m of this.members || []) if (m.sock) out(m);
-    Object.assign(this, { name: this.defName, members: [], host: null, pw: null, capacity: this.kind.max, turnSec: 180, game: null, chat: [], key: '', turnKey: '', deadline: 0, left: 0, scored: false });
+    for (const m of [...this.members || [], ...this.specs || []]) if (m.sock) out(m);
+    Object.assign(this, { name: this.defName, members: [], specs: [], watchOpen: false, host: null, pw: null, capacity: this.kind.max, turnSec: 180, game: null, chat: [], key: '', turnKey: '', deadline: 0, left: 0, scored: false });
   }
   get playing() { return !!this.game && !this.game.over; }
   get stage() { return !this.members.length ? 'empty' : this.playing ? 'game' : this.game ? 'over' : 'waiting'; }
   summary() {
     const h = this.members.find(m => m.id === this.host);
-    return { id: this.id, game: this.kind.id, name: this.name, stage: this.stage, count: this.members.length, capacity: this.capacity, locked: !!this.pw, host: h ? h.name : null, players: this.members.filter(m => !m.bot).map(m => m.name) };
+    return { id: this.id, game: this.kind.id, name: this.name, stage: this.stage, count: this.members.length, capacity: this.capacity, locked: !!this.pw, watch: this.watchOpen, watchers: this.specs.length, host: h ? h.name : null, players: this.members.filter(m => !m.bot).map(m => m.name) };
   }
   setPw(pw) { const v = typeof pw === 'string' ? pw.slice(0, 32) : ''; const salt = crypto.randomBytes(8); this.pw = v ? { salt, hash: hashPw(v, salt) } : null; }
   checkPw(pw) { if (this.pw && !crypto.timingSafeEqual(hashPw(String(pw || '').slice(0, 32), this.pw.salt), this.pw.hash)) fail('房間密碼錯誤'); }
@@ -71,9 +72,24 @@ class Room {
     if (!this.host && !isBot) this.host = m.id;
     return m;
   }
+  // 觀戰者（specs）沒有座位：不參加這局，只收得到公開資訊，下一局可以坐下
+  addSpec(name) {
+    if (this.members.length + this.specs.length >= MAX_PEOPLE) fail('房間人數已滿');
+    const m = { id: crypto.randomBytes(6).toString('hex'), name, spec: true, bot: false, sock: null, total: 0, offAt: Date.now() };
+    this.specs.push(m);
+    return m;
+  }
+  seat(m, at = this.members.length) { this.specs = this.specs.filter(x => x !== m); m.spec = false; this.members.splice(at, 0, m); }
+  unseat(m) { this.members = this.members.filter(x => x !== m); m.spec = true; m.proxy = false; this.specs.push(m); }
   remove(m) {
+    if (m.spec) { this.specs = this.specs.filter(x => x !== m); return; }
     this.members = this.members.filter(x => x !== m);
-    if (!this.members.some(x => !x.bot)) return this.reset();
+    if (!this.members.some(x => !x.bot)) {
+      const o = !this.playing && this.specs.find(x => x.sock); // 玩家都走了、還有人在觀戰：由觀戰者坐下當房主
+      if (!o) return this.reset();
+      if (this.members.length >= this.capacity) this.members.pop();
+      this.seat(o, 0); this.say('', `${o.name} 坐下參加遊戲`, 1);
+    }
     this.fixHost(true);
   }
   fixHost(now) {
@@ -86,6 +102,10 @@ class Room {
   start() {
     if (this.game && !this.game.over) throw new RuleError('遊戲已經開始');
     if (this.members.length < this.kind.min) fail(`至少要 ${this.kind.min} 人（可以加入電腦玩家）`);
+    if (!this.watchOpen && this.specs.length) {
+      for (const m of this.specs) if (m.sock) { m.sock.emit('notice', '房主沒有開放觀戰，遊戲開始後已回到大廳'); out(m); }
+      this.specs = [];
+    }
     this.game = new Game(this.members, rng);
     this.gameNo++; this.scored = false; this.key = ''; this.idleAt = 0;
     for (const m of this.members) m.proxy = false;
@@ -141,7 +161,7 @@ class Room {
       for (const r of g.over.rows) { const m = this.members.find(m => m.id === r.id); if (m) m.total += r.score; }
     }
     this.clock();
-    for (const m of this.members) if (m.sock) m.sock.emit('state', this.view(m));
+    for (const m of [...this.members, ...this.specs]) if (m.sock) m.sock.emit('state', this.view(m));
     roomsChanged();
   }
   view(m) {
@@ -151,6 +171,7 @@ class Room {
       id: this.id, name: this.name, locked: !!this.pw, capacity: this.capacity, min: this.kind.min, max: this.kind.max, you: m.id, host: this.host, turnSec: this.turnSec, gameNo: this.gameNo,
       members: this.members.map(x => ({ id: x.id, name: x.name, bot: !!x.bot, on: x.bot || !!x.sock, ai: this.playing && !x.bot && !!this.auto(x), total: x.total })),
       left: this.deadline ? Math.max(0, this.deadline - Date.now()) : null,
+      watchOpen: this.watchOpen, spec: !!m.spec, watchers: this.specs.map(x => ({ id: x.id, name: x.name, on: !!x.sock })),
       chat: this.chat.slice(-100), proxy: !!m.proxy, game,
     };
   }
@@ -165,14 +186,15 @@ function roomsChanged() {
   roomsTimer = setImmediate(() => { roomsTimer = null; const j = JSON.stringify(roomList()); if (j !== lastRooms) { lastRooms = j; io.to('in').emit('rooms', JSON.parse(j)); } });
 }
 // 這個人還佔著座位的房間（遊戲中按離開的人仍是那局的玩家）
-const seatOf = name => { for (const r of rooms.values()) { const m = r.members.find(x => !x.bot && x.name === name); if (m) return { r, m }; } return null; };
+const seatOf = name => { for (const r of rooms.values()) { const m = [...r.members, ...r.specs].find(x => !x.bot && x.name === name); if (m) return { r, m }; } return null; };
 
 io.on('connection', sock => {
   let me = null, tokens = 20, last = Date.now(), tries = 0;
   const user = () => { const u = me && users.get(me); if (!u || u.sock !== sock) fail('請重新登入'); return u; };
-  const here = () => { const u = user(), r = u.room && rooms.get(u.room), m = r && r.members.find(x => !x.bot && x.name === me); if (!m || m.sock !== sock) fail('你不在房間裡'); return { u, r, m }; };
+  const here = () => { const u = user(), r = u.room && rooms.get(u.room), m = r && [...r.members, ...r.specs].find(x => !x.bot && x.name === me); if (!m || m.sock !== sock) fail('你不在房間裡'); return { u, r, m }; };
   const host = () => { const x = here(); if (x.r.host !== x.m.id) fail('只有房主可以操作'); if (x.r.playing) fail('遊戲進行中'); return x; };
-  const target = (r, id) => r.members.find(x => x.id === id) || fail('找不到這個人');
+  const seated = () => { const x = here(); if (x.m.spec) fail('你正在觀戰，不能操作'); return x; };
+  const target = (r, id) => [...r.members, ...r.specs].find(x => x.id === id) || fail('找不到這個人');
   const sit = (u, r, m) => { u.room = r.id; m.sock = sock; m.offAt = 0; m.left = false; r.fixHost(); r.push(); };
   const on = (ev, fn) => sock.on(ev, (data, ack) => {
     const reply = typeof ack === 'function' ? ack : () => {};
@@ -217,7 +239,7 @@ io.on('connection', sock => {
   });
   on('logout', () => {
     const u = user(), s = seatOf(me);
-    if (s) { if (s.r.playing) fail('你還有一局遊戲在進行，結束後才能登出'); out(s.m); s.r.say('', `${me} 離開房間`, 1); s.r.remove(s.m); s.r.push(); }
+    if (s) { if (s.r.playing && !s.m.spec) fail('你還有一局遊戲在進行，結束後才能登出'); out(s.m); s.r.say('', `${me} 離開房間`, 1); s.r.remove(s.m); s.r.push(); }
     users.delete(u.name); sock.leave('in'); me = null;
   });
   on('create', d => {
@@ -231,19 +253,32 @@ io.on('connection', sock => {
     const u = user(), r = rooms.get(d.room) || fail('找不到房間'), s = seatOf(me);
     if (s) { if (s.r !== r) fail('你還在另一個房間裡，請先回到那個房間'); return void sit(u, r, s.m); }
     if (!r.members.length) fail('房間尚未建立');
-    if (r.playing) fail('遊戲進行中，無法加入');
+    if (r.playing && !r.watchOpen) fail('遊戲進行中，房主沒有開放觀戰');
     r.checkPw(d.password);
+    if (r.playing || r.members.length >= r.capacity) { // 遊戲中或座位已滿：成為觀戰者
+      const m = r.addSpec(me); r.say('', `${me} 加入觀戰`, 1);
+      if (r.playing) for (const x of r.members) if (x.sock) x.sock.emit('notice', `${me} 加入觀戰`, true);
+      return void sit(u, r, m);
+    }
     const m = r.add(me); r.say('', `${me} 加入房間`, 1); sit(u, r, m);
   });
   on('leave', () => {
     const { r, m } = here();
     out(m); m.offAt = Date.now();
-    if (r.playing) { m.left = true; r.say('', `${me} 離開了遊戲畫面，先由電腦代打`, 1); r.fixHost(true); } else { r.say('', `${me} 離開房間`, 1); r.remove(m); }
+    if (r.playing && !m.spec) { m.left = true; r.say('', `${me} 離開了遊戲畫面，先由電腦代打`, 1); r.fixHost(true); } else { r.say('', `${me} 離開房間`, 1); r.remove(m); }
     r.push();
   });
+  on('spectate', d => { // 等待時選擇觀戰或坐下
+    const { r, m } = here(), want = !!d.on;
+    if (r.playing) fail('遊戲進行中不能更換');
+    if (want === !!m.spec) return;
+    if (want) { if (r.host === m.id) fail('房主要參加遊戲，請先轉移房主'); r.unseat(m); } else { if (r.members.length >= r.capacity) fail('座位已滿'); r.seat(m); }
+    r.say('', want ? `${me} 改為觀戰` : `${me} 坐下參加遊戲`, 1); r.push();
+  });
+  on('watch', d => { const { r } = host(), want = !!d.on; if (want === r.watchOpen) return; r.watchOpen = want; r.say('', want ? '房主開放觀戰' : '房主關閉觀戰', 1); r.push(); });
   on('bots', d => { const { r } = host(); r.setBots(d.count); r.push(); });
   on('proxy', d => {
-    const { r, m } = here(), want = !!d.on;
+    const { r, m } = seated(), want = !!d.on;
     if (!r.playing) fail('遊戲進行中才能使用電腦代打');
     if (want === !!m.proxy) return;
     m.proxy = want;
@@ -251,12 +286,16 @@ io.on('connection', sock => {
     r.say('', want ? `${me} 開啟電腦代打` : `${me} 取消電腦代打，自己操作`, 1); r.push();
   });
   on('kick', d => {
-    const { r, m } = host(), t = target(r, d.id);
+    const { r, m } = here(), t = target(r, d.id);
+    if (r.host !== m.id) fail('只有房主可以操作');
+    if (r.playing && !t.spec) fail('遊戲進行中只能移除觀戰者');
     if (t === m) fail('不能移除自己');
     if (t.sock) { t.sock.emit('notice', '你被房主移出房間'); out(t); }
     r.say('', `${t.name} 被移出房間`, 1); r.remove(t); r.push();
   });
-  on('transfer', d => { const { r } = host(), t = target(r, d.id); if (t.bot || !t.sock) fail('只能轉移給在線的玩家'); r.host = t.id; r.say('', `房主轉移給 ${t.name}`, 1); r.push(); });
+  on('transfer', d => { const { r, m } = host(), t = target(r, d.id); if (t.bot || !t.sock) fail('只能轉移給在線的玩家');
+    if (t.spec) { const at = r.members.indexOf(m); if (r.members.length >= r.capacity) { r.unseat(m); r.seat(t, at); } else r.seat(t); } // 房主一定要參加遊戲：座位滿了就互換
+    r.host = t.id; r.say('', `房主轉移給 ${t.name}`, 1); r.push(); });
   on('opts', d => {
     const { r } = host();
     if (LIMITS.includes(d.turnSec)) r.turnSec = d.turnSec;
@@ -266,9 +305,9 @@ io.on('connection', sock => {
     r.push();
   });
   on('start', () => { const { r } = host(); r.start(); r.push(); });
-  on('act', d => { const { r, m } = here(); if (!r.game) fail('遊戲還沒開始'); if (m.proxy) fail('電腦代打中，請先取消代打'); r.game.act(m.id, d); r.push(); });
-  on('respond', d => { const { r, m } = here(); if (!r.game) fail('遊戲還沒開始'); if (m.proxy) fail('電腦代打中，請先取消代打'); r.game.respond(m.id, d.id, d.r); r.push(); });
-  on('chat', d => { const { r } = here(), t = String(d.text || '').trim().slice(0, 200); if (t) { r.say(me, t); r.push(); } });
+  on('act', d => { const { r, m } = seated(); if (!r.game) fail('遊戲還沒開始'); if (m.proxy) fail('電腦代打中，請先取消代打'); r.game.act(m.id, d); r.push(); });
+  on('respond', d => { const { r, m } = seated(); if (!r.game) fail('遊戲還沒開始'); if (m.proxy) fail('電腦代打中，請先取消代打'); r.game.respond(m.id, d.id, d.r); r.push(); });
+  on('chat', d => { const { r, m } = here(); if (m.spec && r.playing) fail('觀戰中不能發言'); const t = String(d.text || '').trim().slice(0, 200); if (t) { r.say(me, t); r.push(); } });
   sock.on('disconnect', () => {
     const u = me && users.get(me);
     if (!u || (u.sock && u.sock !== sock)) return;
@@ -285,6 +324,7 @@ setInterval(() => {
     try { r.tick(now); } catch (e) { console.error('tick', e); }
     const h = r.host; r.fixHost(); if (h !== r.host) r.push();
     if (!r.playing) for (const m of [...r.members]) if (!m.bot && !m.sock && now - m.offAt > WAIT_OFF_MS) { r.remove(m); r.push(); }
+    for (const m of [...r.specs]) if (!m.sock && now - m.offAt > WAIT_OFF_MS) { r.remove(m); r.push(); }
     if (r.members.length && r.members.every(m => m.bot || (!m.sock && now - m.offAt > GAME_OFF_MS))) { r.reset(); roomsChanged(); }
   }
   for (const [n, u] of users) if (!u.sock && now - u.seen > 1800000 && !seatOf(n)) users.delete(n);
