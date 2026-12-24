@@ -10,7 +10,7 @@ test('4 位真人＋1 位電腦連線玩完一場，含斷線重連', { timeout:
   await new Promise(r => server.listen(0, r));
   const url = `http://localhost:${server.address().port}`;
   assert.equal(await (await fetch(url + '/health')).text(), 'ok');
-  for (const f of ['/', '/app.js', '/data.js', '/rules.html', '/img/map.webp']) assert.equal((await fetch(url + f)).status, 200, f);
+  for (const f of ['/', '/app.js', '/data.js', '/rules.html', '/map-art.js', '/img/card-trap.webp']) assert.equal((await fetch(url + f)).status, 200, f);
   for (const f of ['/server.js', '/game.js', '/../package.json']) assert.equal((await fetch(url + f)).status, 404, f);
   const make = () => { const s = io(url, { forceNew: true }); s.on('state', x => { s.state = x; }); return s; };
   const ask = (s, ev, d) => new Promise(r => s.emit(ev, d, r));

@@ -14,7 +14,7 @@ function setup(n = 4, round = 5) {
   g.traps.clear();
   let id = 900;
   g.give = (p, ...ks) => ks.map(k => { const c = { id: id++, k, got: 1 }; g.byId(p).hand.push(c); return c.id; });
-  g.turn = p => { g.turnIdx = g.byId(p).seat; Object.assign(g.byId(p), { moved: false, acted: false, bites: 0 }); };
+  g.turn = p => { g.turnIdx = g.byId(p).seat; Object.assign(g.byId(p), { moved: false, steps: 0, halt: false, acted: false, bites: 0 }); };
   g.ans = r => g.respond(g.pending.pid, g.pending.id, r);
   g.P = Object.fromEntries(g.players.map(p => [p.id, p]));
   return g;
@@ -180,4 +180,38 @@ test('收回：移動和道具可以一步一步收回，抽牌、結束回合�
   const n = (g.act('a', { type: 'end' }), g.turn('a'), g.markers.set(a.pos, 'weapon'), g.act('a', { type: 'take', cell: a.pos }), a.hand.length);
   g.act('a', { type: 'move', cell: g.legal(a).moves[0] }); g.act('a', { type: 'undo' }); assert.deepEqual([a.pos, a.hand.length, a.acted], [to, n, true]);
   g.act('a', { type: 'move', cell: g.legal(a).moves[0] }); g.act('a', { type: 'end' }); assert.equal(g.undos.length, 0);
+});
+
+test('分段移動：走幾步、行動、再走剩下的步數', () => {
+  const g = setup(), a = g.P.a; at(g, 'b', 0, 16); at(g, 'c', 1, 16); at(g, 'd', 2, 16);
+  const go = d => { const L = g.legal(a), c = L.moves.find(c => L.dist[c] === d && M.cells[c].room === '大廳'); g.act('a', { type: 'move', cell: c }); return g.legal(a).max; };
+  g.give('a', 'shoes'); assert.equal(g.legal(a).max, 8);
+  assert.equal(go(3), 5);
+  g.markers.set(a.pos, 'weapon'); g.act('a', { type: 'take', cell: a.pos });
+  assert.equal(g.legal(a).max, 5, '拿完還剩 5 步');
+  assert.ok(Object.values(g.legal(a).dist).every(d => d >= 1 && d <= 5));
+  assert.equal(go(2), 3); g.act('a', { type: 'undo' }); assert.equal(g.legal(a).max, 5, '收回後步數也還原');
+  assert.equal(go(2), 3); assert.equal(go(3), 0); assert.equal(g.legal(a).moves.length, 0);
+  const [e] = g.give('a', 'energy'); g.act('a', { type: 'use', card: e }); assert.equal(g.legal(a).max, 5, '走完後喝能量藥劑還能走');
+  // 放陷阱後還能走；踩到夾子就停
+  g.turn('a'); a.now.bonus = 0; go(1); const [t] = g.give('a', 'trap'), cell = g.legal(a).cards[t].cells[0];
+  g.act('a', { type: 'use', card: t, cell }); assert.equal(g.legal(a).max, 7);
+  g.act('a', { type: 'move', cell }); assert.deepEqual([g.legal(a).max, g.legal(a).moves.length], [0, 0]);
+  g.act('a', { type: 'undo' }); assert.equal(g.legal(a).max, 7);
+});
+test('樓梯：甲乙丙丁都能走到別的樓層，算 1 步', () => {
+  for (const [, x, y] of M.stairs) for (const [from, to] of [[x, y], [y, x]]) {
+    const g = setup(), a = g.P.a; a.pos = from; assert.equal(g.legal(a).dist[to], 1);
+    g.act('a', { type: 'move', cell: to }); assert.equal(a.pos, to); assert.equal(g.legal(a).max, 5);
+  }
+});
+
+test('公開動作路線：移動、對象、拿取，收回時一起拿掉，不含秘密', () => {
+  const g = setup(), a = g.P.a, from = a.pos, last = () => g.view('b').trails.at(-1); g.act('a', { type: 'end' }); g.turn('a'); g.trails.at(-1).ev.length = 0;
+  const c = g.legal(a).moves[0]; g.act('a', { type: 'move', cell: c }); assert.deepEqual(last().ev, [{ k: 'move', a: from, b: c }]);
+  g.act('a', { type: 'undo' }); assert.deepEqual(last().ev, []);
+  const [w] = g.give('a', 'web'); g.act('a', { type: 'use', card: w, target: 'b' }); assert.deepEqual(last().ev, [{ k: 'to', a: from, b: g.P.b.pos }]);
+  g.markers.set(from, 'weapon'); g.act('a', { type: 'take', cell: from }); assert.deepEqual(last().ev[1], { k: 'at', b: from });
+  assert.throws(() => g.act('a', { type: 'take', cell: from })); assert.equal(last().ev.length, 2);
+  g.act('a', { type: 'end' }); assert.equal(g.view('b').trails.length, 2); assert.equal(last().id, 'b');
 });

@@ -18,7 +18,7 @@ class Game {
     const cfg = SETUP[this.n];
     if (!cfg) fail('人數必須是 4～7 人');
     this.nextCard = 1; this.nextLog = 1; this.nextPending = 1;
-    this.logs = []; this.undos = []; this.pending = null; this.over = null;
+    this.logs = []; this.undos = []; this.trails = []; this.pending = null; this.over = null;
     this.round = 1; this.turnNo = 0;
     this.traps = new Set(); this.piles = new Map(); this.circles = [];
     this.roped = null; this.ropeCard = null; this.kingOut = false;
@@ -46,7 +46,8 @@ class Game {
       now: fx(), next: fx(), skipNext: false, trapped: false, shieldTurn: -1,
       kills: 0, kingKills: 0, killedZombie: false, vaccine: false, slayer: false, ritual: 0,
       wall: { wallA: 0, wallB: 0 }, press: null, flipUsed: false,
-      moved: false, acted: false, bites: 0, know: {},
+      moved: false, steps: 0, halt: false, acted: false, // steps 這回合走了幾步；halt 踩到夾子，不能再走
+      bites: 0, know: {},
     }));
     this.itemDeck = this.shuffle([...tools, ...rest]);
     this.weaponDeck = this.shuffle([...basic, mk('sniper'), mk('shotgun')]);
@@ -110,8 +111,9 @@ class Game {
   startTurn() {
     const p = this.cur;
     this.turnNo++; this.undos = [];
+    this.trails = [...this.trails.slice(-1), { id: p.id, ev: [] }]; // 這回合和上一回合的公開動作，給畫面畫路線
     p.now = p.next; p.next = fx();
-    p.moved = p.acted = false; p.bites = 0;
+    p.moved = p.acted = p.halt = false; p.steps = p.bites = 0;
     this.log(`輪到 ${p.name}`, 'turn');
     if (p.skipNext) {
       p.skipNext = false;
@@ -260,19 +262,19 @@ class Game {
     p.pos = cell;
     if (this.traps.delete(cell)) {
       this.log(`${p.name} 踩中捕獸夾！`, 'hit');
-      if (ownTurn) p.moved = true; else p.next.stun = true;
+      if (ownTurn) p.halt = true; else p.next.stun = true;
     }
   }
 
   // ---------- 合法行動 ----------
   legal(p) {
     if (this.over || this.pending || p !== this.cur || p.out) return null;
-    const L = { moves: [], wallMoves: [], takes: [], piles: [], weapons: {}, bite: [], trade: [], cards: {}, breaks: [], unrope: false, flip: p.zombie && !p.revealed, kingFlip: [], ability: null, mission: null, max: this.moveMax(p) };
+    const L = { moves: [], wallMoves: [], takes: [], piles: [], weapons: {}, bite: [], trade: [], cards: {}, breaks: [], unrope: false, flip: p.zombie && !p.revealed, kingFlip: [], ability: null, mission: null, max: p.halt ? 0 : Math.max(0, this.moveMax(p) - p.steps), dist: {} }; // max 還能走幾步；dist 走到各格要幾步
     const act = !p.acted, hid = !p.revealed;
-    if (!p.moved) {
+    if (L.max) {
       const wall = p.revealed && p.role === 'robber' && p.zUses > 0 ? 1 : 0;
       for (const [c, o] of M.reach(p.pos, L.max, { roped: this.roped, stop: this.traps, walls: wall }))
-        if (c !== p.pos && !this.occupied(c)) (o.wall ? L.wallMoves : L.moves).push(c);
+        if (c !== p.pos && !this.occupied(c)) { (o.wall ? L.wallMoves : L.moves).push(c); L.dist[c] = o.d; }
     }
     const here = [p.pos, ...M.neighbors(p.pos, this.roped)];
     if (act && hid) {
@@ -328,7 +330,7 @@ class Game {
     const T = a => (a.length ? { players: a } : null);
     if (this.human(p) && p.hUses > 0) switch (p.role) {
       case 'doctor': return T([p, ...this.others(p).filter(o => this.adj(p, o))].filter(o => o.hp < o.maxHp).map(o => o.id));
-      case 'messenger': return p.moved ? null : { self: 1 };
+      case 'messenger': return p.halt ? null : { self: 1 };
       case 'detective': return T(this.within(p, 4));
       case 'priest': return T(this.within(p, 1, o => o.revealed && !o.trapped));
       case 'alchemist': return p.poison && this.has(p, 'medkit') ? { self: 1 } : null;
@@ -383,7 +385,11 @@ class Game {
     if (!a || typeof a !== 'object') fail('無效的指令');
     if (a.type === 'undo') return this.undo(p);
     const label = this.undoLabel(p, a), snap = label && this.snapshot(label), turn = this.turnNo;
+    const trail = this.trails[this.trails.length - 1], from = p.pos, t = a.target !== undefined && this.byId(a.target), tp = t && t !== p ? t.pos : null;
     this.run(p, a);
+    if (p.pos !== from) trail.ev.push({ k: 'move', a: from, b: p.pos });
+    else if (tp !== null) trail.ev.push({ k: 'to', a: from, b: tp });
+    else if (Number.isInteger(a.cell)) trail.ev.push({ k: 'at', b: a.cell });
     if (snap && turn === this.turnNo && !this.pending && !this.over) this.undos.push(snap); else this.undos = [];
   }
   undoLabel(p, a) {
@@ -394,12 +400,15 @@ class Game {
     return '';
   }
   snapshot(label) {
-    return { label, log: this.nextLog, data: structuredClone({ players: this.players, ...Object.fromEntries(UNDO_STATE.map(k => [k, this[k]])) }) };
+    const copy = v => (v instanceof Map ? new Map([...v].map(([k, x]) => [k, copy(x)])) : v instanceof Set ? new Set(v) : Array.isArray(v) ? [...v] : v && typeof v === 'object' ? { ...v } : v); // 只複製會變動的那一層，牌本身不會變
+    return { label, log: this.nextLog, trail: this.trails[this.trails.length - 1].ev.length, data: {
+      players: this.players.map(p => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, copy(v)]))), ...Object.fromEntries(UNDO_STATE.map(k => [k, copy(this[k])])) } };
   }
   undo(p) {
     const u = this.undos.pop() || fail('沒有可以收回的動作');
     this.players.forEach((x, i) => Object.assign(x, u.data.players[i]));
     for (const k of UNDO_STATE) this[k] = u.data[k];
+    this.trails[this.trails.length - 1].ev.length = u.trail;
     this.logs = this.logs.filter(l => l.id < u.log);
     this.log(`${p.name} 收回了「${u.label}」`);
   }
@@ -414,7 +423,7 @@ class Game {
         const wall = L.wallMoves.includes(a.cell);
         if (!wall) inside(L.moves, a.cell, '走不到那一格');
         if (wall) { p.zUses--; this.log(`${p.name} 使用穿牆`); }
-        p.moved = true; if (p.acted) p.bites = 0;
+        p.moved = true; p.steps += L.dist[a.cell]; if (p.acted) p.bites = 0;
         const from = M.cells[p.pos], to = M.cells[a.cell];
         this.log(from.room === to.room ? `${p.name} 在${to.room}移動` : `${p.name} 從${from.room}走到${to.room}`);
         this.enter(p, a.cell, true);
@@ -753,7 +762,7 @@ class Game {
     const me = this.byId(pid), end = !!this.over;
     const q = this.pending;
     return {
-      round: this.round, turnNo: this.turnNo, current: this.cur.id,
+      trails: this.trails, round: this.round, turnNo: this.turnNo, current: this.cur.id,
       waiting: q ? q.pid : this.cur.id,
       pending: q && me && q.pid === pid ? { id: q.id, kind: q.kind, data: q.data } : null,
       markers: [...this.markers.keys()], piles: [...this.piles].map(([c, a]) => [c, a.length]),
