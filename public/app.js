@@ -1,0 +1,344 @@
+'use strict';
+const D = window.DATA, $ = s => document.querySelector(s);
+const sock = io();
+let S = null, backAt = 0, mode = null, sel = null, floor = innerWidth <= 860 ? 'me' : 'all', tab = 'log', got = 0;
+let seen = { game: 0, log: 0, pend: 0, over: 0, turn: '', chat: 0 }, busy = false, homeErr = '';
+
+function h(tag, props, ...kids) {
+  const [t, ...cls] = tag.split('.'), e = document.createElement(t || 'div');
+  if (cls.length) e.className = cls.join(' ');
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'class') e.className += ' ' + v; else if (k in e && k !== 'list') e[k] = v; else e.setAttribute(k, v);
+  }
+  e.append(...kids.flat(9).filter(k => k !== null && k !== undefined && k !== false).map(k => (k instanceof Node ? k : String(k))));
+  return e;
+}
+const NS = 'http://www.w3.org/2000/svg';
+const s = (t, a, ...k) => { const e = document.createElementNS(NS, t); for (const x in a) if (a[x] !== undefined) x === 'onclick' ? e.addEventListener('click', a[x]) : e.setAttribute(x, a[x]); e.append(...k.filter(Boolean)); return e; };
+const img = (n, alt = '') => h('img', { src: `/img/${n}.webp`, alt });
+const cardImg = k => img('card-' + k, D.cards[k]);
+const btn = (t, f, c = '', o = {}) => h('button', { onclick: f, class: c, type: 'button', ...o }, t);
+
+function toast(t, bad, pic) {
+  const e = h('div.toast', { class: bad ? 'bad' : '' }, pic && img(pic), h('span', {}, t));
+  $('#toasts').append(e); setTimeout(() => e.remove(), pic ? 5000 : 4000);
+}
+function send(ev, data, ok) {
+  if (busy) return;
+  busy = true; const free = setTimeout(() => { busy = false; }, 5000);
+  sock.emit(ev, data, r => { clearTimeout(free); busy = false; if (r.error) { if (S) toast(r.error, 1); else { homeErr = r.error; home(); } if (ok) ok(null, r.error); } else if (ok) ok(r.ok); });
+}
+const act = a => { mode = sel = null; send('act', a); };
+
+// ---------- 對話框 ----------
+let dlgKey = null;
+function dialog(key, body, o = {}) {
+  dlgKey = key;
+  const d = h('div.dlg', { class: o.wide ? 'wide' : '', role: 'dialog', 'aria-modal': 'true', tabIndex: -1 }, body);
+  const v = h('div.veil', { onclick: e => { if (e.target === v && !o.must) close(); } }, d);
+  $('#layer').replaceChildren(v); d.focus();
+}
+function close() { dlgKey = null; $('#layer').replaceChildren(); if (S && S.game) later(); }
+addEventListener('keydown', e => { if (e.key === 'Escape' && dlgKey && !dlgKey.startsWith('must')) close(); });
+const foot = (...b) => h('div.foot', {}, b);
+const zoom = (pics, extra) => dialog('zoom', [h('div.cards.big', {}, pics.map(p => img(p))), extra, foot(btn('關閉', close))]);
+function pickPlayers(title, ids, cb) {
+  dialog('pick', [h('h2', {}, title), h('div.choice', {}, ids.map(id => { const p = P(id); return btn(`${p.name}（${D.roles[p.role].name}，${p.hp} 滴血）`, () => { close(); cb(id); }); })), foot(btn('取消', close))]);
+}
+function confirmBox(title, text, yes, f, cls = 'bad') { dialog('confirm', [h('h2', {}, title), h('p', { style: 'margin:0' }, text), foot(btn('取消', close), btn(yes, () => { close(); f(); }, cls))]); }
+function pickCards(title, cards, o, cb) {
+  const on = new Set(o.on || []), wrap = h('div.choice');
+  const go = btn(o.yes, () => { close(); cb([...on]); }, 'go');
+  const draw = () => {
+    wrap.replaceChildren(...cards.map(c => btn(cardImg(c.k), () => { if (o.lock && o.lock(c)) return; if (o.one) { on.clear(); on.add(c.id); } else on.has(c.id) ? on.delete(c.id) : on.add(c.id); draw(); }, 'cardb' + (on.has(c.id) ? ' sel' : ''), { 'aria-pressed': on.has(c.id), title: o.lock && o.lock(c) || '' })));
+    go.disabled = on.size < (o.min || 0);
+  };
+  draw();
+  dialog('cards', [h('h2', {}, title), o.text && h('p', { style: 'margin:0' }, o.text), wrap, foot(btn('取消', close), go)], { wide: 1 });
+}
+
+// ---------- 大廳 ----------
+const saved = () => { try { return JSON.parse(sessionStorage.vz || localStorage.vz || 'null'); } catch { return null; } };
+const save = x => { const j = JSON.stringify(x); sessionStorage.vz = j; localStorage.vz = j; };
+const forget = () => { sessionStorage.removeItem('vz'); localStorage.removeItem('vz'); };
+function home() {
+  const q = new URLSearchParams(location.search).get('room') || '', old = saved();
+  const oldName = $('#nm') ? $('#nm').value : (localStorage.vzname || ''), oldCode = $('#cd') ? $('#cd').value : q;
+  const nm = h('input', { id: 'nm', maxLength: 10, value: oldName, placeholder: '最多 10 個字', autocomplete: 'nickname' });
+  const cd = h('input', { id: 'cd', maxLength: 4, value: oldCode, placeholder: '4 個英文字母', style: 'text-transform:uppercase' });
+  const enter = (ev, d) => { homeErr = ''; localStorage.vzname = nm.value.trim(); send(ev, { name: nm.value, ...d }, r => { if (r) save({ ...r, name: nm.value.trim() }); }); };
+  $('#app').replaceChildren(h('main.home', {},
+    h('div', {}, h('h1', {}, '病毒殭屍'), h('p.lead', {}, '門在身後鎖上了。找齊東西、選對同伴，在第 10 輪古墓崩塌前逃出去。小心，剛剛跟你換牌的人可能已經不是人了。4～7 人。')),
+    h('div.crew', { 'aria-hidden': 'true' }, Object.keys(D.roles).map((r, i) => img(`pawn-${r}${i % 4 === 2 ? '-z' : ''}`))),
+    old && !sessionStorage.vz && h('div.box', {}, h('div.row', {}, `你上次在房間 ${old.code}（${old.name}）`, btn('回到房間', () => resume(old), 'go'))),
+    h('div.box', {}, h('label', { htmlFor: 'nm' }, h('b', {}, '你的暱稱')), nm, h('div.err', { role: 'alert' }, homeErr)),
+    h('div.forms', {},
+      h('div.box', {}, h('h2', {}, '加入房間'), h('label', { htmlFor: 'cd' }, '房號'), cd, btn('加入', () => enter('join', { code: cd.value }), q ? 'go' : '')),
+      h('div.box', {}, h('h2', {}, '開新房間'), h('p.muted', { style: 'margin:0' }, '開好後把連結傳給朋友。人不夠可以加電腦玩家。'), btn('建立房間', () => enter('create'), q ? '' : 'go'))),
+    h('div', {}, h('a', { href: '/rules.html', target: '_blank' }, '看完整規則書'))));
+}
+function resume(o) { send('resume', o, r => { if (r) save({ ...o, ...r }); else { forget(); S = null; dlgKey = null; $('#layer').replaceChildren(); homeErr = '房間已經不存在（伺服器可能重新啟動過）'; home(); } }); }
+
+function lobby() {
+  const host = S.host === S.you, n = S.members.length, url = `${location.origin}/?room=${S.code}`;
+  $('#app').replaceChildren(h('main.home', {},
+    h('div.box', {}, h('div.row', {}, h('span.code', {}, S.code), btn('複製邀請連結', () => navigator.clipboard.writeText(url).then(() => toast('已複製連結'), () => prompt('複製這個連結', url)))),
+      h('ul.members', {}, S.members.map(m => h('li', {}, h('i.dot', { class: m.on ? 'on' : '', title: m.on ? '在線' : '離線' }), h('span', {}, m.name, m.id === S.you && '（你）'), m.id === S.host && h('span.tag', {}, '房主'), m.total ? h('b', {}, `${m.total} 分`) : null, host && m.id !== S.you && btn('移除', () => send('kick', { id: m.id }), 'link')))),
+      h('p.muted', { style: 'margin:0' }, n < 4 ? `還差 ${4 - n} 人才能開始` : `${n} 人，可以開始`),
+      host ? h('div.row', {}, btn('加入電腦玩家', () => send('bot'), '', { disabled: n >= 7 }), btn('開始遊戲', () => send('start'), 'go', { disabled: n < 4 })) : h('p', { style: 'margin:0' }, '等房主開始遊戲…'),
+      h('label', {}, '每回合時限 ', h('select', { disabled: !host, style: 'width:auto', onchange: e => send('opts', { turnSec: +e.target.value }) }, [[90, '90 秒'], [120, '2 分鐘'], [180, '3 分鐘'], [300, '5 分鐘'], [0, '不限時']].map(([v, t]) => h('option', { value: v, selected: v === S.turnSec }, t)))),
+      h('div.row', {}, h('a', { href: '/rules.html', target: '_blank' }, '規則書'), btn('離開房間', leave, 'link'))),
+    talk(true)));
+  scrollTalk();
+}
+function leave() { send('leave', {}, r => { if (r) { forget(); S = null; close(); history.replaceState(0, '', '/'); home(); } }); }
+
+// ---------- 遊戲畫面 ----------
+const G = () => S.game, P = id => G().players.find(p => p.id === id), me = () => P(S.you), L = () => G().me.legal;
+const ORG = [[136, 194], [1365, 194], [1365, 844]], C = 72.3;
+const xy = c => { const q = D.cells[c]; return [ORG[q.f][0] + q.c * C, ORG[q.f][1] + q.r * C]; };
+const BOX = { all: '112 130 2070 1312', 0: '122 180 1186 1257', 1: '1350 180 826 610', 2: '1350 830 826 610' };
+
+function mapView() {
+  const g = G(), l = L(), mine = me();
+  const f = floor === 'me' ? (mine.pos !== null ? D.cells[mine.pos].f : 0) : floor;
+  const svg = s('svg', { class: 'map', viewBox: BOX[f], role: 'img', 'aria-label': '遊戲地圖' }, s('image', { href: '/img/map.webp', x: 0, y: 0, width: 2296, height: 1624 }));
+  const sq = (c, cls, i = 3) => { const [x, y] = xy(c); return s('rect', { x: x + i, y: y + i, width: C - 2 * i, height: C - 2 * i, class: cls }); };
+  // 原圖的圓圈是所有可能位置；沒有標誌的圓圈蓋掉，剩下的才能拿
+  for (const c of D.spots) if (!g.markers.includes(c)) { const [x, y] = xy(c); svg.append(s('circle', { cx: x + C / 2, cy: y + C / 2, r: 28, fill: '#d3d1c2', opacity: 0.72 })); }
+  for (const c of g.markers) { const [x, y] = xy(c); svg.append(s('circle', { cx: x + C / 2, cy: y + C / 2, r: 27, fill: '#9b3820', stroke: '#1f2623', 'stroke-width': 4 }), s('text', { x: x + C / 2, y: y + C / 2 + 12, 'text-anchor': 'middle', 'font-size': 34, 'font-weight': 700, fill: '#fff' }, '?')); }
+  if (mode && mode.cells) for (const c of mode.cells) svg.append(sq(c, 'pickc'));
+  else if (l && !mode) { for (const c of l.moves) svg.append(sq(c, 'mv')); for (const c of l.wallMoves) svg.append(sq(c, 'mvw')); }
+  for (const [c, n] of g.piles) { const [x, y] = xy(c); svg.append(s('rect', { x: x + 6, y: y + 40, width: 26, height: 28, fill: '#e5dabc', stroke: '#1f2623', 'stroke-width': 3 }), s('text', { x: x + 19, y: y + 63, 'text-anchor': 'middle', 'font-size': 23, 'font-weight': 700 }, String(n))); }
+  for (const c of g.traps) { const [x, y] = xy(c); svg.append(s('image', { href: '/img/card-trap.webp', x: x + 8, y: y + 8, width: 56, height: 56, preserveAspectRatio: 'xMidYMin slice' }), s('text', { x: x + C / 2, y: y + 46, 'text-anchor': 'middle', 'font-size': 30, 'font-weight': 700, fill: '#9b3820', stroke: '#fff', 'stroke-width': 5, 'paint-order': 'stroke' }, '夾')); }
+  for (const c of g.circles) { const [x, y] = xy(c); svg.append(s('circle', { cx: x + C / 2, cy: y + C / 2, r: 33, fill: 'none', stroke: '#1f6b55', 'stroke-width': 7, 'stroke-dasharray': '9 5' })); }
+  const doorMark = (id, cls, on) => { for (const [a, b] of D.doors[id].edges) { const [x, y] = xy(a), [X, Y] = xy(b), w = X > x; const r = { x: w ? X - 13 : X + 5, y: w ? Y + 5 : Y - 13, width: w ? 26 : C - 10, height: w ? C - 10 : 26 }; svg.append(s('rect', { ...r, fill: cls, stroke: '#1f2623', 'stroke-width': 3, onclick: on, style: on && 'cursor:pointer' })); } };
+  if (g.roped !== null) doorMark(g.roped, '#d9b25a');
+  if (sel !== null) svg.append(sq(sel, 'sel', 5));
+  const taps = s('g', {});
+  D.cells.forEach((q, c) => { if (f === 'all' || q.f === f) { const [x, y] = xy(c); taps.append(s('rect', { x, y, width: C, height: C, class: 'tap', onclick: () => tapCell(c) })); } });
+  for (const p of g.players) if (p.pos !== null) {
+    const [x, y] = xy(p.pos), cx = x + C / 2, cy = y + C / 2;
+    svg.append(s('g', { 'pointer-events': 'none' },
+      p.id === g.current && s('circle', { cx, cy, r: 38, class: 'turnring' }),
+      s('clipPath', { id: 'cp' + p.seat }, s('circle', { cx, cy, r: 31 })),
+      s('image', { href: `/img/pawn-${p.role}${p.revealed ? '-z' : ''}.webp`, x: cx - 31, y: cy - 31, width: 62, height: 62, 'clip-path': `url(#cp${p.seat})` }),
+      s('circle', { cx, cy, r: 31, fill: 'none', stroke: p.id === S.you ? '#1f7ab8' : p.revealed ? '#4d6a3c' : '#1f2623', 'stroke-width': p.id === S.you ? 7 : 4 }),
+      s('text', { x: cx, y: y + C + 3, 'text-anchor': 'middle', 'font-size': 21, 'font-weight': 700, stroke: '#fff', 'stroke-width': 6, 'paint-order': 'stroke' }, p.name)));
+  }
+  svg.append(taps);
+  if (mode && mode.doors) for (const d of mode.doors) doorMark(d, '#f0a020', () => { const m = mode; mode = null; m.cb(d); });
+  return h('div.mapwrap', {}, h('div.floors', {}, [['all', '全部'], [0, '一樓'], [1, '二樓'], [2, '地下'], ['me', '跟著我']].map(([k, t]) => btn(t, () => { floor = k; render(); }, floor === k ? 'sel' : '', { 'aria-pressed': floor === k }))),
+    svg, h('div.news', {}, g.logs.filter(x => x.kind !== 'turn').slice(-3).map(x => h('div', {}, x.text))));
+}
+function tapCell(c) {
+  if (mode && mode.cells) { if (mode.cells.includes(c)) { const m = mode; mode = null; m.cb(c); render(); } return; }
+  sel = sel === c ? null : c; render();
+}
+const status = p => [
+  p.out && ['出局', ''], p.revealed && !p.out && [p.king ? '殭屍王' : '殭屍', 'r'], p.poison && [`中毒 −${p.poison}`, 'r'], p.skip && ['下回合跳過', 'y'],
+  ...['now', 'next'].filter(k => k === 'next' || p.id === G().current).flatMap(k => { const e = p[k], t = k === 'next' ? '下回合' : ''; return [e.web && [t + '蛛網', 'y'], e.stun && [t + '不能移動', 'y'], e.curse && [t + '最多 3 步', 'y'], e.slow && [`${t}移動 −${e.slow}`, 'y'], e.bonus && [`${t}移動 +${e.bonus}`, 'g']]; }),
+  p.press && [`硬闖${D.exits[p.press.exit].name} ${p.press.n} 次`, 'y'], p.ritual && ['儀式 1/2', 'g'], (p.wall.wallA || p.wall.wallB) && ['裂牆 1/2', 'g'],
+].filter(Boolean);
+function players() {
+  const g = G();
+  return h('div.pl', {}, g.players.map(p => {
+    const m = S.members.find(x => x.id === p.id), k = g.me && g.me.know[p.id];
+    return btn([img(`pawn-${p.role}${p.revealed ? '-z' : ''}`), h('b', {}, p.name, p.id === S.you && '（你）'), h('span.hp', { title: '血量' }, p.out ? '' : `♥ ${p.hp}`),
+      h('span.st', {}, h('span', {}, `${D.roles[p.role].name}・${p.cards} 張`), m && !m.on && h('span.tag', {}, '離線'), k && !p.revealed && !p.out && h('span.tag.r', { title: '只有你知道' }, k === 'king' ? '你知道：殭屍王' : '你知道：殭屍'), status(p).map(([t, c]) => h('span.tag', { class: c }, t)))],
+    () => zoom([`role-${p.role}`, `role-${p.role}-z`], h('p', { style: 'margin:0' }, `${p.name}。左邊是活人能力，右邊是現身後的殭屍能力。`)), 'p' + (p.id === g.current ? ' cur' : '') + (p.revealed ? ' z' : '') + (p.out ? ' out' : ''));
+  }));
+}
+function talk(lob) {
+  const t = lob ? 'chat' : tab, g = S.game;
+  const lines = t === 'log' ? g.logs.map(x => h('div', { class: x.kind }, x.kind === 'private' && '（只有你）', x.text)) : S.chat.map(c => h('div', { class: c.sys ? 'sys' : '' }, c.name && h('b', {}, c.name + '：'), c.text));
+  const last = S.chat.length ? S.chat[S.chat.length - 1].id : 0;
+  if (t === 'chat') seen.chat = last;
+  const old = $('#say');
+  const say = h('input', { id: 'say', maxLength: 200, placeholder: '說點什麼（可以說謊）', value: old ? old.value : '', 'aria-label': '聊天訊息', autocomplete: 'off' });
+  const go = e => { e.preventDefault(); const v = say.value.trim(); if (v) { say.value = ''; tab = 'chat'; sock.emit('chat', { text: v }, r => r.error && toast(r.error, 1)); } };
+  return h('div.talk', {}, !lob && h('div.tabs', {}, [['log', '紀錄'], ['chat', seen.chat < last ? '聊天 ●' : '聊天']].map(([k, n]) => btn(n, () => { tab = k; render(); }, tab === k ? 'sel' : ''))),
+    h('div.lines', {}, lines), h('form.say', { onsubmit: go }, say, h('button', {}, '送出')));
+}
+function scrollTalk() { const e = $('.lines'); if (e) e.scrollTop = e.scrollHeight; }
+
+function useIt(u, name, base) {
+  if (u.players) return pickPlayers(`${name}：選一個人`, u.players, t => act({ ...base, target: t }));
+  if (u.cells) { mode = { text: `${name}：在地圖上點亮起來的格子`, cells: u.cells, cb: c => act({ ...base, cell: c }) }; if (base.scroll) floor = 'all'; return render(); }
+  if (u.doors) { if (u.doors.length === 1) return act({ ...base, door: u.doors[0] }); mode = { text: '點一扇亮起來的門', doors: u.doors, cb: d => act({ ...base, door: d }) }; return render(); }
+  act(base);
+}
+function showCard(c) {
+  const l = L(), u = l && l.cards[c.id], got2 = c.k === 'virus' ? h('p', { style: 'margin:0' }, `第 ${c.got + 2} 輪起可以在交易時傳給別人。`) : null;
+  dialog('zoom', [h('div.cards.big', {}, cardImg(c.k)), got2, foot(btn('關閉', close), u && btn('使用', () => { close(); useIt(u, D.cards[c.k], { type: 'use', card: c.id, scroll: c.k === 'scroll' }); }, 'go'))]);
+}
+function doAttack(ids) {
+  const g = G(), l = L(), o = [];
+  for (const c of g.me.hand) for (const t of l.weapons[c.id] || []) if (!ids || ids.includes(t)) o.push([c, t]);
+  dialog('pick', [h('h2', {}, '攻擊'), h('p', { style: 'margin:0' }, '如果打死的是人類，你也會一起出局。'), h('div.choice', {}, o.map(([c, t]) => btn(`用${D.cards[c.k]}打 ${P(t).name}（${P(t).hp} 滴血）`, () => { close(); act({ type: 'attack', card: c.id, target: t }); }))), foot(btn('取消', close))]);
+}
+function doTrade(t) {
+  const g = G();
+  pickCards(`交給 ${P(t).name} 的牌`, g.me.hand, { min: 1, yes: '蓋著交出', text: '選 1 張以上。別人只看得到張數。', lock: c => c.k === 'virus' && g.round < c.got + 2 && `第 ${c.got + 2} 輪起才能傳` }, ids => act({ type: 'trade', target: t, cards: ids }));
+}
+const chooseTarget = (title, ids, f) => (ids.length === 1 ? f(ids[0]) : pickPlayers(title, ids, f));
+function doBreak() {
+  const l = L(), g = G();
+  const go = ex => {
+    const pr = g.me.press && g.me.press.exit === ex ? g.me.press : null;
+    pickCards(`硬闖${D.exits[ex].name}`, g.me.hand, { one: 1, min: 1, on: pr ? [pr.card] : [], yes: '擲骰硬闖', text: `選 1 張牌壓在任務牌下面。${pr ? `壓同一張牌是第 ${pr.n + 1} 次，擲出 ${Math.max(2, 6 - pr.n)} 以上成功；換牌會重新計算。` : '第 1 次要擲出 6，每失敗一次就容易一點。'}牌不符合任務就只是假裝。` }, ids => act({ type: 'break', exit: ex, card: ids[0] }));
+  };
+  if (l.breaks.length === 1) return go(l.breaks[0]);
+  dialog('pick', [h('h2', {}, '要硬闖哪個出口？'), h('div.choice', {}, l.breaks.map(e => btn(D.exits[e].name, () => go(e)))), foot(btn('取消', close))]);
+}
+function takeAt(c) {
+  if (L().eyes) return dialog('pick', [h('h2', {}, '拿取標誌'), h('p', { style: 'margin:0' }, '要用「眼光」多抽 1 張物品牌再選嗎？整場只能用 1 次，翻到武器標誌就不會用掉。'), foot(btn('一般拿取', () => { close(); act({ type: 'take', cell: c }); }), btn('使用眼光', () => { close(); act({ type: 'take', cell: c, eyes: true }); }, 'go'))]);
+  act({ type: 'take', cell: c });
+}
+function onMap(cells, text, f) { if (cells.length === 1) return f(cells[0]); mode = { cells, text, cb: f }; render(); }
+
+function actions() {
+  const g = G(), l = L(), m = g.me;
+  if (g.over) return [btn('看結算', showOver, 'go'), btn('回到房間', () => { backAt = S.gameNo; render(); }), h('span.hint', {}, g.over.reason)];
+  if (mode) return [h('span.hint', {}, mode.text), btn('取消', () => { mode = null; render(); })];
+  if (!m) return [];
+  if (me().out) return [h('span.hint', {}, '你已經出局，可以繼續看到最後。')];
+  if (g.pending) return [btn('回答詢問', () => { seen.pend = 0; later(); }, 'go')];
+  if (!l) return [h('span.hint', {}, g.current === S.you ? `等 ${P(g.waiting).name} 回應…` : `現在是 ${P(g.current).name} 的回合${g.waiting !== g.current ? `，等 ${P(g.waiting).name} 回應` : ''}`)];
+  const a = [], z = [];
+  if (sel !== null) {
+    const who = g.players.find(p => p.pos === sel), wall = l.wallMoves.includes(sel);
+    if (l.moves.includes(sel) || wall) z.push(btn(wall ? '穿牆移動到這裡' : g.traps.includes(sel) ? '移動到這裡（會踩到捕獸夾）' : '移動到這裡', () => act({ type: 'move', cell: +sel }), 'go'));
+    if (l.takes.includes(sel)) z.push(btn('拿這個標誌', () => takeAt(sel), 'go'));
+    if (l.piles.includes(sel)) z.push(btn('撿起這堆牌', () => act({ type: 'pickup', cell: sel }), 'go'));
+    if (who && who.id !== S.you) {
+      if (Object.values(l.weapons).some(t => t.includes(who.id))) z.push(btn(`攻擊 ${who.name}`, () => doAttack([who.id]), 'bad'));
+      if (l.trade.includes(who.id)) z.push(btn(`和 ${who.name} 交易`, () => doTrade(who.id), 'go'));
+      if (l.bite.includes(who.id)) z.push(btn(`咬 ${who.name}`, () => act({ type: 'bite', target: who.id }), 'bad'));
+    }
+    if (z.length) return [...z, btn('取消', () => { sel = null; render(); })];
+  }
+  if (l.mission) a.push(btn(l.mission.label, () => act({ type: 'mission' }), 'go'));
+  if (l.takes.length) a.push(btn('拿取標誌', () => onMap(l.takes, '點要拿的標誌', takeAt)));
+  if (l.piles.length) a.push(btn('撿起掉落的牌', () => onMap(l.piles, '點要撿的那堆牌', c => act({ type: 'pickup', cell: c }))));
+  if (l.trade.length) a.push(btn('交易', () => chooseTarget('和誰交易？', l.trade, doTrade)));
+  if (Object.keys(l.weapons).length) a.push(btn('攻擊', () => doAttack()));
+  if (l.bite.length) a.push(btn(m.bites ? '再咬一次' : '咬人', () => { const go = t => act({ type: 'bite', target: t }); pickPlayers(me().revealed ? '咬誰？' : '咬誰？（咬了就會現身）', l.bite, go); }, 'bad'));
+  if (l.breaks.length) a.push(btn('硬闖出口', doBreak));
+  if (l.kingFlip.length) a.push(btn('翻牌感染', () => pickPlayers('翻牌感染：你也會現身，整場只能用 1 次', l.kingFlip, t => act({ type: 'kingFlip', target: t })), 'bad'));
+  if (l.ability) { const r = D.roles[me().role][m.zombie ? 'z' : 'h']; a.push(btn(`能力：${r[0]}`, () => useIt(l.ability, r[0], { type: 'ability' }), '', { title: r[2] })); }
+  if (l.unrope) a.push(btn('拆除繩索', () => act({ type: 'unrope' })));
+  if (l.flip) a.push(btn('現身', () => confirmBox('要現身嗎？', '大家都會知道你是殭屍。之後不能拿取、交易、用武器和大部分道具，也不能翻回來，但可以用殭屍能力。', '現身', () => act({ type: 'reveal' }))));
+  return [h('span.hint', {}, l.moves.length ? `可走 ${l.max} 步，點綠色格子` : m.moved ? '已移動' : '這回合不能移動', m.acted ? '・已行動' : ''), ...a,
+    btn('結束回合', () => (!m.moved && !m.acted ? confirmBox('直接結束回合？', '你還沒有移動，也沒有行動。', '結束回合', () => act({ type: 'end' }), 'go') : act({ type: 'end' })))];
+}
+function dock() {
+  const g = G(), m = g.me; if (!m) return null;
+  const l = L(), p = me(), r = D.roles[p.role], n = m.zombie ? m.zUses : m.hUses, lim = r[m.zombie ? 'z' : 'h'][1];
+  return h('div.dock', {}, h('div.minec', {},
+    btn(img(`role-${p.role}${p.revealed ? '-z' : ''}`, r.name), () => zoom([`role-${p.role}`, `role-${p.role}-z`]), '', { title: '你的角色' }), btn(img(`mission-${m.mission}`, D.missions[m.mission]), () => zoom([`mission-${m.mission}`], m.zombie && !m.king && h('p', { style: 'margin:0' }, '你已經是殭屍，這個任務作廢了。')), '', { title: '你的任務' })),
+  h('div.dockr', {}, h('div.acts', {}, actions()),
+    h('div.row', {}, h('span.me', { class: m.zombie ? 'zz' : 'hh' }, m.king ? '你是殭屍王' : m.zombie ? '你是殭屍' : '你是人類'), lim > 0 && lim < 9 && (!m.zombie || p.revealed) && h('span.muted', {}, `${r[m.zombie ? 'z' : 'h'][0]}剩 ${n} 次`), m.vaccine && !m.zombie && h('span.tag.g', {}, '已抵銷過病毒'), m.slayer && !m.zombie && h('span.tag.g', {}, '已殺過殭屍')),
+    h('div.hand', {}, m.hand.map(c => btn([cardImg(c.k), m.press && m.press.card === c.id && h('span.tag.y.press', {}, '壓著')], () => showCard(c), l && l.cards[c.id] ? 'can' : '')), !m.hand.length && h('span.muted', {}, '沒有手牌'))));
+}
+function game() {
+  const g = G(), keep = $('.hand') ? $('.hand').scrollLeft : 0, plx = $('.pl') ? $('.pl').scrollLeft : 0, typing = document.activeElement && document.activeElement.id === 'say';
+  const lines = $('.lines'), up = lines && lines.scrollHeight - lines.scrollTop - lines.clientHeight > 60 ? lines.scrollTop : null, y = scrollY;
+  const mine = g.waiting === S.you && !g.over;
+  $('#app').replaceChildren(h('div.game', {},
+    h('header.bar', {}, h('h1', {}, '病毒殭屍'), h('div.rounds', { 'aria-label': `第 ${g.round} 輪` }, Array.from({ length: 10 }, (_, i) => h('i', { class: (i < 4 ? 'shut' : '') + (i + 1 === g.round ? ' now' : '') }, i + 1))),
+      h('span.turn', { class: mine ? 'mine' : '' }, g.over ? '遊戲結束' : mine ? (g.pending ? '輪到你回應' : '輪到你了') : `等 ${P(g.waiting).name}`), h('span.time', { id: 'time' }), btn('規則', () => open('/rules.html', '_blank'))),
+    mapView(), h('div.side', {}, players(), talk()), dock()));
+  $('.hand') && ($('.hand').scrollLeft = keep); $('.pl').scrollLeft = plx; scrollTalk(); if (up !== null) $('.lines').scrollTop = up;
+  if (typing) { const e = $('#say'); e.focus(); e.setSelectionRange(e.value.length, e.value.length); }
+  scrollTo(0, y); clock();
+  document.title = mine ? '● 輪到你了 - 病毒殭屍' : '病毒殭屍';
+}
+
+// ---------- 被動詢問 ----------
+function prompt2(q) {
+  const d = q.data, key = 'must' + q.id;
+  const go = r => { dlgKey = null; $('#layer').replaceChildren(); send('respond', { id: q.id, r }, (_, e) => { if (e) { seen.pend = 0; later(); } }); };
+  const box = (t, body, ...b) => dialog(key, [h('h2', {}, t), body, foot(b)], { must: 1, wide: q.kind === 'offer' });
+  const p = t => h('p', { style: 'margin:0' }, t);
+  switch (q.kind) {
+    case 'defend': return box(`${d.by} 攻擊命中你！`, p(d.text + '。手套等效果會自動計算。'), btn('承受', () => go({})), d.block && btn('用格擋（少扣 3 滴）', () => go({ use: 'block' }), 'go'), d.shield && btn('打出盾牌，全部擋下', () => go({ use: 'shield' }), 'go'));
+    case 'reroll': return box('攻擊失敗', p(d.can ? '要用「瞄準」重擲一次嗎？' : '你已經是殭屍，不能用「瞄準」。這個視窗只是讓別人看不出來。'), btn('不重擲', () => go({ use: false })), d.can && btn('重擲', () => go({ use: true }), 'go'));
+    case 'antidote': return box('你抽到了病毒！', p('要公開打出解毒劑抵銷嗎？不用的話，你會偷偷變成殭屍。'), btn('不用', () => go({ use: false }), 'bad'), btn('打出解毒劑', () => go({ use: true }), 'go'));
+    case 'refuse': return box(`${d.from} 想和你交易`, p('你有他是殭屍的證據，可以拒絕。'), btn('接受交易', () => go({ refuse: false })), btn('拒絕', () => go({ refuse: true }), 'go'));
+    case 'eyes': { let c = d.cards[0].id; const w = h('div.choice'), dr = () => w.replaceChildren(...d.cards.map(x => btn(cardImg(x.k), () => { c = x.id; dr(); }, 'cardb' + (x.id === c ? ' sel' : '')))); dr(); return box('眼光：選 1 張留下', w, btn('留下這張', () => go({ card: c }), 'go')); }
+    case 'inspected': return box(`${d.from} 對你使用身分查驗`, h('div', {}, h('div.verdict', { class: d.zombie ? 'z' : 'h' }, `${d.from} 是${d.mission === 2 ? '殭屍王' : d.zombie ? '殭屍' : '人類'}`), h('div.cards', {}, img('mission-' + d.mission)), d.infected ? p(d.antidote ? '你被感染了！可以公開打出解毒劑抵銷。' : '你被感染了，現在是未現身的殭屍。') : null),
+      d.infected && d.antidote ? [btn('接受感染', () => go({ use: false }), 'bad'), btn('打出解毒劑', () => go({ use: true }), 'go')] : btn('知道了', () => go({}), 'go'));
+    case 'offer': {
+      const acc = new Set(d.cards.map(c => c.id)), give = new Set(), w = h('div.choice'), w2 = h('div.choice'); let anti = true;
+      const pick = (el, cards, set, lock) => { const f = () => el.replaceChildren(...cards.map(c => { const k = lock(c); return btn(cardImg(c.k), () => { if (k) return; set.has(c.id) ? set.delete(c.id) : set.add(c.id); f(); }, 'cardb' + (set.has(c.id) ? ' sel' : '') + (k ? ' lock' : ''), { 'aria-pressed': set.has(c.id), title: k || '' }); })); f(); };
+      pick(w, d.cards, acc, c => c.k === 'virus' && '病毒不能退回');
+      const mineCards = G().me.hand; pick(w2, mineCards, give, c => c.k === 'virus' && G().round < c.got + 2 && `第 ${c.got + 2} 輪起才能傳`);
+      return box(`${d.from} 交給你 ${d.cards.length} 張牌`, h('div', { style: 'display:grid;gap:10px' }, p('亮起來的會收下，點一下可以退回。病毒一定要收。'), w,
+        d.antidote && h('label', {}, h('input', { type: 'checkbox', checked: true, onchange: e => { anti = e.target.checked; } }), '公開打出解毒劑抵銷病毒'),
+        d.canGive && mineCards.length && [h('h3', {}, '要回給他什麼嗎？（可以不給）'), w2]), btn('確定', () => go({ accept: [...acc], give: [...give], antidote: anti }), 'go'));
+    }
+  }
+}
+function showPeek(k) {
+  dialog('peek', [h('h2', {}, '查看結果（只有你知道）'), h('div.verdict', { class: k.zombie ? 'z' : 'h' }, `${k.name} 是${k.mission === 2 ? '殭屍王' : k.zombie ? '殭屍' : '人類'}`),
+    h('div.cards', {}, k.mission && img('mission-' + k.mission), !k.mission && img(k.zombie ? 'red' : 'blue'), (k.hand || []).map(c => cardImg(c))), foot(btn('知道了', close, 'go'))], { wide: 1 });
+}
+function showIntro() {
+  const m = G().me; if (!m) return;
+  dialog('intro', [h('h2', {}, m.king ? '你是殭屍王，別說出來' : '你是人類，想辦法逃出去'), h('div.cards.big', {}, img('role-' + me().role), img('mission-' + m.mission)),
+    h('p', { style: 'margin:0' }, m.king ? '混在人群裡，第 3 輪起可以咬人，第 5 輪起可以感染別人。讓所有人都逃不出去。' : '找到任務要的東西，第 5 輪起走到出口逃出。多跟人交易，但有人是殭屍王。', ' 紅色的「?」是可以拿的標誌。'), foot(btn('開始', close, 'go'))]);
+}
+function showOver() {
+  const g = G(), o = g.over, host = S.host === S.you;
+  const rows = [...o.rows].sort((a, b) => b.score - a.score);
+  dialog('over', [h('h2', {}, o.winner === 'human' ? '人類隊獲勝' : '殭屍族獲勝'), h('p', { style: 'margin:0' }, o.reason), h('div.scroll', {}, h('table.score', {}, h('tr', {}, ['名次', '玩家', '身分與任務', '得分', '累計'].map(t => h('th', {}, t))), rows.map(r => {
+    const p = P(r.id), by = p.infectedBy, m = S.members.find(x => x.id === r.id);
+    return h('tr', {}, h('td.n', {}, r.rank), h('td', {}, h('b', {}, p.name), h('div', {}, r.titles.map(t => h('span.tag.g', { style: 'margin-right:4px' }, t)))),
+      h('td', {}, p.king ? '殭屍王' : p.zombie ? `殭屍（${by.by ? `被 ${P(by.by).name} ${by.how === 'bite' ? '咬' : '感染'}` : '自己拿到病毒'}）` : '人類', p.out && '，出局', h('div.muted', {}, `任務：${D.missions[p.mission]}`)),
+      h('td', {}, h('span.n', {}, r.score), h('div.muted', {}, r.items.map(([t, n]) => h('div', {}, `${t} +${n}`)))), h('td.n', {}, m ? m.total : ''));
+  }))), h('p.muted', { style: 'margin:0' }, `這個房間已經玩了 ${S.gameNo} 場。建議連玩 3 場比總分。`), foot(btn('看地圖', close), btn('回到房間', () => { backAt = S.gameNo; close(); render(); }), host ? btn('再玩一場', () => send('start', {}, r => r && close()), 'go') : h('span.muted', {}, '等房主開下一場'))], { wide: 1 });
+}
+const queue = [];
+function later() { // 依序顯示：詢問 > 查看結果 > 結算
+  const g = S && S.game; if (!g) return;
+  if (g.pending) { if (seen.pend !== g.pending.id) { seen.pend = g.pending.id; prompt2(g.pending); } return; }
+  if (dlgKey && dlgKey.startsWith('must')) { dlgKey = null; $('#layer').replaceChildren(); }
+  if (dlgKey) return;
+  if (queue.length) return queue.shift()();
+  if (g.over && seen.over !== S.gameNo) { seen.over = S.gameNo; showOver(); }
+}
+function news() {
+  const g = G(), last = g.logs.length ? g.logs[g.logs.length - 1].id : 0;
+  if (seen.game !== S.gameNo) {
+    const fresh = g.turnNo <= 1 && !g.over;
+    seen = { ...seen, game: S.gameNo, log: last, pend: 0, turn: '' }; queue.length = 0; mode = sel = null;
+    if (dlgKey) { dlgKey = null; $('#layer').replaceChildren(); }
+    if (fresh) queue.push(showIntro);
+  }
+  for (const x of g.logs) if (x.id > seen.log) {
+    if (x.peek) queue.push(() => showPeek(x.peek)); else if (x.alert) queue.push(() => dialog('alert', [h('h2', {}, '你變成殭屍了'), h('p', { style: 'margin:0' }, x.text + '。別露出破綻，你現在跟殭屍族一起贏。'), foot(btn('知道了', close, 'go'))]));
+    else if (x.card) toast(x.text, 0, 'card-' + x.card); else if (x.kind === 'private') toast(x.text); else if (x.kind === 'zombie') toast(x.text, 1);
+  }
+  seen.log = last;
+  const turn = `${g.turnNo}:${g.waiting}`;
+  if (turn !== seen.turn) { mode = sel = null; if (dlgKey && ['pick', 'cards', 'confirm'].includes(dlgKey)) { dlgKey = null; $('#layer').replaceChildren(); } if (g.current === S.you && g.waiting === S.you && !g.pending && !g.over && !seen.turn.startsWith(g.turnNo + ':')) toast('輪到你了'); seen.turn = turn; }
+}
+function clock() {
+  const e = $('#time'); if (!e || !S) return;
+  if (S.left === null) { e.textContent = ''; return; }
+  const t = Math.max(0, Math.ceil((S.left - (Date.now() - got)) / 1000));
+  e.textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; e.className = 'time' + (t <= 15 ? ' low' : '');
+}
+setInterval(clock, 500);
+function render() { if (!S) home(); else if (S.game && G().me && !(G().over && backAt === S.gameNo)) game(); else lobby(); }
+
+sock.on('state', x => { S = x; got = Date.now(); if (x.game && x.game.me) { news(); render(); later(); } else render(); });
+sock.on('connect', () => { const o = saved(); if (o && (S || sessionStorage.vz)) resume(o); else if (!S) home(); });
+sock.on('disconnect', () => S && toast('連線中斷，重新連線中…', 1));
+sock.on('replaced', () => { S = null; sock.disconnect(); $('#layer').replaceChildren(); $('#app').replaceChildren(h('main.home', {}, h('h2', {}, '你在別的視窗開啟了這個房間'), h('div', {}, btn('改用這個視窗', () => location.reload())))); });
+sock.on('kicked', () => { S = null; forget(); $('#layer').replaceChildren(); homeErr = '你被移出房間了'; home(); sock.connect(); });
+// 免費伺服器 15 分鐘沒有流量會休眠；在房間裡時定期敲一下
+setInterval(() => { if (S) fetch('/health').catch(() => {}); }, 240000);
+home();

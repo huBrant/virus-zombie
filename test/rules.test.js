@@ -1,0 +1,159 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const { Game } = require('../game');
+const M = require('../map');
+
+// 建立固定局面：a 先手、其他人依序。dice 為之後的擲骰結果
+function setup(n = 4, round = 5) {
+  const g = new Game(Array.from({ length: n }, (_, i) => ({ id: 'abcdefg'[i], name: 'ABCDEFG'[i] })));
+  g.first = 0; g.turnIdx = 0; g.round = round; g.pending = null; g.over = null;
+  const roles = ['doctor', 'messenger', 'locksmith', 'merchant', 'hunter', 'guard', 'mage'], ms = [3, 1, 2, 10, 5, 13, 8];
+  g.players.forEach((p, i) => Object.assign(p, { role: roles[i], mission: ms[i], king: ms[i] === 2, zombie: ms[i] === 2, hand: [], pos: M.at(0, 4 + i, 9), moved: false, acted: false, hUses: 2, zUses: 2, now: { bonus: 0, slow: 0 }, next: { bonus: 0, slow: 0 } }));
+  g.dice = []; g.d6 = () => { assert.ok(g.dice.length, '骰子用完'); return g.dice.shift(); };
+  g.traps.clear();
+  let id = 900;
+  g.give = (p, ...ks) => ks.map(k => { const c = { id: id++, k, got: 1 }; g.byId(p).hand.push(c); return c.id; });
+  g.turn = p => { g.turnIdx = g.byId(p).seat; Object.assign(g.byId(p), { moved: false, acted: false, bites: 0 }); };
+  g.ans = r => g.respond(g.pending.pid, g.pending.id, r);
+  g.P = Object.fromEntries(g.players.map(p => [p.id, p]));
+  return g;
+}
+const at = (g, p, c, r, f = 0) => { g.P[p].pos = M.at(f, c, r); };
+
+test('地圖：距離、門、牆、樓梯', () => {
+  const a = M.at;
+  assert.equal(M.lineDist(a(0, 4, 2), a(0, 5, 2)), 1);
+  assert.equal(M.lineDist(a(0, 4, 1), a(0, 5, 1)), Infinity);
+  assert.equal(M.lineDist(a(0, 7, 5), a(0, 7, 14)), 9);
+  assert.equal(M.lineDist(a(0, 7, 5), a(0, 7, 6), 3), Infinity);
+  assert.equal(M.lineDist(a(0, 8, 5), a(0, 8, 6), 3), Infinity, '並排兩扇算同一扇');
+  assert.equal(M.reach(a(0, 11, 6), 1).has(a(1, 0, 6)), true);
+  assert.equal(M.adjacent(a(0, 11, 6), a(1, 0, 6)), false);
+});
+test('武器：骰 1 失敗、手槍傷害、手套、鐵鎚', () => {
+  const g = setup(); const [c] = g.give('a', 'pistol'); g.give('a', 'hammer'); g.give('b', 'gloves');
+  g.dice = [5]; g.act('a', { type: 'attack', card: c, target: 'b' }); g.ans({});
+  assert.equal(g.P.b.hp, 7 - (5 + 1 - 2));
+  g.turn('a'); g.dice = [1]; g.act('a', { type: 'attack', card: c, target: 'b' });
+  assert.equal(g.P.b.hp, 3); assert.equal(g.pending, null);
+});
+test('打死人類：兩人都出局，換下一位', () => {
+  const g = setup(); const [c] = g.give('a', 'sniper'); g.dice = [3];
+  g.act('a', { type: 'attack', card: c, target: 'b' }); g.ans({});
+  assert.ok(g.P.a.out && g.P.b.out); assert.equal(g.cur.id, 'c'); assert.ok(!g.over);
+});
+test('殭屍王：狙擊槍扣 10，未現身時剩 4', () => {
+  const g = setup(); const [c] = g.give('a', 'sniper'); g.dice = [3];
+  g.act('a', { type: 'attack', card: c, target: 'c' }); g.ans({});
+  assert.equal(g.P.c.hp, 4); assert.ok(g.P.c.revealed && !g.P.c.out);
+  g.turn('a'); g.dice = [6]; g.act('a', { type: 'attack', card: c, target: 'c' });
+  assert.ok(g.P.c.out && !g.P.a.out); assert.equal(g.P.a.kingKills, 1);
+});
+test('殭屍王和同伴互打到歸零：無效且都現身', () => {
+  const g = setup(); g.P.b.zombie = true; g.P.b.hp = 3; const [c] = g.give('c', 'knife'); g.turn('c'); g.dice = [4];
+  g.act('c', { type: 'attack', card: c, target: 'b' }); g.ans({});
+  assert.equal(g.P.b.hp, 3); assert.ok(g.P.b.revealed && g.P.c.revealed); assert.equal(g.P.c.hp, 14);
+});
+test('咬人：4 點＋中毒，兩個回合後變殭屍並計 3 分', () => {
+  const g = setup(4, 3); g.turn('c'); g.dice = [2];
+  g.act('c', { type: 'bite', target: 'd' }); g.ans({});
+  assert.equal(g.P.d.hp, 3); assert.ok(g.P.d.poison); assert.ok(g.P.c.revealed);
+  assert.deepEqual(g.legal(g.P.c).bite, []);
+  g.act('c', { type: 'end' }); g.act('d', { type: 'end' }); assert.equal(g.P.d.hp, 1);
+  g.turn('d'); g.act('d', { type: 'end' });
+  assert.ok(g.P.d.zombie && g.P.d.revealed); assert.equal(g.P.d.hp, 7); assert.deepEqual(g.P.d.infectedBy, { by: 'c', how: 'bite' });
+});
+test('殭屍王第 5 輪起咬 2 次、7 點；盾牌擋整個回合', () => {
+  const g = setup(); g.turn('c'); g.give('b', 'shield'); g.dice = [6, 3];
+  g.act('c', { type: 'bite', target: 'b' }); g.ans({ use: 'shield' });
+  g.act('c', { type: 'bite', target: 'b' });
+  assert.equal(g.P.b.hp, 7); assert.ok(!g.P.b.poison && !g.P.b.zombie);
+  assert.throws(() => g.act('c', { type: 'bite', target: 'b' }));
+});
+test('殭屍王前 2 輪不能攻擊，第 5 輪前不能翻牌感染', () => {
+  const g = setup(4, 2); g.turn('c'); g.give('c', 'knife');
+  const L = g.legal(g.P.c); assert.deepEqual([L.bite, L.weapons, L.kingFlip], [[], {}, []]);
+});
+test('翻牌感染：直接現身、無法防禦', () => {
+  const g = setup(); g.turn('c'); g.give('d', 'shield', 'antidote', 'hook');
+  g.act('c', { type: 'kingFlip', target: 'd' });
+  assert.ok(g.P.d.revealed && g.P.c.revealed); assert.equal(g.piles.get(g.P.d.pos).length, 1); assert.equal(g.P.c.hp, 14);
+});
+test('交易傳病毒：不能退回、隔 1 輪才能再傳、2 分', () => {
+  const g = setup(); g.turn('c'); const [v, k] = g.give('c', 'virus', 'knife');
+  g.act('c', { type: 'trade', target: 'd', cards: [v, k] });
+  g.ans({ accept: [], give: [] });
+  assert.ok(g.P.d.zombie && !g.P.d.revealed); assert.deepEqual(g.P.d.hand.map(c => c.k), ['virus']);
+  assert.equal(g.P.c.hand.length, 1); assert.equal(g.P.c.know.d, 'zombie'); assert.ok(!g.view('a').logs.some(l => /病毒/.test(l.text)));
+  g.turn('d'); assert.throws(() => g.act('d', { type: 'trade', target: 'c', cards: [v] }), /第 7 輪/);
+});
+test('解毒劑抵銷病毒，任務 5 帶殘頁逃出', () => {
+  const g = setup(6); g.turn('c'); const [v] = g.give('c', 'virus'); g.give('d', 'antidote'); g.P.d.mission = 5;
+  g.act('c', { type: 'trade', target: 'd', cards: [v] }); g.ans({ antidote: true, accept: [], give: [] });
+  assert.ok(!g.P.d.zombie && g.P.d.vaccine);
+  g.act('c', { type: 'end' }); at(g, 'd', 7, 15); assert.equal(g.legal(g.P.d).mission, null);
+  g.give('d', 'map1'); g.act('d', { type: 'mission' }); assert.equal(g.over.winner, 'human');
+});
+test('身分查驗：人類查到殭屍要現身；殭屍王查驗感染不曝光', () => {
+  let g = setup(); let [i] = g.give('b', 'inspect'); g.turn('b');
+  g.act('b', { type: 'use', card: i, target: 'c' }); assert.ok(g.P.c.revealed);
+  g = setup(); [i] = g.give('c', 'inspect'); g.turn('c');
+  g.act('c', { type: 'use', card: i, target: 'd' }); g.ans({ use: true });
+  assert.ok(g.P.d.zombie && !g.P.d.revealed && !g.P.c.revealed); assert.equal(g.P.d.know.c, 'king');
+  assert.ok(!g.view('a').logs.some(l => /感染/.test(l.text)));
+});
+test('任務逃出：4 步內的人類跟著逃，積分正確', () => {
+  const g = setup(); g.P.a.kills = 1; g.give('a', 'gold', 'silver'); at(g, 'a', 7, 15); at(g, 'b', 7, 12); at(g, 'c', 8, 15); at(g, 'd', 0, 0);
+  g.act('a', { type: 'mission' });
+  assert.deepEqual(g.over.rows.map(r => r.score), [13, 4, 0, 0]); assert.ok(g.over.rows[0].titles.includes('逃脫王'));
+});
+test('第 4 輪以前不能逃出或硬闖', () => {
+  const g = setup(4, 4); const [c] = g.give('a', 'gold', 'silver'); at(g, 'a', 7, 16);
+  const L = g.legal(g.P.a); assert.equal(L.mission, null); assert.deepEqual(L.breaks, []);
+  assert.throws(() => g.act('a', { type: 'break', exit: 'gate', card: c }));
+});
+test('硬闖：次數累積、鎖匠加減、假裝硬闖', () => {
+  let g = setup(); const [c, x] = g.give('a', 'gold', 'knife'); at(g, 'a', 7, 16);
+  g.dice = [5, 5]; g.act('a', { type: 'break', exit: 'gate', card: c }); assert.ok(!g.over);
+  g.turn('a'); g.act('a', { type: 'break', exit: 'gate', card: c }); assert.equal(g.over.rows[0].score, 6);
+  g = setup(); const [k] = g.give('a', 'knife'); at(g, 'a', 7, 16); g.dice = [6];
+  g.act('a', { type: 'break', exit: 'gate', card: k }); assert.ok(!g.over); assert.equal(g.P.a.press, null);
+  g = setup(); const [z] = g.give('c', 'knife'); at(g, 'c', 7, 16); g.turn('c'); g.dice = [6];
+  g.act('c', { type: 'break', exit: 'gate', card: z }); assert.ok(g.P.c.revealed);
+  g = setup(); const [y] = g.give('a', 'gold'); at(g, 'a', 7, 16); at(g, 'c', 4, 13); g.reveal(g.P.c); g.dice = [6];
+  g.act('a', { type: 'break', exit: 'gate', card: y }); assert.ok(!g.over, '同房間現身鎖匠 −1');
+  void x;
+});
+test('獵魔人 4 人局立刻逃出；前 4 輪殺掉要等第 5 輪', () => {
+  const g = setup(4, 4); g.P.a.mission = 13; g.P.c.king = false; g.P.c.mission = 9; g.P.c.hp = 1; const [c] = g.give('a', 'pistol'); g.dice = [3];
+  g.act('a', { type: 'attack', card: c, target: 'c' }); g.ans({}); assert.ok(g.P.c.out && !g.over);
+  for (const p of ['a', 'b', 'd']) g.act(p, { type: 'end' });
+  assert.equal(g.over.winner, 'human'); assert.equal(g.over.rows[0].score, 9 + 1 * 2 + 3);
+});
+test('移動加減：蛛網、緩速、能量、鞋子', () => {
+  const g = setup(), p = g.P.a; g.give('a', 'shoes'); assert.equal(g.moveMax(p), 8);
+  p.now = { bonus: 5, slow: 3 }; assert.equal(g.moveMax(p), 10);
+  p.now = { bonus: 5, slow: 3, web: true }; assert.equal(g.moveMax(p), 0);
+  p.now = { bonus: 0, slow: 3 }; g.P.c.now = { bonus: 0, slow: 3 }; g.reveal(g.P.c); assert.equal(g.moveMax(g.P.c), 2);
+});
+test('捕獸夾、繩索封門、魔術陣', () => {
+  const g = setup(); at(g, 'a', 7, 6); at(g, 'b', 7, 5); at(g, 'c', 8, 6); at(g, 'd', 0, 0);
+  const [t, r, m] = g.give('a', 'trap', 'rope', 'circle');
+  g.act('a', { type: 'use', card: t, cell: M.at(0, 7, 7) });
+  g.act('a', { type: 'use', card: r, door: 3 });
+  assert.ok(!g.legal(g.P.a).trade.includes('b'));
+  g.reveal(g.P.c); g.act('a', { type: 'use', card: m, target: 'c' });
+  g.act('a', { type: 'move', cell: M.at(0, 7, 7) }); assert.equal(g.traps.size, 0); assert.deepEqual(g.legal(g.P.a).moves, []);
+  g.act('a', { type: 'end' }); g.act('b', { type: 'unrope' }); assert.equal(g.P.b.hand[0].k, 'rope');
+  g.act('b', { type: 'end' }); assert.equal(g.cur.id, 'd', '被困的殭屍跳過'); assert.equal(g.piles.get(M.at(0, 8, 6)).length, 1);
+});
+test('穿牆的殭屍盜墓者最多穿 1 面牆', () => {
+  const g = setup(); g.P.c.role = 'robber'; g.turn('c'); at(g, 'c', 0, 6); g.reveal(g.P.c);
+  const n = g.P.c.zUses; assert.ok(g.legal(g.P.c).wallMoves.includes(M.at(0, 0, 3)));
+  g.act('c', { type: 'move', cell: M.at(0, 0, 3) }); assert.equal(g.P.c.zUses, n - 1);
+});
+test('第 10 輪結束，殭屍族獲勝與稱號', () => {
+  const g = setup(4, 10); for (const p of ['a', 'b', 'c', 'd']) g.act(p, { type: 'end' });
+  assert.equal(g.over.winner, 'zombie'); assert.equal(g.over.rows[2].score, 3); assert.ok(g.over.rows[2].titles.includes('殭屍王'));
+});
