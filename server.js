@@ -19,7 +19,7 @@ app.disable('x-powered-by');
 app.get('/health', (_, res) => res.send('ok'));
 // 前端畫圖需要的公開資料（牌名、地圖），不含任何牌局內容
 // 網頁版本：更新網站後，還開著舊網頁的人重新連上時會自動重新整理
-const VERSION = crypto.createHash('sha1').update(['app.js', 'map-art.js', 'scenes.js', 'style.css', 'index.html'].map(f => fs.readFileSync(path.join(__dirname, 'public', f))).join('')).digest('hex').slice(0, 10);
+const VERSION = crypto.createHash('sha1').update(['app.js', 'map-art.js', 'scenes.js', 'style.css', 'index.html'].map(f => fs.readFileSync(path.join(__dirname, 'public', f), 'utf8')).join('') + fs.readdirSync(path.join(__dirname, 'public/img')).map(f => f + crypto.createHash('sha1').update(fs.readFileSync(path.join(__dirname, 'public/img', f))).digest('hex')).join()).digest('hex').slice(0, 10);
 app.get('/data.js', (_, res) => res.type('js').send(`window.DATA=${JSON.stringify({
   v: VERSION,
   floors: M.FLOORS, cells: M.cells, doors: M.doors, stairs: M.stairs, spots: M.spots, exits: M.exits, roles: D.ROLES,

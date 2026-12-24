@@ -146,12 +146,12 @@ svg .turnring{fill:none;stroke:#f0a020;stroke-width:8;animation:pulse 1.4s infin
 .minec img,.hand img{height:118px;display:block;border-radius:4px;border:2px solid var(--ink)}
 .dockr{min-width:0;display:grid;gap:6px}
 .acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center;min-height:40px}
-.acts .steps{display:grid;line-height:1.35;flex:1 1 100%;grid-template-columns:auto 1fr;gap:0 12px}.acts .steps b{color:var(--green)}
-.acts .hint{font-weight:600}
+.acts .steps{display:grid;line-height:1.35;flex:1 1 100%;grid-template-columns:auto 1fr;gap:0 12px}.acts .steps :last-child:nth-child(n+3){grid-column:1/-1}.acts .steps b{color:var(--green)}
+.acts .hint{font-weight:600}.acts .warn{flex:1 1 100%;color:#8a3a00;font-size:15px;line-height:1.35}
+.acts button{transition:opacity .15s .12s}.wait .acts button{opacity:.5}
 .hand{display:flex;gap:4px;overflow-x:auto;padding:3px}
 .hand img{height:96px}@media (hover:hover){.hand button:hover{transform:translateY(-3px);background:none}}
 .hand .can img{border-color:#e08a00;box-shadow:0 0 0 2px #e08a00}
-.hand .press{position:absolute;left:2px;bottom:2px}
 .me{font-weight:700}.me.zz{color:#fff;background:#4d6a3c;padding:0 7px}.me.hh{color:#fff;background:#2c5a7d;padding:0 7px}
 
 /* 對話框 */
@@ -187,5 +187,5 @@ svg .turnring{fill:none;stroke:#f0a020;stroke-width:8;animation:pulse 1.4s infin
   .dock,.dockr{display:contents}.dock.watching{display:contents}.acts{order:3;position:sticky;bottom:0;z-index:4;background:var(--bg);border-top:2px solid var(--ink);margin:0 -6px;padding:6px}
   .dockr>.row,.hand{order:4}.minec{order:5}
   .talk{order:6;height:340px;flex:none}
-  .minec img,.hand img{height:112px}
+  .minec img,.hand img{height:112px}.toast img{height:76px}
 }

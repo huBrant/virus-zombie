@@ -14,7 +14,7 @@ function setup(n = 4, round = 5) {
   g.traps.clear();
   let id = 900;
   g.give = (p, ...ks) => ks.map(k => { const c = { id: id++, k, got: 1 }; g.byId(p).hand.push(c); return c.id; });
-  g.turn = p => { g.turnIdx = g.byId(p).seat; Object.assign(g.byId(p), { moved: false, steps: 0, halt: false, acted: false, bites: 0 }); };
+  g.turn = p => { g.turnIdx = g.byId(p).seat; Object.assign(g.byId(p), { moved: false, steps: 0, halt: '', acted: false, bites: 0, extra: 0 }); };
   g.ans = r => g.respond(g.pending.pid, g.pending.id, r);
   g.P = Object.fromEntries(g.players.map(p => [p.id, p]));
   return g;
@@ -108,22 +108,55 @@ test('任務逃出：4 步內的人類跟著逃，積分正確', () => {
   g.act('a', { type: 'mission' });
   assert.deepEqual(g.over.rows.map(r => r.score), [13, 4, 0, 0]); assert.ok(g.over.rows[0].titles.includes('逃脫王'));
 });
-test('第 4 輪以前不能逃出或硬闖', () => {
-  const g = setup(4, 4); const [c] = g.give('a', 'gold', 'silver'); at(g, 'a', 7, 16);
-  const L = g.legal(g.P.a); assert.equal(L.mission, null); assert.deepEqual(L.breaks, []);
-  assert.throws(() => g.act('a', { type: 'break', exit: 'gate', card: c }));
+test('第 4 輪以前不能逃出；只有 1 樣物品不能逃出，也沒有硬闖', () => {
+  let g = setup(4, 4); g.give('a', 'gold', 'silver'); at(g, 'a', 7, 16); assert.equal(g.legal(g.P.a).mission, null);
+  g = setup(); const [c] = g.give('a', 'gold'); at(g, 'a', 7, 16); assert.equal(g.legal(g.P.a).mission, null);
+  assert.throws(() => g.act('a', { type: 'break', exit: 'gate', card: c }), /無效的指令/);
 });
-test('硬闖：次數累積、鎖匠加減、假裝硬闖', () => {
-  let g = setup(); const [c, x] = g.give('a', 'gold', 'knife'); at(g, 'a', 7, 16);
-  g.dice = [5, 5]; g.act('a', { type: 'break', exit: 'gate', card: c }); assert.ok(!g.over);
-  g.turn('a'); g.act('a', { type: 'break', exit: 'gate', card: c }); assert.equal(g.over.rows[0].score, 6);
-  g = setup(); const [k] = g.give('a', 'knife'); at(g, 'a', 7, 16); g.dice = [6];
-  g.act('a', { type: 'break', exit: 'gate', card: k }); assert.ok(!g.over); assert.equal(g.P.a.press, null);
-  g = setup(); const [z] = g.give('c', 'knife'); at(g, 'c', 7, 16); g.turn('c'); g.dice = [6];
-  g.act('c', { type: 'break', exit: 'gate', card: z }); assert.ok(g.P.c.revealed);
-  g = setup(); const [y] = g.give('a', 'gold'); at(g, 'a', 7, 16); at(g, 'c', 4, 13); g.reveal(g.P.c); g.dice = [6];
-  g.act('a', { type: 'break', exit: 'gate', card: y }); assert.ok(!g.over, '同房間現身鎖匠 −1');
-  void x;
+test('魔術陣儀式：要魔術陣和任意 1 把鑰匙，兩個回合各做 1 次', () => {
+  for (const key of ['gold', 'silver']) {
+    const g = setup(), a = g.P.a; a.mission = 6; a.pos = M.exits.altar.cells[0]; g.give('a', 'circle'); assert.equal(g.legal(a).mission, null);
+    const [k] = g.give('a', key); g.act('a', { type: 'mission' }); assert.ok(a.ritual && !g.over);
+    g.turn('a'); const card = g.take(a, k); assert.equal(g.legal(a).mission, null, '第 2 次也要有鑰匙');
+    a.hand.push(card); g.act('a', { type: 'mission' }); assert.equal(g.over.winner, 'human');
+  }
+});
+test('攻擊、咬人、執行任務不能夾在移動中間', () => {
+  const far = g => { at(g, 'c', 0, 16); at(g, 'd', 1, 16); }, step = (g, p) => { const L = g.legal(g.P[p]); g.act(p, { type: 'move', cell: L.moves.find(c => L.dist[c] === 1 && M.lineDist(c, g.P.b.pos) < 5) }); };
+  // 先走再攻擊：剩下的步數作廢，也不能靠鞋子或能量藥劑接著走
+  let g = setup(); far(g); at(g, 'a', 5, 9); at(g, 'b', 7, 9); let [w, e] = g.give('a', 'pistol', 'energy'); step(g, 'a'); if (!g.legal(g.P.a).weapons[w]) at(g, 'a', 6, 9);
+  g.dice = [1]; g.act('a', { type: 'attack', card: w, target: 'b' }); assert.deepEqual([g.legal(g.P.a).max, g.legal(g.P.a).moves.length, g.legal(g.P.a).halt], [0, 0, 'act']);
+  g.act('a', { type: 'use', card: e }); assert.equal(g.legal(g.P.a).max, 0);
+  g.act('a', { type: 'end' }); g.turn('a'); assert.ok(g.legal(g.P.a).max > 0);
+  // 先攻擊再走：可以走完，也可以分段
+  g = setup(); far(g); at(g, 'a', 5, 9); at(g, 'b', 7, 9); [w] = g.give('a', 'pistol'); g.dice = [1]; g.act('a', { type: 'attack', card: w, target: 'b' });
+  step(g, 'a'); assert.equal(g.legal(g.P.a).max, 5); step(g, 'a'); assert.equal(g.legal(g.P.a).max, 4);
+  // 走了又收回，就不算走過
+  g = setup(); far(g); at(g, 'a', 5, 9); at(g, 'b', 7, 9); [w] = g.give('a', 'pistol'); step(g, 'a'); g.act('a', { type: 'undo' }); g.dice = [1]; g.act('a', { type: 'attack', card: w, target: 'b' }); assert.equal(g.legal(g.P.a).max, 6);
+  // 咬人
+  g = setup(4, 3); at(g, 'c', 5, 9); at(g, 'b', 7, 9); at(g, 'a', 0, 16); at(g, 'd', 1, 16); g.turn('c'); g.act('c', { type: 'move', cell: M.at(0, 6, 9) }); g.dice = [1]; g.act('c', { type: 'bite', target: 'b' }); assert.equal(g.legal(g.P.c).max, 0);
+  // 任務：第 1 次儀式
+  g = setup(); far(g); at(g, 'b', 2, 16); const alt = M.exits.altar.cells[0]; g.P.a.mission = 6; g.P.a.pos = M.neighbors(alt)[0]; g.give('a', 'circle', 'gold'); g.act('a', { type: 'move', cell: alt }); g.act('a', { type: 'mission' }); assert.equal(g.legal(g.P.a).max, 0);
+  // 交易夾在中間可以接著走
+  g = setup(); far(g); at(g, 'a', 5, 9); at(g, 'b', 7, 9); const [x] = g.give('a', 'web'); g.act('a', { type: 'move', cell: M.at(0, 6, 9) }); g.act('a', { type: 'trade', target: 'b', cards: [x] }); g.ans({ accept: [x], give: [] }); assert.equal(g.legal(g.P.a).max, 5);
+});
+test('撿到鞋子馬上多 2 步', () => {
+  const g = setup(), a = g.P.a; at(g, 'b', 0, 16); at(g, 'c', 1, 16); at(g, 'd', 2, 16);
+  const L = g.legal(a); g.act('a', { type: 'move', cell: L.moves.find(c => L.dist[c] === 6) }); assert.equal(g.legal(a).max, 0);
+  g.piles.set(a.pos, [{ id: 777, k: 'shoes' }]); g.act('a', { type: 'pickup', cell: a.pos }); assert.equal(g.legal(a).max, 2);
+});
+test('鎖匠：開鎖多拿 1 次不算行動，鎖死不能帶頭逃出和交易', () => {
+  const g = setup(), a = g.P.a; a.role = 'locksmith'; const near = [a.pos, ...M.neighbors(a.pos)];
+  for (const c of near.slice(0, 3)) g.markers.set(c, 'weapon');
+  g.act('a', { type: 'ability' }); assert.equal(a.hUses, 1); assert.equal(g.legal(a).ability, null, '同時只能開 1 次');
+  g.act('a', { type: 'take', cell: near[0] }); assert.equal(a.acted, false); g.act('a', { type: 'take', cell: near[1] }); assert.equal(a.acted, true);
+  assert.deepEqual(g.legal(a).takes, []); assert.throws(() => g.act('a', { type: 'take', cell: near[2] }));
+  g.act('a', { type: 'ability' }); assert.ok(g.legal(a).takes.includes(near[2])); assert.deepEqual(g.legal(a).weapons, {}, '只多拿取，不能多攻擊');
+  g.act('a', { type: 'undo' }); assert.equal(a.hUses, 1); g.act('a', { type: 'ability' }); g.act('a', { type: 'end' }); g.turn('a'); a.extra = 0;
+  const z = setup(); z.turn('c'); z.P.c.role = 'locksmith'; z.P.c.zUses = 1; z.reveal(z.P.c); at(z, 'c', 7, 12); at(z, 'd', 7, 15); at(z, 'a', 8, 15); at(z, 'b', 0, 0); z.P.d.mission = 3; const [k] = z.give('d', 'gold', 'silver');
+  z.act('c', { type: 'ability', target: 'd' }); assert.equal(z.legal(z.P.c).ability, null); z.act('c', { type: 'end' });
+  const L = z.legal(z.P.d); assert.equal(L.mission, null); assert.deepEqual(L.trade, []); assert.throws(() => z.act('d', { type: 'trade', target: 'a', cards: [k] }));
+  z.act('d', { type: 'end' }); z.act('a', { type: 'end' }); z.act('b', { type: 'end' }); z.act('c', { type: 'end' }); assert.ok(z.legal(z.P.d).mission, '只影響 1 個回合');
 });
 test('獵魔人 4 人局立刻逃出；前 4 輪殺掉要等第 5 輪', () => {
   const g = setup(4, 4); g.P.a.mission = 13; g.P.c.king = false; g.P.c.mission = 9; g.P.c.hp = 1; const [c] = g.give('a', 'pistol'); g.dice = [3];

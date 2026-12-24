@@ -41,7 +41,6 @@ function randomAct(g, v) {
   if (L.mission) o.push({ type: 'mission' });
   if (L.unrope) o.push({ type: 'unrope' });
   if (L.flip && Math.random() < 0.2) o.push({ type: 'reveal' });
-  for (const e of L.breaks) o.push({ type: 'break', exit: e, card: r(v.me.hand).id });
   return r(o);
 }
 function randomAnswer(v) {

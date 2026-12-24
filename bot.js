@@ -9,22 +9,19 @@ function wants(v) { // 自己任務需要的物品
   const m = v.me.mission;
   if (MISSIONS[m].need) return MISSIONS[m].need;
   if (m === 4 || m === 5) return ['map1', 'map2', 'map3'];
-  if (m === 6) return ['circle'];
+  if (m === 6) return v.me.hand.some(c => c.k === 'gold' || c.k === 'silver') ? ['circle', 'gold', 'silver'].filter((k, i) => !i || v.me.hand.some(c => c.k === k)) : ['circle', 'gold', 'silver'];
   if (m === 12) return Object.keys(CARDS).filter(isTask);
   return [];
 }
 function exitGoals(v) { // 現在可以前往的出口
   const m = v.me.mission, has = k => v.me.hand.some(c => c.k === k), D = MISSIONS[m];
-  if (D.need) { const n = D.need.filter(has).length; return n ? { exits: D.exits, full: n === D.need.length } : null; }
+  if (D.need) { const n = D.need.filter(has).length; return n === D.need.length ? { exits: D.exits } : null; }
   const maps = Object.keys(MAP_SPOTS).filter(has);
-  if (m === 4 && maps.length) {
-    const s = maps.flatMap(k => MAP_SPOTS[k]);
-    return maps.length > 1 ? { exits: s.filter((x, i) => s.indexOf(x) !== i), full: true } : { exits: s, full: false };
-  }
-  if (m === 5 && (v.me.kingOut || (v.me.vaccine && maps.length))) return { exits: ['gate'], full: true };
-  if (m === 6 && has('circle')) return { exits: ['altar'], full: true };
-  if (m === 12 && new Set(v.me.hand.filter(c => isTask(c.k)).map(c => c.k)).size >= 3) return { exits: ['window'], full: true };
-  if (m === 13 && v.me.slayer) return { exits: ['gate'], full: true };
+  if (m === 4 && maps.length > 1) { const s = maps.flatMap(k => MAP_SPOTS[k]); return { exits: s.filter((x, i) => s.indexOf(x) !== i) }; }
+  if (m === 5 && (v.me.kingOut || (v.me.vaccine && maps.length))) return { exits: ['gate'] };
+  if (m === 6 && has('circle') && (has('gold') || has('silver'))) return { exits: ['altar'] };
+  if (m === 12 && new Set(v.me.hand.filter(c => isTask(c.k)).map(c => c.k)).size >= 3) return { exits: ['window'] };
+  if (m === 13 && v.me.slayer) return { exits: ['gate'] };
   return null;
 }
 function moveToward(v, goals, moves) {
@@ -82,15 +79,12 @@ function decide(v) {
     if (shot) return shot.a;
   }
   const g = z ? null : exitGoals(v);
-  if (g && L.breaks.length && !g.full) {
-    const ex = L.breaks.find(e => g.exits.includes(e));
-    if (ex) {
-      const need = wants(v), c = v.me.hand.find(c => need.includes(c.k) && (v.me.mission !== 4 || MAP_SPOTS[c.k].includes(ex)));
-      if (c) return { type: 'break', exit: ex, card: c.id };
-    }
-  }
+  if (!z && me.role === 'locksmith' && L.ability && v.me.acted && [me.pos, ...M.neighbors(me.pos, v.roped)].some(c => v.markers.includes(c) || v.piles.some(p => p[0] === c))) return { type: 'ability' };
   if (L.piles.length) return { type: 'pickup', cell: L.piles[0] };
   if (L.takes.length) return { type: 'take', cell: L.takes[0], eyes: true };
+  // 湊不齊物品時找人交換：給出自己用不到的任務物品
+  const spare = z || g ? null : v.me.hand.find(c => isTask(c.k) && !wants(v).includes(c.k));
+  if (spare && L.trade.length) { const t = L.trade.filter(id => !foe(id)); if (t.length) return { type: 'trade', target: pick(t), cards: [spare.id] }; }
   if (L.unrope && Math.random() < 0.5) return { type: 'unrope' };
 
   // 移動
@@ -99,19 +93,15 @@ function decide(v) {
     const adj = c => M.neighbors(c, v.roped);
     const people = v.players.filter(p => !p.out && p.id !== me.id);
     if (z && (me.revealed || v.round >= 5)) goals = people.filter(p => !foe(p.id)).flatMap(p => adj(p.pos));
-    if (!goals.length && g && ((g.full && v.round >= 3) || v.round >= 4)) goals = g.exits.flatMap(e => M.exits[e].cells);
+    if (!goals.length && g && v.round >= 3) goals = g.exits.flatMap(e => M.exits[e].cells);
     if (!goals.length && !me.revealed) goals = [...v.markers, ...v.piles.map(p => p[0])];
     if (!goals.length && v.me.mission === 13 && !z) goals = people.filter(p => foe(p.id)).map(p => p.pos);
+    if (!goals.length && spare && !v.me.acted) goals = people.filter(p => !foe(p.id) && !p.revealed).flatMap(p => adj(p.pos));
     if (!goals.length) goals = [pick(M.starts)];
     const energy = card('energy');
     if (energy && v.round >= 5 && (g || z)) return { type: 'use', card: energy.id };
     const c = moveToward(v, goals, L.moves);
     if (c !== null) return { type: 'move', cell: c };
-  }
-  // 沒別的事就交換用不到的任務物品
-  if (!z && L.trade.length && Math.random() < 0.6) {
-    const t = L.trade.filter(id => !foe(id)), spare = v.me.hand.find(c => isTask(c.k) && !wants(v).includes(c.k));
-    if (t.length && spare) return { type: 'trade', target: pick(t), cards: [spare.id] };
   }
   return { type: 'end' };
 }
