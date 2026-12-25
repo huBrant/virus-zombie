@@ -158,6 +158,17 @@ test('鎖匠：開鎖多拿 1 次不算行動，鎖死不能帶頭逃出和交�
   const L = z.legal(z.P.d); assert.equal(L.mission, null); assert.deepEqual(L.trade, []); assert.throws(() => z.act('d', { type: 'trade', target: 'a', cards: [k] }));
   z.act('d', { type: 'end' }); z.act('a', { type: 'end' }); z.act('b', { type: 'end' }); z.act('c', { type: 'end' }); assert.ok(z.legal(z.P.d).mission, '只影響 1 個回合');
 });
+test('鎖死：到他下一回合結束前，別人也不能找他交易', () => {
+  const g = setup(), c = g.P.c; c.role = 'locksmith'; g.reveal(c); at(g, 'c', 7, 9); at(g, 'd', 8, 9); at(g, 'a', 9, 9); at(g, 'b', 0, 0); g.give('a', 'medkit');
+  assert.deepEqual(g.legal(g.P.a).trade, ['d']);
+  g.turn('c'); g.act('c', { type: 'ability', target: 'd' }); g.turn('a'); assert.deepEqual(g.legal(g.P.a).trade, []);
+  g.turn('c'); g.P.c.acted = true; g.act('c', { type: 'end' }); g.act('d', { type: 'end' }); assert.equal(g.cur.id, 'a'); assert.deepEqual(g.legal(g.P.a).trade, ['d'], '他的回合結束後恢復');
+});
+test('咬到未現身的喪屍：擲出 1 對方也要現身；咬人類擲出 1 沒事', () => {
+  const g = setup(), c = g.P.c, d = g.P.d; at(g, 'c', 7, 9); at(g, 'd', 8, 9); at(g, 'b', 6, 9); at(g, 'a', 0, 0); d.zombie = true; d.hp = 5;
+  g.turn('c'); g.dice = [1, 1]; g.act('c', { type: 'bite', target: 'd' }); assert.ok(d.revealed); assert.equal(d.hp, 5); assert.equal(g.pending, null);
+  g.act('c', { type: 'bite', target: 'b' }); assert.equal(g.P.b.revealed, false); assert.equal(g.P.b.hp, 7);
+});
 test('獵魔人 4 人局立刻逃出；前 4 輪殺掉要等第 5 輪', () => {
   const g = setup(4, 4); g.P.a.mission = 13; g.P.c.king = false; g.P.c.mission = 9; g.P.c.hp = 1; const [c] = g.give('a', 'pistol'); g.dice = [3];
   g.act('a', { type: 'attack', card: c, target: 'c' }); g.ans({}); assert.ok(g.P.c.out && !g.over);

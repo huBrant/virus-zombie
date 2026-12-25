@@ -298,3 +298,9 @@ body.t-zombie{color:var(--text);background:radial-gradient(ellipse 60% 42% at 8%
 .logp p{margin:0 0 8px;font-size:12.5px}.logw{position:relative}.logw .lines{max-height:340px;font-size:13.5px;line-height:1.6}
 .tab-new{margin-left:5px;padding:0 5px;border-radius:6px;background:#e5484d;color:#fff;font-size:10px;font-weight:700;line-height:15px;vertical-align:1px}
 .new-bar{position:absolute;inset:auto 0 0;z-index:2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px;color:#fff;background:rgba(150,62,22,.95);border-radius:0 0 10px 10px;padding:4px 10px;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.4)}[hidden]{display:none!important}
+/* 遊戲規則：照狼人殺，標題和按鈕固定，中間捲動 */
+.dlg.book{width:min(640px,100%);display:flex;flex-direction:column;overflow:hidden}.dlg.book .foot.foot.foot{position:static;margin:0;padding:0;background:none}
+.info-body{overflow-y:auto;min-height:0;scrollbar-color:#55656d transparent;scrollbar-width:thin;font-size:15px;overflow-wrap:anywhere}.info-body .rule{border-left:3px solid var(--gold);padding:2px 0 2px 12px;margin:0 0 14px}
+.info-body h4{margin:0 0 4px;font:700 15px/1.5 var(--serif);color:var(--gold)}.info-body h3{margin:12px 0 4px;font-size:15px;color:inherit}.info-body p{margin:4px 0;line-height:1.65}
+.info-body ul,.info-body ol{margin:4px 0;padding-left:1.4em;line-height:1.65}.info-body li{margin:2px 0}.info-body li::marker{color:var(--gold)}
+.info-body .tw{overflow-x:auto;margin:8px 0}.info-body table{border-collapse:collapse;width:100%;font-size:14px;line-height:1.55}.info-body th,.info-body td{border:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top}.info-body th{color:var(--gold);white-space:nowrap}.info-body td:first-child{min-width:3.4em}

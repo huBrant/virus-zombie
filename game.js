@@ -289,7 +289,7 @@ class Game {
         });
         if (t.length) L.weapons[c.id] = t;
       }
-      if (p.hand.length && !p.now.lock) L.trade = this.within(p, p.role === 'merchant' && !p.zombie ? 3 : 1, o => !o.revealed);
+      if (p.hand.length && !p.now.lock) L.trade = this.within(p, p.role === 'merchant' && !p.zombie ? 3 : 1, o => !o.revealed && !o.next.lock); // 被鎖死的人，到他下一回合結束前別人也不能找他交易
       if (p.king && this.round >= 5 && !p.flipUsed) L.kingFlip = this.within(p, 2, o => !o.revealed);
       L.mission = this.missionReady(p);
     }
@@ -588,8 +588,8 @@ class Game {
   bite(p, t) {
     const roll = this.d6();
     this.log(`${p.name} 咬 ${t.name}，擲出 ${roll}${roll === 1 ? '，失敗' : ''}`, 'hit');
+    if (t.zombie) { this.log(`${t.name} 其實也是喪屍，攻擊無效`); return this.reveal(t); } // 擲出 1 也要現身
     if (roll === 1) return;
-    if (t.zombie) { this.log(`${t.name} 其實也是喪屍，攻擊無效`); return this.reveal(t); }
     const direct = roll === 6 || (roll === 5 && p.role === 'alchemist');
     const base = p.king && this.round >= 5 ? 7 : 4;
     this.defend(t, { by: p.name, text: direct ? '會直接變成喪屍' : `咬傷：基本傷害 ${base}，並且中毒` }, !direct, def => {
