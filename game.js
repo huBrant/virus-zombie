@@ -29,12 +29,12 @@ class Game {
     const tools = [], rest = [];
     for (const [k, [, n, type]] of Object.entries(CARDS)) {
       if (type === 'tool') tools.push(...many(k, k === 'antidote' ? cfg.antidote : n));
-      if (type === 'task') rest.push(mk(k));
+      if (type === 'task') rest.push(...many(k, n));
     }
     rest.push(...many('virus', cfg.virus));
     this.shuffle(tools);
     const roles = this.shuffle(Object.keys(ROLES));
-    const pool = Object.keys(MISSIONS).map(Number).filter(m => m !== 2 && (this.n >= 6 || m !== 5));
+    const pool = Object.keys(MISSIONS).map(Number).filter(m => m !== 2 && (this.n >= 6 || (m !== 5 && m !== 15)));
     const missions = this.shuffle([2, ...this.shuffle(pool).slice(0, this.n - 1)]);
     const cellsAt = this.shuffle([...M.starts]);
     this.players = players.map((p, i) => ({
@@ -42,8 +42,8 @@ class Game {
       zombie: missions[i] === 2, revealed: false, out: false, hp: 7, maxHp: 7, pos: cellsAt[i],
       hand: [basic.pop(), ...tools.splice(0, cfg.deal)], poison: null, infectedBy: null,
       hUses: ROLES[roles[i]].h[1], zUses: ROLES[roles[i]].z[1], mageRound: 0,
-      now: fx(), next: fx(), skipNext: false, trapped: false, shieldTurn: -1,
-      kills: 0, kingKills: 0, killedZombie: false, vaccine: false, slayer: false, flipUsed: false,
+      now: fx(), next: fx(), skipNext: false, trapped: 0, shieldTurn: -1,
+      kills: 0, kingKills: 0, killedZombie: false, vaccine: false, slayer: false, cages: 0, lab: 0, flipUsed: false,
       moved: false, steps: 0, halt: '', acted: false, extra: 0, // steps 這回合走了幾步；halt 不能再走的原因（trap 踩到夾子、act 走過之後攻擊）；extra 鎖匠開鎖多出來的拿取次數
       bites: 0, know: {},
     }));
@@ -118,8 +118,15 @@ class Game {
       this.releaseCircles(p);
       return this.nextTurn();
     }
-    if (this.round >= 5 && p.mission === 13 && p.slayer && this.n <= 5 && this.human(p) && !p.now.lock) this.escape(p);
+    this.instantEscape(p);
   }
+  // 任務 13 打死 1 隻喪屍、任務 14 用鐵籠關住喪屍 2 次，算是做到了
+  hunted(p) { return this.human(p) && ((p.mission === 13 && p.slayer) || (p.mission === 14 && p.cages >= 2)); }
+  labReady(p) { return p.mission === 15 && this.human(p) && !!this.has(p, 'antidote') && M.cells[p.pos].room === '實驗室'; }
+  // 離開實驗室或失去解毒劑，停留的回合就重新算
+  checkLab() { for (const p of this.players) if (p.lab && !this.labReady(p)) p.lab = 0; }
+  // 任務 14、4～5 人局的任務 13：做到就立刻逃出，不用走到出口
+  instantEscape(p) { if ((this.n <= 5 || p.mission === 14) && this.round >= 5 && !p.now.lock && this.hunted(p)) this.escape(p); }
   releaseCircles(p) {
     for (const c of this.circles.filter(c => c.victim === p.id)) this.drop(c.cell, [c.card]);
     this.circles = this.circles.filter(c => c.victim !== p.id);
@@ -146,6 +153,11 @@ class Game {
         if (p.zombie) { this.log(`${p.name} 的血量歸零`); p.hp = 0; this.reveal(p, true); }
         else this.turnByBite(p, this.byId(p.poison.by), '毒發');
       }
+    }
+    if (this.labReady(p)) { // 任務 15：在實驗室結束自己的回合才算停留 1 回合，連續 5 回合就逃出
+      p.lab++;
+      if (p.lab >= MISSIONS[15].stay && this.round >= 5 && !p.now.lock) return this.escape(p);
+      this.tell(p, `你帶著解毒劑在實驗室停留了 ${p.lab} 回合`);
     }
     this.nextTurn();
   }
@@ -324,7 +336,7 @@ class Game {
       case 'web': return T(this.within(p, 4));
       case 'needle': return T(this.within(p, 3));
       case 'steal': return T(this.within(p, 1, o => o.hand.length > 0));
-      case 'circle': return T(this.within(p, 1, o => o.revealed && !o.trapped));
+      case 'circle': return T(this.within(p, 1, o => o.revealed && !o.skipNext && o.trapped < 2)); // 同一隻整場最多被困 2 次
       case 'scroll': { const c = [...M.stairTo.keys()].filter(c => !this.occupied(c)); return c.length ? { cells: c } : null; }
       case 'trap': {
         const c = M.neighbors(p.pos, this.roped).filter(c => !this.occupied(c) && !M.stairTo.has(c) && !this.traps.has(c));
@@ -366,12 +378,12 @@ class Game {
     const E = p.now.lock ? null : { label: '完成任務，逃出屋子', escape: 1 }; // 被「鎖死」的回合不能帶頭逃出
     switch (p.mission) {
       case 4: {
-        for (const k of ['sewer', 'duct', 'garage']) if (near(k) && maps.filter(x => MAP_SPOTS[x].includes(k)).length === 2) return E;
+        for (const k of ['sewer', 'attic', 'cellar']) if (near(k) && maps.filter(x => MAP_SPOTS[x].includes(k)).length === 2) return E;
         return null;
       }
-      case 5: return near('gate') && (this.kingOut || (p.vaccine && maps.length)) ? E : null;
+      case 5: return near('gate') && (this.kingOut || p.vaccine) ? E : null;
       case 12: return near('duct') && new Set(p.hand.filter(c => isTask(c.k)).map(c => c.k)).size >= 3 ? E : null;
-      case 13: return this.n >= 6 && p.slayer && near('gate') ? E : null;
+      case 13: return this.n >= 6 && this.hunted(p) && near('gate') ? E : null;
     }
     if (!m.need || !m.need.every(has) || !m.exits.some(near)) return null;
     if (!m.ride || !E) return E;
@@ -390,6 +402,7 @@ class Game {
     const label = this.undoLabel(p, a), snap = label && this.snapshot(label), turn = this.turnNo;
     const trail = this.trails[this.trails.length - 1], from = p.pos, t = a.target !== undefined && this.byId(a.target), tp = t && t !== p ? t.pos : null;
     this.run(p, a);
+    this.checkLab();
     if (p.pos !== from) trail.ev.push({ k: 'move', a: from, b: p.pos });
     else if (tp !== null) trail.ev.push({ k: 'to', a: from, b: tp });
     else if (Number.isInteger(a.cell)) trail.ev.push({ k: 'at', b: a.cell });
@@ -563,7 +576,7 @@ class Game {
       else {
         if (t.king) p.kingKills++; else p.kills++;
         p.slayer = true;
-        if (p.mission === 13 && this.n <= 5 && this.round >= 5 && !p.now.lock) this.escape(p);
+        this.instantEscape(p);
       }
       return;
     }
@@ -676,7 +689,9 @@ class Game {
       case 'web': t.next.web = true; return;
       case 'needle': t.next.stun = true; return;
       case 'circle':
-        t.skipNext = t.trapped = true; this.circles.push({ cell: t.pos, victim: t.id, card }); return;
+        t.skipNext = true; t.trapped++; this.circles.push({ cell: t.pos, victim: t.id, card });
+        if (this.human(p)) { p.cages++; this.instantEscape(p); }
+        return;
       case 'viewer': return this.peek(p, t, { hand: t.hand.map(c => c.k), mission: t.mission });
       case 'steal': {
         const c = t.hand[Math.floor(this.rng() * t.hand.length)];
@@ -723,7 +738,7 @@ class Game {
       case 'messenger': p.now.bonus += 3; return;
       case 'locksmith': if (z) t.next.lock = true; else p.extra++; return;
       case 'detective': return this.peek(p, t);
-      case 'priest': if (z) t.next.curse = true; else t.skipNext = t.trapped = true; return;
+      case 'priest': if (z) t.next.curse = true; else { t.skipNext = true; t.trapped++; } return;
       case 'alchemist': this.take(p, this.has(p, 'medkit').id); p.poison = null; return;
       case 'merchant': return this.enter(t, this.pullCell(p, t), false);
     }
@@ -733,7 +748,7 @@ class Game {
     const q = this.pending;
     if (!q || q.pid !== pid || q.id !== id) fail('這個詢問已經結束');
     this.pending = null;
-    try { q.cb(r && typeof r === 'object' ? r : {}); } catch (e) { if (e instanceof RuleError) this.pending = q; throw e; }
+    try { q.cb(r && typeof r === 'object' ? r : {}); this.checkLab(); } catch (e) { if (e instanceof RuleError) this.pending = q; throw e; }
   }
   // 逾時：套用預設回應或結束回合
   timeout() {
@@ -756,12 +771,12 @@ class Game {
       players: this.players.map(p => ({
         id: p.id, name: p.name, seat: p.seat, role: p.role, revealed: p.revealed, out: p.out, hp: p.hp, maxHp: p.maxHp,
         pos: p.out ? null : p.pos, cards: p.hand.length + (q && q.kind === 'antidote' && q.pid === p.id ? 1 : 0), poison: p.poison ? (p.poison.toxic ? 3 : 2) : 0,
-        skip: p.skipNext, now: p.now, next: p.next, king: (p.king && p.revealed) || end ? p.king : undefined,
+        skip: p.skipNext, trapped: p.trapped, now: p.now, next: p.next, king: (p.king && p.revealed) || end ? p.king : undefined,
         ...(end ? { zombie: p.zombie, mission: p.mission, infectedBy: p.infectedBy, hand: p.hand.map(c => c.k) } : {}),
       })),
       me: me && {
         id: me.id, hand: me.hand, mission: me.mission, zombie: me.zombie, king: me.king, know: me.know, vaccine: me.vaccine,
-        slayer: me.slayer, hUses: me.hUses, zUses: me.zUses, moved: me.moved, acted: me.acted, bites: me.bites,
+        slayer: me.slayer, cages: me.cages, lab: me.lab, hUses: me.hUses, zUses: me.zUses, moved: me.moved, acted: me.acted, bites: me.bites,
         peeks: this.logs.filter(l => l.peek && l.to === pid).map(l => l.peek),
         kingOut: this.kingOut, legal: this.legal(me),
         undo: me === this.cur && !q && !end && this.undos.length ? this.undos[this.undos.length - 1].label : null,

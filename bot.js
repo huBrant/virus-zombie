@@ -5,31 +5,109 @@ const { CARDS, MISSIONS, MAP_SPOTS, RANGE } = require('./data');
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const isTask = k => CARDS[k][2] === 'task';
 
+const LAB = M.cells.flatMap((c, i) => (c.room === '實驗室' ? [i] : []));
 function wants(v) { // 自己任務需要的物品
   const m = v.me.mission;
   if (MISSIONS[m].need) return MISSIONS[m].need;
-  if (m === 4 || m === 5) return ['map1', 'map2', 'map3'];
+  if (m === 4) return ['map1', 'map2', 'map3'];
+  if (m === 5 || m === 15) return ['antidote'];
+  if (m === 14) return ['circle'];
   if (m === 12) return Object.keys(CARDS).filter(isTask);
   return [];
 }
+// 可以拿去交易的任務物品：自己用不到的，或同樣的第 2 張（任務 14 的鐵籠 2 張都有用）
+function useless(v, c, w) { return isTask(c.k) && (!w.includes(c.k) || (v.me.mission !== 14 && v.me.hand.find(o => o.k === c.k) !== c)); }
 function exitGoals(v) { // 現在可以前往的出口
   const m = v.me.mission, has = k => v.me.hand.some(c => c.k === k), D = MISSIONS[m];
   if (D.need) { const n = D.need.filter(has).length; return n === D.need.length ? { exits: D.exits } : null; }
   const maps = Object.keys(MAP_SPOTS).filter(has);
   if (m === 4 && maps.length > 1) { const s = maps.flatMap(k => MAP_SPOTS[k]); return { exits: s.filter((x, i) => s.indexOf(x) !== i) }; }
-  if (m === 5 && (v.me.kingOut || (v.me.vaccine && maps.length))) return { exits: ['gate'] };
+  if (m === 5 && (v.me.kingOut || v.me.vaccine)) return { exits: ['gate'] };
   if (m === 12 && new Set(v.me.hand.filter(c => isTask(c.k)).map(c => c.k)).size >= 3) return { exits: ['duct'] };
   if (m === 13 && v.me.slayer) return { exits: ['gate'] };
   return null;
 }
+// 走到最近目標的步數；avoid 是要繞開的格子（捕獸夾）
+function walk(goals, roped, avoid = []) {
+  const no = new Set(avoid), D = new Map(goals.map(c => [c, 0]));
+  let q = [...D.keys()];
+  while (q.length) {
+    const nq = [];
+    for (const a of q) for (const b of M.stairTo.has(a) ? [...M.neighbors(a, roped), M.stairTo.get(a)] : M.neighbors(a, roped))
+      if (!D.has(b) && !no.has(b)) { D.set(b, D.get(a) + 1); nq.push(b); }
+    q = nq;
+  }
+  return D;
+}
+const steps = (D, c) => (D.has(c) ? D.get(c) : 99);
+// 平常繞開捕獸夾；要繞很遠或根本繞不過去時，才硬走過去
+function route(v, goals, from) {
+  const safe = walk(goals, v.roped, v.traps);
+  if (!v.traps.length) return safe;
+  const all = walk(goals, v.roped);
+  return steps(safe, from) <= steps(all, from) + 4 ? safe : all;
+}
 function moveToward(v, goals, moves) {
   const me = v.players.find(p => p.id === v.me.id);
   if (!goals.length) return null;
-  const D = M.distances(goals, v.roped);
-  const val = c => (D.has(c) ? D.get(c) : 99);
-  let best = null, bd = val(me.pos);
-  for (const c of moves) if (!v.traps.includes(c) && val(c) < bd) { bd = val(c); best = c; }
+  const D = route(v, goals, me.pos);
+  let best = null, bd = steps(D, me.pos);
+  for (const c of moves) if (steps(D, c) < bd) { bd = steps(D, c); best = c; }
   return best;
+}
+// 要擋誰：人類擋追過來的喪屍，躲著的喪屍擋快走到出口的人。每項：[要擋的人, 他想去的格子, 還差幾步]
+function chasers(v, me, foe, max) {
+  const people = v.players.filter(p => !p.out && p.id !== me.id), jobs = [];
+  if (!v.me.zombie) for (const p of people) { if (p.revealed && !p.skip) jobs.push([p, [me.pos]]); }
+  else if (v.round >= 4) for (const p of people) if (!foe(p.id)) for (const e of Object.values(M.exits)) jobs.push([p, e.cells]);
+  return jobs.map(([p, to]) => [p, to, steps(walk(to, v.roped, v.traps), p.pos)]).filter(j => j[2] <= max);
+}
+// 自己要去的地方：人類是 goals，喪屍是還沒現身的人。擋路時不能擋到自己
+const mine = (v, me, foe, goals) => (v.me.zombie ? v.players.filter(p => !p.out && p.id !== me.id && !foe(p.id)).map(p => p.pos) : goals);
+// 繩索封門：先走到（或已經站在）門邊，封住後對方要繞遠路。封門不算行動，封完還能繼續走
+function seal(v, me, rope, goals, foe, last) {
+  const L = v.me.legal, z = v.me.zombie, near = chasers(v, me, foe, last ? 30 : z ? 12 : 8);
+  if (!near.length || v.roped !== null) return null;
+  const own = mine(v, me, foe, goals), was = own.length ? steps(walk(own, null, v.traps), me.pos) : 0;
+  let best = null;
+  for (const d of M.doors) {
+    const spots = [...new Set(d.edges.flat())].filter(c => c === me.pos || (!last && L.moves.includes(c)));
+    if (!spots.length) continue;
+    const back = own.length ? walk(own, d.id, v.traps) : null, far = z ? Math.max(...near.map(([p, to, n]) => steps(walk(to, d.id, v.traps), p.pos) - n)) : 0;
+    for (const c of spots) {
+      if (back && steps(back, c) > was + 2) continue;
+      const D = z ? null : walk([c], d.id, v.traps); // 人類：封住後，追來的喪屍下一回合都咬不到自己
+      const n = z ? far : Math.min(...near.map(([p]) => steps(D, p.pos)));
+      if (n < (last ? 3 : z ? 6 : 9)) continue;
+      const cost = c === me.pos ? 0 : L.dist[c];
+      if (!best || cost < best.cost) best = { cost, a: cost ? { type: 'move', cell: c } : { type: 'use', card: rope.id, door: d.id } };
+    }
+  }
+  return best && best.a;
+}
+// 捕獸夾：放在對方過來的路上，讓他繞路或停下。躲著的喪屍會先走到門邊，把門口擋住；last 是現身前，能擋一點就放
+function snare(v, me, trap, goals, foe, last) {
+  const L = v.me.legal, z = v.me.zombie, near = chasers(v, me, foe, last ? 30 : z ? 12 : 8).filter(j => j[2] > 1), own = mine(v, me, foe, goals);
+  if (!near.length) return null;
+  const now = L.cards[trap.id] ? L.cards[trap.id].cells : [], taken = new Set([...v.traps, ...v.players.filter(p => !p.out).map(p => p.pos)]);
+  const doors = z && !last ? M.doors.filter(d => d.edges.length === 1 && d.id !== v.roped).flatMap(d => d.edges[0]).filter(c => !now.includes(c) && !taken.has(c) && !M.stairTo.has(c)) : [];
+  let best = null;
+  for (const c of [...now, ...doors]) {
+    const walkTo = now.includes(c) ? null : M.neighbors(c, v.roped).filter(x => L.moves.includes(x)).sort((a, b) => L.dist[a] - L.dist[b])[0];
+    if (walkTo === undefined) continue;
+    const traps = [...v.traps, c], gain = near.map(([p, to, n]) => steps(walk(to, v.roped, traps), p.pos) - n), n = z ? Math.max(...gain) : Math.min(...gain);
+    if (n < (last ? 1 : 2) || (best && n <= best.n)) continue;
+    if (own.length && steps(walk(own, v.roped, traps), walkTo === null ? me.pos : walkTo) > steps(walk(own, v.roped, v.traps), me.pos) + 2) continue;
+    best = { n, a: walkTo === null ? { type: 'use', card: trap.id, cell: c } : { type: 'move', cell: walkTo } };
+  }
+  return best && best.a;
+}
+// 電梯磁扣：這回合走不到，搭電梯又能少走 6 步以上。喪屍只要搭了這回合就咬得到人，也值得
+function lift(v, me, card, goals) {
+  const L = v.me.legal, D = route(v, goals, me.pos), now = steps(D, me.pos);
+  if (now <= L.max) return null;
+  const c = L.cards[card.id].cells.reduce((x, y) => (steps(D, y) < steps(D, x) ? y : x)), d = steps(D, c);
+  return now - d >= 6 || (v.me.zombie && !v.me.acted && d <= L.max) ? { type: 'use', card: card.id, cell: c } : null;
 }
 
 function decide(v) {
@@ -52,15 +130,35 @@ function decide(v) {
     const virus = v.me.hand.find(c => c.k === 'virus' && v.round >= c.got + 2);
     const tt = L.trade.filter(id => !v.me.know[id]);
     if (virus && tt.length) return { type: 'trade', target: pick(tt), cards: [virus.id] };
-    if (prey.length && (me.revealed || v.round >= 4)) return { type: 'bite', target: prey.sort((a, b) => P(a).hp - P(b).hp)[0] };
+    prey.sort((a, b) => P(a).hp - P(b).hp);
+    const biting = prey.length && (me.revealed || v.round >= 4), others = v.players.filter(p => !p.out && p.id !== me.id && !foe(p.id));
+    if (!me.revealed) {
+      // 躲著時：現身後道具就不能用了，咬人或現身之前先用掉
+      const last = biting || (L.flip && v.round >= 7), hunt = others.flatMap(p => M.neighbors(p.pos, v.roped));
+      const steal = card('steal');
+      if (steal && (last || v.round >= 3)) { // 先抽站在出口旁邊的人，再抽等一下要咬的人
+        const t = L.cards[steal.id].players.filter(id => !foe(id)), out = t.filter(id => Object.keys(M.exits).some(e => M.nearExit(P(id).pos, e, v.roped)));
+        if (t.length) return { type: 'use', card: steal.id, target: out.length ? pick(out) : t.includes(prey[0]) ? prey[0] : pick(t) };
+      }
+      if (!biting && v.round >= 5 && card('scroll') && hunt.length) { const a = lift(v, me, card('scroll'), hunt); if (a) return a; }
+      if (last) {
+        const rope = card('rope'), trap = card('trap'), a = (rope && seal(v, me, rope, [], foe, true)) || (trap && snare(v, me, trap, [], foe, true));
+        if (a) return a;
+      }
+    }
+    if (biting) return { type: 'bite', target: prey[0] };
     if (me.revealed && L.ability && L.ability.players) { const t = L.ability.players.filter(id => !foe(id)); if (t.length) return { type: 'ability', target: pick(t) }; }
     if (!me.revealed && L.flip && v.round >= 7) return { type: 'reveal' };
   } else {
-    if (me.poison && card('antidote')) return { type: 'use', card: card('antidote').id };
+    // 任務 15 要留著解毒劑：血量撐得到停留完就先不解毒
+    const hold = v.me.mission === 15 && v.me.hand.filter(c => c.k === 'antidote').length === 1 && me.hp > me.poison * (MISSIONS[15].stay - v.me.lab);
+    if (me.poison && card('antidote') && !hold) return { type: 'use', card: card('antidote').id };
     if (me.poison && me.role === 'alchemist' && L.ability) return { type: 'ability' };
     if (me.hp <= 5 && card('medkit')) return { type: 'use', card: card('medkit').id };
     if (me.role === 'doctor' && L.ability && L.ability.players.includes(me.id) && me.hp <= 4) return { type: 'ability', target: me.id };
-    if (['priest', 'mage', 'detective'].includes(me.role) && L.ability) {
+    if (v.me.mission === 14 && card('circle')) { const t = L.cards[card('circle').id].players; if (t.length) return { type: 'use', card: card('circle').id, target: pick(t) }; }
+    // 警察的電擊和鐵籠共用次數，要用鐵籠關喪屍的人就不電擊
+    if (['priest', 'mage', 'detective'].includes(me.role) && L.ability && !(me.role === 'priest' && v.me.mission === 14)) {
       const t = L.ability.players.filter(id => (me.role === 'detective' ? !foe(id) : foe(id)));
       if (t.length && !(me.role === 'mage' && P(t[0]).next.slow)) return { type: 'ability', target: pick(t) };
     }
@@ -78,34 +176,71 @@ function decide(v) {
     if (shot) return shot.a;
   }
   const g = z ? null : exitGoals(v);
+  // 妙手：先抽現身的喪屍（沒有病毒），缺任務物品時才抽別人
+  if (!z && card('steal')) {
+    const t = L.cards[card('steal').id].players, open = t.filter(id => P(id).revealed), lack = !g && wants(v).length;
+    const sure = id => v.me.hand.some(c => c.k === 'antidote') || v.me.peeks.some(k => k.id === id && !k.zombie);
+    const pool = open.length ? open : lack ? t.filter(id => !foe(id) && (sure(id) || v.round >= 6)) : [];
+    if (pool.length) return { type: 'use', card: card('steal').id, target: pick(pool) };
+  }
+  const spare = z || g ? null : v.me.hand.find(c => useless(v, c, wants(v)));
+  // 要去哪裡。sure：不是亂走，值得為它用牌
+  const adj = c => M.neighbors(c, v.roped);
+  const people = v.players.filter(p => !p.out && p.id !== me.id);
+  let goals = [], sure = false;
+  if (z && (me.revealed || v.round >= 5)) goals = people.filter(p => !foe(p.id)).flatMap(p => adj(p.pos));
+  if (!goals.length && g && v.round >= 3) goals = g.exits.flatMap(e => M.exits[e].cells);
+  // 任務 15：有解毒劑就去實驗室，到了就待著
+  if (!goals.length && !z && v.me.mission === 15 && v.me.hand.some(c => c.k === 'antidote')) goals = LAB;
+  // 任務 14：拿著鐵籠就去找還能關的喪屍；關住後守在旁邊，等他跳過回合把鐵籠撿回來
+  if (!goals.length && !z && v.me.mission === 14 && v.me.cages < 2) {
+    if (v.me.hand.some(c => c.k === 'circle')) goals = people.filter(p => p.revealed && !p.skip && p.trapped < 2).flatMap(p => adj(p.pos));
+    else if (v.me.cages && v.circles.length) goals = v.circles.flatMap(adj);
+  }
+  // 有人守在出口旁邊，多半是東西找齊了在等人：自己逃不出去的人類，後半場跟過去一起走
+  if (!goals.length && !z && v.round >= 6) {
+    const wait = people.filter(p => !p.revealed && !foe(p.id) && Object.keys(M.exits).some(e => M.nearExit(p.pos, e, v.roped)));
+    goals = wait.flatMap(p => [...M.reach(p.pos, 3, { roped: v.roped }).keys()]).filter(c => c !== me.pos || !v.markers.length);
+  }
+  sure = goals.length > 0;
+  if (!goals.length && !me.revealed) goals = [...v.markers, ...v.piles.map(p => p[0])];
+  if (!goals.length && v.me.mission === 13 && !z) goals = people.filter(p => foe(p.id)).map(p => p.pos);
+  if (!goals.length && spare && !v.me.acted) goals = people.filter(p => !foe(p.id) && !p.revealed).flatMap(p => adj(p.pos));
+  if (!goals.length) goals = [pick(M.starts)];
+  // 路被繩索封住、要繞很遠：走到那扇門旁邊拆掉。任務要用繩索的人看到也會去收
+  if (v.roped !== null) {
+    const stuck = steps(walk(goals, v.roped), me.pos) > steps(walk(goals, null), me.pos) + 6;
+    if (L.unrope && (stuck || (!z && !g && wants(v).includes('rope') && !v.me.hand.some(c => c.k === 'rope')))) return { type: 'unrope' };
+    if (stuck && !v.me.acted) goals = M.doors[v.roped].edges.flat();
+  }
+  const scroll = card('scroll');
+  if (scroll && sure && v.round >= 4) { const a = lift(v, me, scroll, goals); if (a) return a; }
   if (!z && me.role === 'locksmith' && L.ability && v.me.acted && [me.pos, ...M.neighbors(me.pos, v.roped)].some(c => v.markers.includes(c) || v.piles.some(p => p[0] === c))) return { type: 'ability' };
   if (L.piles.length) return { type: 'pickup', cell: L.piles[0] };
   if (L.takes.length) return { type: 'take', cell: L.takes[0], eyes: true };
   // 湊不齊物品時找人交換：給出自己用不到的任務物品
-  const spare = z || g ? null : v.me.hand.find(c => isTask(c.k) && !wants(v).includes(c.k));
   if (spare && L.trade.length) { const t = L.trade.filter(id => !foe(id)); if (t.length) return { type: 'trade', target: pick(t), cards: [spare.id] }; }
-  if (L.unrope && Math.random() < 0.5) return { type: 'unrope' };
 
+  // 繩索封門（自己的任務要用繩索就留著）
+  const rope = v.me.hand.find(c => c.k === 'rope');
+  if (rope && !me.revealed && (z || !wants(v).includes('rope'))) { const a = seal(v, me, rope, sure ? goals : [], foe); if (a) return a; }
+  const trap = z && !me.revealed && v.me.hand.find(c => c.k === 'trap');
+  if (trap) { const a = snare(v, me, trap, [], foe); if (a) return a; }
   // 移動
   if (L.moves.length) {
-    let goals = [];
-    const adj = c => M.neighbors(c, v.roped);
-    const people = v.players.filter(p => !p.out && p.id !== me.id);
-    if (z && (me.revealed || v.round >= 5)) goals = people.filter(p => !foe(p.id)).flatMap(p => adj(p.pos));
-    if (!goals.length && g && v.round >= 3) goals = g.exits.flatMap(e => M.exits[e].cells);
-    // 有人守在出口旁邊，多半是東西找齊了在等人：自己逃不出去的人類，後半場跟過去一起走
-    if (!goals.length && !z && v.round >= 6) {
-      const wait = people.filter(p => !p.revealed && !foe(p.id) && Object.keys(M.exits).some(e => M.nearExit(p.pos, e, v.roped)));
-      goals = wait.flatMap(p => [...M.reach(p.pos, 3, { roped: v.roped }).keys()]).filter(c => c !== me.pos || !v.markers.length);
-    }
-    if (!goals.length && !me.revealed) goals = [...v.markers, ...v.piles.map(p => p[0])];
-    if (!goals.length && v.me.mission === 13 && !z) goals = people.filter(p => foe(p.id)).map(p => p.pos);
-    if (!goals.length && spare && !v.me.acted) goals = people.filter(p => !foe(p.id) && !p.revealed).flatMap(p => adj(p.pos));
-    if (!goals.length) goals = [pick(M.starts)];
     const energy = card('energy');
     if (energy && v.round >= 5 && (g || z)) return { type: 'use', card: energy.id };
     const c = moveToward(v, goals, L.moves);
     if (c !== null) return { type: 'move', cell: c };
+  }
+  // 要結束了：擋住追來的人；快被咬死又擋不住，就搭電梯離開
+  if (!me.revealed) {
+    const trap = card('trap'), a = trap && snare(v, me, trap, sure ? goals : [], foe);
+    if (a) return a;
+    if (scroll && !z && me.hp <= 4) {
+      const D = walk(people.filter(p => p.revealed && !p.skip).map(p => p.pos), v.roped, v.traps), c = L.cards[scroll.id].cells.reduce((x, y) => (steps(D, y) > steps(D, x) ? y : x));
+      if (steps(D, me.pos) <= 6 && steps(D, c) >= 8) return { type: 'use', card: scroll.id, cell: c };
+    }
   }
   return { type: 'end' };
 }
@@ -123,7 +258,7 @@ function answer(v) {
       let give = [];
       if (d.canGive) {
         const virus = v.me.hand.find(c => c.k === 'virus' && v.round >= c.got + 2);
-        const spare = v.me.hand.find(c => isTask(c.k) && !w.includes(c.k)) || v.me.hand.find(c => c.k === 'knife');
+        const spare = v.me.hand.find(c => useless(v, c, w)) || v.me.hand.find(c => c.k === 'knife');
         if (virus) give = [virus.id]; else if (spare && Math.random() < 0.7) give = [spare.id];
       }
       return { accept: d.cards.map(c => c.id), give, antidote: true };

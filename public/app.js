@@ -543,7 +543,7 @@ function meCard() {
   return h('div.panel.mecard', {}, h('div.minec', {},
     btn(img(`role-${p.role}${p.revealed ? '-z' : ''}`, r.name), () => zoom([`role-${p.role}`, `role-${p.role}-z`]), '', { title: '你的角色' }), btn(img(`mission-${m.mission}`, D.missions[m.mission]), () => zoom([`mission-${m.mission}`], m.zombie && !m.king && h('p', { style: 'margin:0' }, '你已經是喪屍，這個任務作廢了。')), '', { title: '你的任務' })),
   h('div.meinfo', {}, h('div.me', { class: m.zombie ? 'zz' : 'hh' }, m.king ? '你是喪屍王' : m.zombie ? '你是喪屍' : '你是人類'), h('div.small', {}, r.name),
-    lim > 0 && lim < 9 && (!m.zombie || p.revealed) && h('div.small', {}, `${r[m.zombie ? 'z' : 'h'][0]}剩 ${n} 次`), m.vaccine && !m.zombie && h('span.tag.g', {}, '已抵銷過病毒'), m.slayer && !m.zombie && h('span.tag.g', {}, '已殺過喪屍')),
+    lim > 0 && lim < 9 && (!m.zombie || p.revealed) && h('div.small', {}, `${r[m.zombie ? 'z' : 'h'][0]}剩 ${n} 次`), m.vaccine && !m.zombie && h('span.tag.g', {}, '已抵銷過病毒'), m.slayer && !m.zombie && h('span.tag.g', {}, '已殺過喪屍'), m.cages > 0 && !m.zombie && h('span.tag.g', {}, `已關住喪屍 ${m.cages}／2 次`), m.lab > 0 && !m.zombie && h('span.tag.g', {}, `實驗室停留 ${m.lab}／5 回合`)),
   h('div.hand', {}, m.hand.map(c => btn(cardImg(c.k), () => showCard(c), l && l.cards[c.id] ? 'can' : '')), !m.hand.length && h('span.muted', {}, '沒有手牌')));
 }
 // 輪到你、走動、行動或切換地圖後，自動捲到整張地圖都看得到，不會被下方按鈕列蓋住

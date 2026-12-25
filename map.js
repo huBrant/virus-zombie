@@ -64,6 +64,8 @@ const exits = {
   gate: { name: '大門', cells: [at(2, 1, 8), at(2, 2, 8)] },
   garage: { name: '車庫出口', cells: [at(3, 0, 6), at(3, 0, 7)] },
   sewer: { name: '下水道出口', cells: [at(4, 11, 6), at(4, 11, 7)] },
+  attic: { name: '閣樓密道', cells: [at(1, 11, 6)] },
+  cellar: { name: '酒窖密道', cells: [at(3, 11, 2)] },
 };
 
 const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
