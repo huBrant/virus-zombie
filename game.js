@@ -9,7 +9,6 @@ const isTask = k => CARDS[k][2] === 'task';
 // 可以收回的動作：結果完全公開、沒有擲骰也沒有看到新資訊。抽牌、攻擊、交易、查看之後就不能收回之前的動作
 const UNDO_CARDS = ['energy', 'medkit', 'antidote', 'scroll', 'trap', 'rope', 'web', 'needle', 'circle'];
 const UNDO_STATE = ['traps', 'piles', 'circles', 'roped', 'ropeCard'];
-const isEscapeItem = k => isTask(k) || k === 'sniper' || k === 'shotgun';
 
 class Game {
   constructor(players, rng = Math.random) {
@@ -44,8 +43,7 @@ class Game {
       hand: [basic.pop(), ...tools.splice(0, cfg.deal)], poison: null, infectedBy: null,
       hUses: ROLES[roles[i]].h[1], zUses: ROLES[roles[i]].z[1], mageRound: 0,
       now: fx(), next: fx(), skipNext: false, trapped: false, shieldTurn: -1,
-      kills: 0, kingKills: 0, killedZombie: false, vaccine: false, slayer: false, ritual: 0,
-      wall: { wallA: 0, wallB: 0 }, flipUsed: false,
+      kills: 0, kingKills: 0, killedZombie: false, vaccine: false, slayer: false, flipUsed: false,
       moved: false, steps: 0, halt: '', acted: false, extra: 0, // steps 這回合走了幾步；halt 不能再走的原因（trap 踩到夾子、act 走過之後攻擊）；extra 鎖匠開鎖多出來的拿取次數
       bites: 0, know: {},
     }));
@@ -75,7 +73,7 @@ class Game {
   byId(id) { return this.players.find(p => p.id === id); }
   has(p, k) { return p.hand.find(c => c.k === k); }
   human(p) { return !p.zombie && !p.out; }
-  // 道具是否有作用：現身後只剩能量藥劑能用
+  // 道具是否有作用：現身後只剩能量飲料能用
   holds(p, k) { return !p.revealed && !!this.has(p, k); }
   dist(a, b) { return M.lineDist(a.pos, b.pos, this.roped); }
   adj(a, b) { return this.dist(a, b) === 1; }
@@ -105,7 +103,7 @@ class Game {
 
   // ---------- 回合 ----------
   startRoundLog() {
-    this.log(`第 ${this.round} 輪開始${{ 3: '：喪屍王可以咬人了，身分查驗也能使用了', 5: '：出口開啟，可以逃出了', 10: '：最後一輪，結束時古墓崩塌' }[this.round] || ''}`, 'round');
+    this.log(`第 ${this.round} 輪開始${{ 3: '：喪屍王可以咬人了，身分查驗也能使用了', 5: '：出口開啟，可以逃出了', 10: '：最後一輪，結束時實驗室自爆' }[this.round] || ''}`, 'round');
   }
   startTurn() {
     const p = this.cur;
@@ -132,7 +130,7 @@ class Game {
       this.turnIdx++;
       if (this.turnIdx >= this.n) {
         this.turnIdx = 0;
-        if (this.round >= LAST_ROUND) return this.finish('zombie', '第 10 輪結束，古墓崩塌，沒有人逃出');
+        if (this.round >= LAST_ROUND) return this.finish('zombie', '第 10 輪結束，實驗室自爆，沒有人逃出');
         this.round++;
         this.startRoundLog();
       }
@@ -159,7 +157,7 @@ class Game {
     if (forced7) p.hp = 7;
     if (p.king) { p.hp += 7; p.maxHp = 14; }
     this.log(`${p.name} 現身了！${p.king ? '他就是喪屍王，血量 +7' : '他是喪屍'}`, 'zombie');
-    const gone = p.hand.filter(c => isEscapeItem(c.k)), virus = p.hand.filter(c => c.k === 'virus');
+    const gone = p.hand.filter(c => isTask(c.k)), virus = p.hand.filter(c => c.k === 'virus');
     p.hand = p.hand.filter(c => !gone.includes(c) && !virus.includes(c));
     if (gone.length) { this.drop(p.pos, gone); this.log(`${p.name} 腳下掉落 ${gone.length} 件逃脫用的物品`); }
     this.discardVirus(virus.length);
@@ -202,6 +200,19 @@ class Game {
   }
   checkEnd() {
     if (!this.over && !this.players.some(p => this.human(p))) this.finish('zombie', '屋裡已經沒有人類了');
+  }
+  // 一定要載人的任務：4 步內、角色牌還是人類面的其他玩家（可能是躲著的喪屍，要自己判斷）
+  riders(p) {
+    const near = M.reach(p.pos, 4, { roped: this.roped });
+    return this.others(p).filter(o => !o.revealed && near.has(o.pos));
+  }
+  // 載人逃出：附近有人類就成功；沒有的話，躲著的喪屍立刻現身，鑰匙留著可以再試
+  ride(p, m) {
+    const near = this.riders(p);
+    this.log(`${p.name} 出示${CARDS[m.need[0]][0]}，宣告${m.ride}`, 'good');
+    if (near.some(o => this.human(o))) return this.escape(p);
+    this.log('4 步以內沒有其他人類，逃出失敗，躲著的喪屍要立刻現身', 'hit');
+    for (const o of near) this.reveal(o);
   }
   escape(p) {
     const ex = `完成任務「${MISSIONS[p.mission].name}」`;
@@ -355,21 +366,17 @@ class Game {
     const E = p.now.lock ? null : { label: '完成任務，逃出屋子', escape: 1 }; // 被「鎖死」的回合不能帶頭逃出
     switch (p.mission) {
       case 4: {
-        for (const k of ['coffin', 'fire', 'well']) if (near(k) && maps.filter(x => MAP_SPOTS[x].includes(k)).length === 2) return E;
+        for (const k of ['sewer', 'duct', 'garage']) if (near(k) && maps.filter(x => MAP_SPOTS[x].includes(k)).length === 2) return E;
         return null;
       }
       case 5: return near('gate') && (this.kingOut || (p.vaccine && maps.length)) ? E : null;
-      case 6: return near('altar') && has('circle') && (has('gold') || has('silver')) ? (p.ritual ? E : { label: '進行第 1 次儀式', ritual: 1 }) : null;
-      case 7: {
-        const w = m.exits.find(near);
-        if (!w || !has('hammer')) return null;
-        if (!p.wall[w]) return { label: '第 1 次攻擊裂牆', wall: w };
-        return has('gloves') ? E : null;
-      }
-      case 12: return near('window') && new Set(p.hand.filter(c => isTask(c.k)).map(c => c.k)).size >= 3 ? E : null;
+      case 12: return near('duct') && new Set(p.hand.filter(c => isTask(c.k)).map(c => c.k)).size >= 3 ? E : null;
       case 13: return this.n >= 6 && p.slayer && near('gate') ? E : null;
     }
-    return m.need && m.need.every(has) && m.exits.some(near) ? E : null;
+    if (!m.need || !m.need.every(has) || !m.exits.some(near)) return null;
+    if (!m.ride || !E) return E;
+    const riders = this.riders(p).map(o => o.id); // 沒有人可以載時不能宣告，no 是給畫面顯示的原因
+    return riders.length ? { label: m.ride, riders } : { no: '一定要載人：4 步以內要有還沒現身的其他玩家，才能逃出' };
   }
 
   // ---------- 玩家指令 ----------
@@ -472,11 +479,9 @@ class Game {
       }
       case 'mission': {
         const m = L.mission || fail('現在還不能執行任務');
+        if (m.no) fail(m.no);
         spend(); stay();
-        if (m.ritual) { p.ritual = 1; this.log(`${p.name} 出示魔術陣，在法陣完成第 1 次儀式`, 'good'); }
-        else if (m.wall) { p.wall[m.wall] = 1; this.log(`${p.name} 出示大鐵鎚，攻擊${M.exits[m.wall].name}（第 1 次）`, 'good'); }
-        else this.escape(p);
-        return;
+        return m.riders ? this.ride(p, MISSIONS[p.mission]) : this.escape(p);
       }
       case 'unrope': {
         if (!L.unrope) fail('這裡沒有可以拆除的封鎖');
@@ -571,14 +576,14 @@ class Game {
   }
   // 被攻擊者決定是否防禦。沒有防禦手段也會詢問，避免洩漏手牌
   defend(t, info, blockable, cb) {
-    if (t.shieldTurn === this.turnNo) { this.log(`${t.name} 的盾牌擋下了傷害`); return cb('shield'); }
+    if (t.shieldTurn === this.turnNo) { this.log(`${t.name} 的防暴盾牌擋下了傷害`); return cb('shield'); }
     if (t.revealed) return cb('');
     const block = blockable && t.role === 'guard' && this.human(t) && t.hUses > 0;
     this.ask(t, 'defend', { ...info, shield: !!this.has(t, 'shield'), block }, {}, r => {
       const s = this.has(t, 'shield');
       if (r.use === 'shield' && s) {
         this.take(t, s.id); t.shieldTurn = this.turnNo;
-        this.log(`${t.name} 打出盾牌，擋下全部傷害`, 'good');
+        this.log(`${t.name} 打出防暴盾牌，擋下全部傷害`, 'good');
         return cb('shield');
       }
       if (r.use === 'block' && block) { t.hUses--; this.log(`${t.name} 使用格擋`, 'good'); return cb('block'); }
@@ -752,7 +757,6 @@ class Game {
         id: p.id, name: p.name, seat: p.seat, role: p.role, revealed: p.revealed, out: p.out, hp: p.hp, maxHp: p.maxHp,
         pos: p.out ? null : p.pos, cards: p.hand.length + (q && q.kind === 'antidote' && q.pid === p.id ? 1 : 0), poison: p.poison ? (p.poison.toxic ? 3 : 2) : 0,
         skip: p.skipNext, now: p.now, next: p.next, king: (p.king && p.revealed) || end ? p.king : undefined,
-        ritual: p.ritual, wall: p.wall,
         ...(end ? { zombie: p.zombie, mission: p.mission, infectedBy: p.infectedBy, hand: p.hand.map(c => c.k) } : {}),
       })),
       me: me && {

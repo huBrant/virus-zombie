@@ -132,7 +132,7 @@ const Voice = (() => {
   const playing = () => !!(S && S.game && !S.game.over), box = () => document.querySelector('#say');
   // 遊戲用語當提示詞：只有裝置上已經有中文離線辨識時才支援，不主動下載
   try { if (SR && SR.available && window.SpeechRecognitionPhrase) Promise.resolve(SR.available({ langs: ['zh-TW'], processLocally: true })).then(r => { local = r === 'available'; }).catch(() => {}); } catch { /* 不支援 */ }
-  const phrases = () => [...new Set(['喪屍', '喪屍王', '人類', '感染', '中毒', '現身', '儀式', '出口', '任務牌', '交易', '樓梯', '裂牆', ...Object.values(D.cards), ...Object.values(D.missions), ...Object.values(D.roles).flatMap(r => [r.name, r.h[0], r.z[0]]), ...D.floors.flatMap(f => f.rooms.map(r => r[0]))])];
+  const phrases = () => [...new Set(['喪屍', '喪屍王', '人類', '感染', '中毒', '現身', '逃出', '載人', '出口', '任務牌', '交易', '樓梯', ...Object.values(D.cards), ...Object.values(D.missions), ...Object.values(D.roles).flatMap(r => [r.name, r.h[0], r.z[0]]), ...D.floors.flatMap(f => f.rooms.map(r => r[0]))])];
 
   // 有些手機一開始轉文字，傳給別人的麥克風就變成無聲。聽得出這種情況時關掉轉文字、重新取得麥克風，以聲音為優先
   const muted = () => { const t = stream && stream.getAudioTracks()[0]; return !!(t && t.muted); };

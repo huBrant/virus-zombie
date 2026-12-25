@@ -222,11 +222,12 @@ const G = () => S.game, P = id => G().players.find(p => p.id === id), me = () =>
 const { ORG, C } = MapArt;
 const xy = c => { const q = D.cells[c]; return [ORG[q.f][0] + q.c * C, ORG[q.f][1] + q.r * C]; };
 const ROOMS = D.floors.flatMap((F, f) => F.rooms.map(([name, a, b, c, d]) => ({ name, f, x: ORG[f][0] + a * C, y: ORG[f][1] + b * C, w: (c - a + 1) * C, h: (d - b + 1) * C })));
-const FBOX = [[122, 180, 1186, 1257], [1350, 180, 826, 610], [1350, 830, 826, 610]], ALL = [112, 130, 2070, 1312];
+const FBOX = D.floors.map((F, f) => [ORG[f][0] - 14, ORG[f][1] - 14, F.w * C + 28, F.h * C + 28]); // 每層樓的範圍
+const ALL = (() => { const r = Math.max(...FBOX.map(b => b[0] + b[2])), d = Math.max(...FBOX.map(b => b[1] + b[3])); return [112, 130, r - 102, d - 120]; })(); // 全部樓層，上面多留一行放樓層名稱
 const roomOf = c => ROOMS.find(r => r.name === D.cells[c].room);
 const STAIR = new Map(D.stairs.flatMap(([, a, b]) => [[a, b], [b, a]])); // 樓梯格 → 另一頭
 const EXIT = Object.values(D.exits); // 逃生出口只能逃出，不通往別的樓層
-const up = c => (D.cells[STAIR.get(c)].f === 1 || (D.cells[c].f === 2) ? '↑' : '↓'); // 二樓在上、地下在下
+const up = c => (D.cells[STAIR.get(c)].f < D.cells[c].f ? '↑' : '↓'); // 樓層由上往下編號
 const at = c => `${D.cells[c].room}（${D.floors[D.cells[c].f].name}）`;
 // 相通的房間：門或樓梯。[自己這側的格子, 對面的格子, 是不是樓梯]
 const LINKS = [...D.doors.flatMap(d => d.edges.map(e => [...e, false])), ...D.stairs.map(([, a, b]) => [a, b, true])].flatMap(([a, b, z]) => [[a, b, z], [b, a, z]]);
@@ -250,9 +251,10 @@ function walkOn(id, pos, el) { // 畫面重畫時，從走到一半的地方接�
   const [X, Y] = xy(pos), at2 = (c, i) => { const [x, y] = xy(c); return { transform: `translate(${x - X}px,${y - Y}px)`, offset: i / n }; };
   el.animate(w.path.flatMap((c, i) => (i && STAIR.get(c) === w.path[i - 1] ? [at2(w.path[i - 1], i), at2(c, i)] : [at2(c, i)])), { duration: w.ms }).currentTime = now;
 }
+const HALL = D.cells.findIndex(q => q.room === '大廳');
 const setMode = m => { mode = m; place = null; render(); };
 const canCam = () => me() && me().pos !== null; // 觀戰或出局的人固定跟著輪到的人
-const follow = () => { const p = cam === 'me' && canCam() ? me() : P(G().current); return p.pos === null ? 104 : p.pos; }; 
+const follow = () => { const p = cam === 'me' && canCam() ? me() : P(G().current); return p.pos === null ? HALL : p.pos; }; 
 // 目前看的地方：lv 是大小（all 全部、floor 樓層、room 房間），room 是看的房間。要在地圖上選格子時，自動換成看得到所有選項的大小
 function look() {
   const room = place ? ROOMS.find(r => r.name === place) : roomOf(follow());
@@ -285,7 +287,7 @@ function mapView() {
   const doorMark = (id, cls, on) => { for (const [a, b] of D.doors[id].edges) { const [x, y] = xy(a), [X, Y] = xy(b), w = X > x; const r = { x: w ? X - 13 : X + 5, y: w ? Y + 5 : Y - 13, width: w ? 26 : C - 10, height: w ? C - 10 : 26 }; svg.append(s('rect', { ...r, fill: cls, stroke: '#1f2623', 'stroke-width': 3, onclick: on, style: on && 'cursor:pointer' })); } };
   if (g.roped !== null) doorMark(g.roped, '#d9b25a');
   if (lv === 'all') for (const r of ROOMS) svg.append(label(r.x + r.w / 2, r.y + r.h / 2 + px(5), r.name, Math.min(px(12, 40), r.w / r.name.length), { 'stroke-width': px(3) }));
-  if (lv !== 'room') for (const [a, b] of STAIR) { const [x, y] = xy(a), q = D.cells[a], z = lv === 'all' ? px(9, 24) : px(11, 22), r = q.c > 5, t = up(a) + D.floors[D.cells[b].f].name; svg.append(label(r ? x + C - 4 : x + 4, q.r > 5 && q.r !== 6 ? y - 4 : y + C + z - 4, t, z, { style: `text-anchor:${r ? 'end' : 'start'}`, fill: '#14608f' })); }
+  if (lv !== 'room') for (const [a, b] of STAIR) { const [x, y] = xy(a), q = D.cells[a], z = lv === 'all' ? px(9, 24) : px(11, 22), r = q.c > D.floors[q.f].w / 2, low = !NB[a].some(n => D.cells[n].r > q.r), t = up(a) + (lv === 'all' ? D.floors[D.cells[b].f].short : D.cells[b].room); svg.append(label(r ? x + C - 4 : x + 4, low ? y - 4 : y + C + z - 4, t, z, { style: `text-anchor:${r ? 'end' : 'start'}`, fill: '#14608f' })); }
   // 棋子：全部地圖時畫大一點；先畫別人，自己和目前行動的人在最上面
   const R = lv === 'all' ? Math.max(33, Math.min(px(10), 56)) : 31, top = p => (p.id === S.you ? 2 : p.id === g.current ? 1 : 0);
   for (const p of [...g.players].sort((a, b) => top(a) - top(b))) if (p.pos !== null) {
@@ -331,11 +333,11 @@ function mapView() {
   const mine = me(), seg = (k, t) => btn(t, () => { if (zoomLv !== k && k === 'room' && sel !== null) place = D.cells[sel].room; zoomLv = k; render(); }, lv === k ? 'sel' : '', { 'aria-pressed': lv === k });
   const home = roomOf(follow());
   return h('div.mapwrap', {}, h('div.gp-title', {}, h('h2', {}, '遊戲地圖'), h('div.floors', {}, seg('all', '小 全部'), seg('floor', '中 樓層'), seg('room', '大 房間'))), h('div.mapbody', { class: lv === 'all' ? 'whole' : '' }, h('div.ctrl', {}, nowPanel(),
-    lv === 'floor' && h('div.floors', {}, D.floors.map((F, f) => btn(F.name, () => { place = f === home.f ? null : ROOMS.find(r => r.f === f).name; render(); }, f === room.f ? 'sel' : ROOMS.some(r => r.f === f && can.has(r.name)) ? 'can' : '', { 'aria-pressed': f === room.f }))),
+    lv === 'floor' && h('div.floors', {}, D.floors.map((F, f) => btn(F.short, () => { place = f === home.f ? null : ROOMS.find(r => r.f === f).name; render(); }, f === room.f ? 'sel' : ROOMS.some(r => r.f === f && can.has(r.name)) ? 'can' : '', { 'aria-pressed': f === room.f, 'aria-label': F.name, title: F.name }))),
     h('div.where', {}, lv !== 'all' && mini(room, lv, can), h('div.wtext', {},
       h('div', {}, '目前看：', h('b', {}, lv === 'all' ? '全部房間' : lv === 'floor' ? D.floors[room.f].name : `${room.name}（${D.floors[room.f].name}）`)),
       mine && mine.pos !== null && h('div.w-me', {}, '你在：', h('b', {}, at(mine.pos))),
-      sel !== null && h('div.w-sel', {}, '你點了：', h('b', {}, at(sel)), STAIR.has(sel) ? `，樓梯通往${at(STAIR.get(sel))}` : EXIT.some(e => e.cells.includes(sel)) ? `，${EXIT.find(e => e.cells.includes(sel)).name}是逃生出口，不通往別的樓層` : ''),
+      sel !== null && h('div.w-sel', {}, '你點了：', h('b', {}, at(sel)), STAIR.has(sel) ? `，樓梯通往${at(STAIR.get(sel))}` : EXIT.some(e => e.cells.includes(sel)) ? `，${EXIT.find(e => e.cells.includes(sel)).name}只能逃出，不通往別的樓層` : ''),
       lv === 'all' ? h('div', {}, '點一個房間可以放大看') : (lv === 'floor' ? home.f !== room.f : home !== room) && btn(cam === 'me' && canCam() ? '回到我的位置' : '回到輪到的人', () => { place = null; render(); }))),
     chips.length > 0 && h('div.chips', {}, h('span', {}, can.size ? '綠色走得到：' : '相通的房間：'), chips.map(r => btn(r.name, () => goRoom(r.name), can.has(r.name) ? 'can' : '')))),
     svg));
@@ -365,7 +367,7 @@ function nowPanel() {
 }
 // 小地圖：現在看的房間、走得到的房間、所有人的位置。點一下切換
 function mini(room, lv, can) {
-  const g = G(), v = s('svg', { class: 'mini', viewBox: '118 176 2068 1264', role: 'img', 'aria-label': '小地圖，點房間切換' });
+  const g = G(), v = s('svg', { class: 'mini', viewBox: ALL.join(' '), role: 'img', 'aria-label': '小地圖，點房間切換' });
   for (const r of ROOMS) v.append(s('rect', { x: r.x, y: r.y, width: r.w, height: r.h, class: 'mr' + (can.has(r.name) ? ' can' : '') + ((lv === 'floor' ? r.f === room.f : r === room) ? ' on' : ''), onclick: () => { if (mode) return; place = r.name; render(); } }, s('title', {}, r.name)));
   const dot = (c, cls, r) => { const [x, y] = xy(c); v.append(s('circle', { cx: x + C / 2, cy: y + C / 2, r, class: cls })); };
   for (const p of g.players) if (p.pos !== null && p.id !== S.you) dot(p.pos, 'd-o', 42);
@@ -404,8 +406,7 @@ function whyNot(c) {
 }
 const status = p => [
   p.out && ['出局', ''], p.revealed && !p.out && [p.king ? '喪屍王' : '喪屍', 'r'], p.poison && [`中毒 −${p.poison}`, 'r'], p.skip && ['下一回合跳過', 'y'],
-  ...['now', 'next'].filter(k => k === 'next' || p.id === G().current).flatMap(k => { const e = p[k], t = k === 'next' ? '下一回合' : ''; return [e.web && [t + '蛛網', 'y'], e.stun && [t + '不能移動', 'y'], e.curse && [t + '最多 3 步', 'y'], e.slow && [`${t}移動 −${e.slow}`, 'y'], e.lock && ['鎖死：不能交易、帶頭逃出', 'y'], e.bonus && [`${t}移動 +${e.bonus}`, 'g']]; }),
-  p.ritual && ['儀式 1/2', 'g'], (p.wall.wallA || p.wall.wallB) && ['裂牆 1/2', 'g'],
+  ...['now', 'next'].filter(k => k === 'next' || p.id === G().current).flatMap(k => { const e = p[k], t = k === 'next' ? '下一回合' : ''; return [e.web && [t + '粗繩網', 'y'], e.stun && [t + '不能移動', 'y'], e.curse && [t + '最多 3 步', 'y'], e.slow && [`${t}移動 −${e.slow}`, 'y'], e.lock && ['鎖死：不能交易、帶頭逃出', 'y'], e.bonus && [`${t}移動 +${e.bonus}`, 'g']]; }),
 ].filter(Boolean);
 function players() {
   const g = G(), my = g.me && me() && !me().out && !g.over;
@@ -500,7 +501,7 @@ function actions() {
   const back = m.undo && btn(`↩ 收回：${m.undo}`, () => act({ type: 'undo' }), 'back');
   if (!l) return [h('span.hint', {}, g.current === S.you ? `等 ${P(g.waiting).name} 回應…` : `現在是 ${P(g.current).name} 的回合${g.waiting !== g.current ? `，等 ${P(g.waiting).name} 回應` : ''}`)];
   const a = [], z = [], end = btn('結束回合', () => (!m.moved && !m.acted ? confirmBox('直接結束回合？', '你還沒有移動，也沒有行動。', '結束回合', () => act({ type: 'end' }), 'go') : act({ type: 'end' })), m.acted && !l.moves.length && !l.wait && !l.takes.length ? 'go' : '');
-  const lastStep = m.moved && l.max > 0 && (l.mission || l.bite.length > 0 || Object.keys(l.weapons).length > 0) && h('span.warn', {}, `⚠ 你已經走過了，攻擊、咬人或執行任務後，剩下的 ${l.max} 步不能再走`);
+  const lastStep = m.moved && l.max > 0 && ((l.mission && !l.mission.no) || l.bite.length > 0 || Object.keys(l.weapons).length > 0) && h('span.warn', {}, `⚠ 你已經走過了，攻擊、咬人或執行任務後，剩下的 ${l.max} 步不能再走`);
   // 走到旁邊再接著做：選最近、沒有捕獸夾的格子
   const goThen = (label, cells, then, c = 'go') => { const to = cells.filter(x => l.moves.includes(x) && !g.traps.includes(x)).sort((x, y) => l.dist[x] - l.dist[y])[0]; if (to !== undefined) z.push(btn(`${label}（走 ${l.dist[to]} 步，走完剩 ${l.max - l.dist[to]} 步）`, () => act({ type: 'move', cell: to }, then), c)); };
   const hid = !me().revealed, grab = hid && (!m.acted || l.extra);
@@ -520,7 +521,9 @@ function actions() {
   }
   const no = sel !== null && !l.wait && [h('span.hint', {}, `${at(sel)}：${whyNot(sel)}`), btn('取消', () => { sel = null; render(); })];
   if (STAIR.has(me().pos)) stairBtn(me().pos, a);
-  if (l.mission) a.push(btn(l.mission.label, () => act({ type: 'mission' }), 'go'));
+  if (l.mission && l.mission.no) a.push(h('span.warn', {}, l.mission.no));
+  else if (l.mission && l.mission.riders) a.push(btn(l.mission.label, () => confirmBox(l.mission.label + '？', `4 步以內還沒現身的人：${l.mission.riders.map(id => P(id).name).join('、')}。其中有人類就逃出成功；如果都是喪屍就會失敗，他們要立刻現身，你的鑰匙留著，之後可以再試。`, '宣告逃出', () => act({ type: 'mission' }), 'go'), 'go'));
+  else if (l.mission) a.push(btn(l.mission.label, () => act({ type: 'mission' }), 'go'));
   if (l.takes.length) a.push(btn('拿取標誌', () => onMap(l.takes, '點要拿的標誌', takeAt)));
   if (l.piles.length) a.push(btn('撿起掉落的牌', () => onMap(l.piles, '點要撿的那堆牌', c => act({ type: 'pickup', cell: c }))));
   if (l.trade.length) a.push(btn('交易', () => chooseTarget('和誰交易？', l.trade, doTrade)));
@@ -591,7 +594,7 @@ function prompt2(q) {
   const box = (t, body, ...b) => dialog(key, [h('h2', {}, t), body, foot(b)], { must: 1, wide: q.kind === 'offer' || q.kind === 'eyes' });
   const p = t => h('p', { style: 'margin:0' }, t);
   switch (q.kind) {
-    case 'defend': return box(`${d.by} 攻擊命中你！`, p(d.text + '。手套等效果會自動計算。'), btn('承受', () => go({})), d.block && btn('用格擋（少扣 3 滴）', () => go({ use: 'block' }), 'go'), d.shield && btn('打出盾牌，全部擋下', () => go({ use: 'shield' }), 'go'));
+    case 'defend': return box(`${d.by} 攻擊命中你！`, p(d.text + '。手套等效果會自動計算。'), btn('承受', () => go({})), d.block && btn('用格擋（少扣 3 滴）', () => go({ use: 'block' }), 'go'), d.shield && btn('打出防暴盾牌，全部擋下', () => go({ use: 'shield' }), 'go'));
     case 'reroll': return box('攻擊失敗', p(d.can ? '要用「瞄準」重擲一次嗎？' : '你已經是喪屍，不能用「瞄準」。這個視窗只是讓別人看不出來。'), btn('不重擲', () => go({ use: false })), d.can && btn('重擲', () => go({ use: true }), 'go'));
     case 'antidote': return box('你抽到了病毒！', p('要公開打出解毒劑抵銷嗎？不用的話，你會偷偷變成喪屍。'), btn('不用', () => go({ use: false }), 'bad'), btn('打出解毒劑', () => go({ use: true }), 'go'));
     case 'refuse': return box(`${d.from} 想和你交易`, p('你有他是喪屍的證據，可以拒絕。'), btn('接受交易', () => go({ refuse: false })), btn('拒絕', () => go({ refuse: true }), 'go'));

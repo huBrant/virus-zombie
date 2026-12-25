@@ -38,7 +38,7 @@ function randomAct(g, v) {
   for (const t of L.trade) o.push({ type: 'trade', target: t, cards: v.me.hand.filter(c => (c.k !== 'virus' || v.round >= c.got + 2) && Math.random() < 0.4).map(c => c.id) });
   for (const [c, u] of Object.entries(L.cards)) o.push({ type: 'use', card: +c, target: u.players && r(u.players), cell: u.cells && r(u.cells), door: u.doors && r(u.doors) });
   if (L.ability) o.push({ type: 'ability', target: L.ability.players && r(L.ability.players) });
-  if (L.mission) o.push({ type: 'mission' });
+  if (L.mission && !L.mission.no) o.push({ type: 'mission' });
   if (L.unrope) o.push({ type: 'unrope' });
   if (L.flip && Math.random() < 0.2) o.push({ type: 'reveal' });
   return r(o);

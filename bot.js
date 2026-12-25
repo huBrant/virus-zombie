@@ -9,7 +9,6 @@ function wants(v) { // 自己任務需要的物品
   const m = v.me.mission;
   if (MISSIONS[m].need) return MISSIONS[m].need;
   if (m === 4 || m === 5) return ['map1', 'map2', 'map3'];
-  if (m === 6) return v.me.hand.some(c => c.k === 'gold' || c.k === 'silver') ? ['circle', 'gold', 'silver'].filter((k, i) => !i || v.me.hand.some(c => c.k === k)) : ['circle', 'gold', 'silver'];
   if (m === 12) return Object.keys(CARDS).filter(isTask);
   return [];
 }
@@ -19,8 +18,7 @@ function exitGoals(v) { // 現在可以前往的出口
   const maps = Object.keys(MAP_SPOTS).filter(has);
   if (m === 4 && maps.length > 1) { const s = maps.flatMap(k => MAP_SPOTS[k]); return { exits: s.filter((x, i) => s.indexOf(x) !== i) }; }
   if (m === 5 && (v.me.kingOut || (v.me.vaccine && maps.length))) return { exits: ['gate'] };
-  if (m === 6 && has('circle') && (has('gold') || has('silver'))) return { exits: ['altar'] };
-  if (m === 12 && new Set(v.me.hand.filter(c => isTask(c.k)).map(c => c.k)).size >= 3) return { exits: ['window'] };
+  if (m === 12 && new Set(v.me.hand.filter(c => isTask(c.k)).map(c => c.k)).size >= 3) return { exits: ['duct'] };
   if (m === 13 && v.me.slayer) return { exits: ['gate'] };
   return null;
 }
@@ -43,7 +41,8 @@ function decide(v) {
   const z = v.me.zombie;
   const friend = id => z && foe(id);
 
-  if (!z && L.mission) return { type: 'mission' };
+  // 載人的任務：附近有不確定是喪屍的人才宣告
+  if (!z && L.mission && !L.mission.no && (!L.mission.riders || L.mission.riders.some(id => !foe(id)))) return { type: 'mission' };
   // 喪屍
   if (z) {
     const prey = L.bite.filter(id => !v.me.know[id]);
@@ -68,7 +67,7 @@ function decide(v) {
     for (const k of ['viewer', 'inspect']) { const c = card(k); if (c) { const t = L.cards[c.id].players.filter(id => !foe(id)); if (t.length) return { type: 'use', card: c.id, target: pick(t) }; } }
     for (const k of ['web', 'needle', 'circle']) {
       const c = card(k);
-      if (c && !(k === 'circle' && [6, 12].includes(v.me.mission))) { const t = L.cards[c.id].players.filter(id => P(id).revealed && !P(id).next.web && !P(id).next.stun); if (t.length) return { type: 'use', card: c.id, target: t[0] }; }
+      if (c && !(k === 'circle' && v.me.mission === 12)) { const t = L.cards[c.id].players.filter(id => P(id).revealed && !P(id).next.web && !P(id).next.stun); if (t.length) return { type: 'use', card: c.id, target: t[0] }; }
     }
     // 攻擊已知的喪屍
     let shot = null;
@@ -94,6 +93,11 @@ function decide(v) {
     const people = v.players.filter(p => !p.out && p.id !== me.id);
     if (z && (me.revealed || v.round >= 5)) goals = people.filter(p => !foe(p.id)).flatMap(p => adj(p.pos));
     if (!goals.length && g && v.round >= 3) goals = g.exits.flatMap(e => M.exits[e].cells);
+    // 有人守在出口旁邊，多半是東西找齊了在等人：自己逃不出去的人類，後半場跟過去一起走
+    if (!goals.length && !z && v.round >= 6) {
+      const wait = people.filter(p => !p.revealed && !foe(p.id) && Object.keys(M.exits).some(e => M.nearExit(p.pos, e, v.roped)));
+      goals = wait.flatMap(p => [...M.reach(p.pos, 3, { roped: v.roped }).keys()]).filter(c => c !== me.pos || !v.markers.length);
+    }
     if (!goals.length && !me.revealed) goals = [...v.markers, ...v.piles.map(p => p[0])];
     if (!goals.length && v.me.mission === 13 && !z) goals = people.filter(p => foe(p.id)).map(p => p.pos);
     if (!goals.length && spare && !v.me.acted) goals = people.filter(p => !foe(p.id) && !p.revealed).flatMap(p => adj(p.pos));
