@@ -185,7 +185,7 @@ svg .turnring{fill:none;stroke:#f0a020;stroke-width:8;animation:pulse 1.4s infin
 .p img{width:30px;height:30px;justify-self:end}
 .p b{grid-area:2/1/3/3;font-size:12.5px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .p .hp{grid-area:1/2;align-self:center;justify-self:start;font-size:19px;font-weight:800;color:var(--red);white-space:nowrap}
-.p .st{grid-area:3/1/4/3;display:flex;flex-wrap:wrap;justify-content:center;gap:1px 4px;font-size:12px;min-width:0}.p .tag{font-size:11px;padding:0 6px}
+.p .st{grid-area:3/1/4/3;display:flex;flex-wrap:wrap;justify-content:center;gap:1px 4px;font-size:12px;min-width:0}.p .tag{font-size:11px;padding:0 6px;max-width:100%;white-space:normal;text-align:center;border-radius:9px}
 .p.cur{border-color:var(--amber);box-shadow:0 0 0 2px var(--amber) inset}
 .p.z{background:#24361f}.p.out{opacity:.5;border-style:dashed}
 

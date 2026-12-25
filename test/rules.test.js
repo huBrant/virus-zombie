@@ -169,7 +169,7 @@ test('咬到未現身的喪屍：擲出 1 對方也要現身；咬人類擲出 1
   g.turn('c'); g.dice = [1, 1]; g.act('c', { type: 'bite', target: 'd' }); assert.ok(d.revealed); assert.equal(d.hp, 5); assert.equal(g.pending, null);
   g.act('c', { type: 'bite', target: 'b' }); assert.equal(g.P.b.revealed, false); assert.equal(g.P.b.hp, 7);
 });
-test('獵魔人 4 人局立刻逃出；前 4 輪殺掉要等第 5 輪', () => {
+test('獵魔人 4 人局立刻逃出；前 4 輪打死要等第 5 輪', () => {
   const g = setup(4, 4); g.P.a.mission = 13; g.P.c.king = false; g.P.c.mission = 9; g.P.c.hp = 1; const [c] = g.give('a', 'pistol'); g.dice = [3];
   g.act('a', { type: 'attack', card: c, target: 'c' }); g.ans({}); assert.ok(g.P.c.out && !g.over);
   for (const p of ['a', 'b', 'd']) g.act(p, { type: 'end' });
