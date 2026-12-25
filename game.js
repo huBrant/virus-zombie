@@ -260,7 +260,7 @@ class Game {
     }
     const max = Math.max(...rows.map(r => r.score));
     for (const r of rows) r.rank = 1 + rows.filter(o => o.score > r.score).length;
-    for (const r of rows) if (r.score === max) r.titles.unshift('第一名');
+    for (const r of rows) if (r.score === max) r.titles.unshift('第 1 名');
     this.over = { winner, reason, rows };
     this.log(`遊戲結束：${winner === 'human' ? '人類隊' : '喪屍族'}獲勝。${reason}`, 'round');
   }

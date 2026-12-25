@@ -30,7 +30,7 @@ const SETUP = {
 };
 // 任務編號和規則書、任務牌一致（7、9、11 已刪除）。ride：一定要載人，4 步內要有其他人類才逃得出去
 const MISSIONS = {
-  1: { name: '繩索與安全扣', need: ['rope'], exits: ['heli'] },
+  1: { name: '垂降逃生', need: ['rope'], exits: ['heli'] },
   2: { name: '喪屍王' },
   3: { name: '啟動汽車', need: ['silver'], exits: ['garage'], ride: '開車載人逃出' },
   4: { name: '密道' },
