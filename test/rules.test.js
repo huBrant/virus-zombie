@@ -43,19 +43,19 @@ test('打死人類：兩人都出局，換下一位', () => {
   g.act('a', { type: 'attack', card: c, target: 'b' }); g.ans({});
   assert.ok(g.P.a.out && g.P.b.out); assert.equal(g.cur.id, 'c'); assert.ok(!g.over);
 });
-test('殭屍王：狙擊槍扣 10，未現身時剩 4', () => {
+test('喪屍王：狙擊槍扣 10，未現身時剩 4', () => {
   const g = setup(); const [c] = g.give('a', 'sniper'); g.dice = [3];
   g.act('a', { type: 'attack', card: c, target: 'c' }); g.ans({});
   assert.equal(g.P.c.hp, 4); assert.ok(g.P.c.revealed && !g.P.c.out);
   g.turn('a'); g.dice = [6]; g.act('a', { type: 'attack', card: c, target: 'c' });
   assert.ok(g.P.c.out && !g.P.a.out); assert.equal(g.P.a.kingKills, 1);
 });
-test('殭屍王和同伴互打到歸零：無效且都現身', () => {
+test('喪屍王和同伴互打到歸零：無效且都現身', () => {
   const g = setup(); g.P.b.zombie = true; g.P.b.hp = 3; const [c] = g.give('c', 'knife'); g.turn('c'); g.dice = [4];
   g.act('c', { type: 'attack', card: c, target: 'b' }); g.ans({});
   assert.equal(g.P.b.hp, 3); assert.ok(g.P.b.revealed && g.P.c.revealed); assert.equal(g.P.c.hp, 14);
 });
-test('咬人：4 點＋中毒，兩個回合後變殭屍並計 3 分', () => {
+test('咬人：4 點＋中毒，兩個回合後變喪屍並計 3 分', () => {
   const g = setup(4, 3); g.turn('c'); g.dice = [2];
   g.act('c', { type: 'bite', target: 'd' }); g.ans({});
   assert.equal(g.P.d.hp, 3); assert.ok(g.P.d.poison); assert.ok(g.P.c.revealed);
@@ -64,14 +64,14 @@ test('咬人：4 點＋中毒，兩個回合後變殭屍並計 3 分', () => {
   g.turn('d'); g.act('d', { type: 'end' });
   assert.ok(g.P.d.zombie && g.P.d.revealed); assert.equal(g.P.d.hp, 7); assert.deepEqual(g.P.d.infectedBy, { by: 'c', how: 'bite' });
 });
-test('殭屍王第 5 輪起咬 2 次、7 點；盾牌擋整個回合', () => {
+test('喪屍王第 5 輪起咬 2 次、7 點；盾牌擋整個回合', () => {
   const g = setup(); g.turn('c'); g.give('b', 'shield'); g.dice = [6, 3];
   g.act('c', { type: 'bite', target: 'b' }); g.ans({ use: 'shield' });
   g.act('c', { type: 'bite', target: 'b' });
   assert.equal(g.P.b.hp, 7); assert.ok(!g.P.b.poison && !g.P.b.zombie);
   assert.throws(() => g.act('c', { type: 'bite', target: 'b' }));
 });
-test('殭屍王前 2 輪不能攻擊，第 5 輪前不能翻牌感染', () => {
+test('喪屍王前 2 輪不能攻擊，第 5 輪前不能翻牌感染', () => {
   const g = setup(4, 2); g.turn('c'); g.give('c', 'knife');
   const L = g.legal(g.P.c); assert.deepEqual([L.bite, L.weapons, L.kingFlip], [[], {}, []]);
 });
@@ -95,7 +95,7 @@ test('解毒劑抵銷病毒，任務 5 帶殘頁逃出', () => {
   g.act('c', { type: 'end' }); at(g, 'd', 7, 15); assert.equal(g.legal(g.P.d).mission, null);
   g.give('d', 'map1'); g.act('d', { type: 'mission' }); assert.equal(g.over.winner, 'human');
 });
-test('身分查驗：人類查到殭屍要現身；殭屍王查驗感染不曝光', () => {
+test('身分查驗：人類查到喪屍要現身；喪屍王查驗感染不曝光', () => {
   let g = setup(); let [i] = g.give('b', 'inspect'); g.turn('b');
   g.act('b', { type: 'use', card: i, target: 'c' }); assert.ok(g.P.c.revealed);
   g = setup(); [i] = g.give('c', 'inspect'); g.turn('c');
@@ -179,16 +179,16 @@ test('捕獸夾、繩索封門、魔術陣', () => {
   g.reveal(g.P.c); g.act('a', { type: 'use', card: m, target: 'c' });
   g.act('a', { type: 'move', cell: M.at(0, 7, 7) }); assert.equal(g.traps.size, 0); assert.deepEqual(g.legal(g.P.a).moves, []);
   g.act('a', { type: 'end' }); g.act('b', { type: 'unrope' }); assert.equal(g.P.b.hand[0].k, 'rope');
-  g.act('b', { type: 'end' }); assert.equal(g.cur.id, 'd', '被困的殭屍跳過'); assert.equal(g.piles.get(M.at(0, 8, 6)).length, 1);
+  g.act('b', { type: 'end' }); assert.equal(g.cur.id, 'd', '被困的喪屍跳過'); assert.equal(g.piles.get(M.at(0, 8, 6)).length, 1);
 });
-test('穿牆的殭屍盜墓者最多穿 1 面牆', () => {
+test('穿牆的喪屍盜墓者最多穿 1 面牆', () => {
   const g = setup(); g.P.c.role = 'robber'; g.turn('c'); at(g, 'c', 0, 6); g.reveal(g.P.c);
   const n = g.P.c.zUses; assert.ok(g.legal(g.P.c).wallMoves.includes(M.at(0, 0, 3)));
   g.act('c', { type: 'move', cell: M.at(0, 0, 3) }); assert.equal(g.P.c.zUses, n - 1);
 });
-test('第 10 輪結束，殭屍族獲勝與稱號', () => {
+test('第 10 輪結束，喪屍族獲勝與稱號', () => {
   const g = setup(4, 10); for (const p of ['a', 'b', 'c', 'd']) g.act(p, { type: 'end' });
-  assert.equal(g.over.winner, 'zombie'); assert.equal(g.over.rows[2].score, 3); assert.ok(g.over.rows[2].titles.includes('殭屍王'));
+  assert.equal(g.over.winner, 'zombie'); assert.equal(g.over.rows[2].score, 3); assert.ok(g.over.rows[2].titles.includes('喪屍王'));
 });
 
 test('收回：移動和道具可以一步一步收回，抽牌、結束回合後不行', () => {

@@ -1,7 +1,7 @@
 {
   "name": "virus-zombie",
   "version": "1.0.0",
-  "description": "病毒殭屍 — 線上多人桌遊",
+  "description": "喪屍病毒 — 線上多人桌遊",
   "main": "server.js",
   "private": true,
   "scripts": {

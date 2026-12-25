@@ -137,7 +137,7 @@ function enterRoom(r) {
   if (r.locked) return form(`${see ? '觀戰' : '加入'}${r.name}`, [{ key: 'password', label: '房間密碼', type: 'password' }], see ? '進去觀戰' : '加入房間', v => send('join', { room: r.id, ...v }));
   send('join', { room: r.id });
 }
-function showRoles() { dialog('zoom', [h('h2', {}, '角色介紹'), h('p', { style: 'margin:0' }, '每個角色左邊是活人能力，右邊是現身成殭屍後的能力。'), h('div.pairs', {}, Object.keys(D.roles).map(k => h('div', {}, img('role-' + k, D.roles[k].name), img(`role-${k}-z`, D.roles[k].name + '（殭屍）')))), foot(btn('關閉', close))], { wide: 1 }); }
+function showRoles() { dialog('zoom', [h('h2', {}, '角色介紹'), h('p', { style: 'margin:0' }, '每個角色左邊是活人能力，右邊是現身成喪屍後的能力。'), h('div.pairs', {}, Object.keys(D.roles).map(k => h('div', {}, img('role-' + k, D.roles[k].name), img(`role-${k}-z`, D.roles[k].name + '（喪屍）')))), foot(btn('關閉', close))], { wide: 1 }); }
 function lobbyView() {
   const g = D.games.find(x => x.id === gameSel), list = rooms.filter(r => r.game === g.id), at = list.find(r => r.players.includes(U.name));
   $('#app').replaceChildren(topbar([h('span.ico', {}, g.icon + ' '), g.name + '大廳'], btn('切換遊戲', () => { gameSel = null; render(); }), btn('登出', logout)), h('main.wrap', {},
@@ -175,7 +175,7 @@ function roomView() {
       h('label.set', {}, h('span', {}, '每回合時限'), h('select', { disabled: !host, onchange: e => send('opts', { turnSec: +e.target.value }) }, [[90, '90 秒'], [120, '2 分鐘'], [180, '3 分鐘'], [300, '5 分鐘'], [0, '不限時']].map(([v, t]) => h('option', { value: v, selected: v === S.turnSec }, t)))),
       h('div.infos', {}, btn('📖 遊戲規則', () => open('/rules.html', '_blank')), btn('🃏 角色介紹', showRoles)))),
   h('div.panel.chatp', {}, talk(true))));
-  document.title = S.name + ' - 病毒殭屍';
+  document.title = S.name + ' - 喪屍病毒';
   scrollTalk();
 }
 function leave() {
@@ -374,7 +374,7 @@ function whyNot(c) {
   return n > l.max ? `走不到，要走 ${n} 步，你還剩 ${l.max} 步` : '被捕獸夾擋住，走不到';
 }
 const status = p => [
-  p.out && ['出局', ''], p.revealed && !p.out && [p.king ? '殭屍王' : '殭屍', 'r'], p.poison && [`中毒 −${p.poison}`, 'r'], p.skip && ['下回合跳過', 'y'],
+  p.out && ['出局', ''], p.revealed && !p.out && [p.king ? '喪屍王' : '喪屍', 'r'], p.poison && [`中毒 −${p.poison}`, 'r'], p.skip && ['下回合跳過', 'y'],
   ...['now', 'next'].filter(k => k === 'next' || p.id === G().current).flatMap(k => { const e = p[k], t = k === 'next' ? '下回合' : ''; return [e.web && [t + '蛛網', 'y'], e.stun && [t + '不能移動', 'y'], e.curse && [t + '最多 3 步', 'y'], e.slow && [`${t}移動 −${e.slow}`, 'y'], e.lock && [t + '不能帶頭逃出、交易', 'y'], e.bonus && [`${t}移動 +${e.bonus}`, 'g']]; }),
   p.ritual && ['儀式 1/2', 'g'], (p.wall.wallA || p.wall.wallB) && ['裂牆 1/2', 'g'],
 ].filter(Boolean);
@@ -383,8 +383,8 @@ function players() {
   return h('div.panel.plp', {}, h('div.gp-title', {}, h('h2', {}, `玩家（${g.players.filter(p => !p.out).length} / ${g.players.length}）`), my && btn(S.proxy ? '取消代打' : '🤖 電腦代打', () => proxy(!S.proxy), 'proxy')), h('div.pl', {}, g.players.map(p => {
     const m = S.members.find(x => x.id === p.id), k = g.me && g.me.know[p.id];
     return btn([img(`pawn-${p.role}${p.revealed ? '-z' : ''}`), h('b', {}, p.name, p.id === S.you && '（你）'), h('span.hp', { title: '血量' }, p.out ? '' : `♥ ${p.hp}`),
-      h('span.st', {}, h('span', {}, `${D.roles[p.role].name}・${p.cards} 張`), p.pos !== null && h('span.loc', {}, `📍 ${D.cells[p.pos].room}`), m && !m.on && h('span.tag', {}, '離線'), m && m.ai && h('span.tag.y', {}, '電腦代打'), k && !p.revealed && !p.out && h('span.tag.r', { title: '只有你知道' }, k === 'king' ? '你知道：殭屍王' : '你知道：殭屍'), status(p).map(([t, c]) => h('span.tag', { class: c }, t)))],
-    () => zoom([`role-${p.role}`, `role-${p.role}-z`], h('p', { style: 'margin:0' }, `${p.name}。左邊是活人能力，右邊是現身後的殭屍能力。`), (g.me ? g.me.peeks : []).filter(x => x.id === p.id).map(x => btn(`再看第 ${x.round} 輪的查看結果`, () => showPeek(x))), p.pos !== null && btn(`在地圖上看：${at(p.pos)}`, () => { close(); goRoom(D.cells[p.pos].room); }, 'go')), 'p' + (p.id === S.you ? ' you' : '') + (p.id === g.current ? ' cur' : '') + (p.revealed ? ' z' : '') + (p.out ? ' out' : ''));
+      h('span.st', {}, h('span', {}, `${D.roles[p.role].name}・${p.cards} 張`), p.pos !== null && h('span.loc', {}, `📍 ${D.cells[p.pos].room}`), m && !m.on && h('span.tag', {}, '離線'), m && m.ai && h('span.tag.y', {}, '電腦代打'), k && !p.revealed && !p.out && h('span.tag.r', { title: '只有你知道' }, k === 'king' ? '你知道：喪屍王' : '你知道：喪屍'), status(p).map(([t, c]) => h('span.tag', { class: c }, t)))],
+    () => zoom([`role-${p.role}`, `role-${p.role}-z`], h('p', { style: 'margin:0' }, `${p.name}。左邊是活人能力，右邊是現身後的喪屍能力。`), (g.me ? g.me.peeks : []).filter(x => x.id === p.id).map(x => btn(`再看第 ${x.round} 輪的查看結果`, () => showPeek(x))), p.pos !== null && btn(`在地圖上看：${at(p.pos)}`, () => { close(); goRoom(D.cells[p.pos].room); }, 'go')), 'p' + (p.id === S.you ? ' you' : '') + (p.id === g.current ? ' cur' : '') + (p.revealed ? ' z' : '') + (p.out ? ' out' : ''));
   })));
 }
 function talk(lob) {
@@ -474,7 +474,7 @@ function actions() {
   if (l.kingFlip.length) a.push(btn('翻牌感染', () => pickPlayers('翻牌感染：你也會現身，整場只能用 1 次', l.kingFlip, t => act({ type: 'kingFlip', target: t })), 'bad'));
   if (l.ability) { const r = D.roles[me().role][m.zombie ? 'z' : 'h']; a.push(btn(`能力：${r[0]}`, () => useIt(l.ability, r[0], { type: 'ability' }), '', { title: r[2] })); }
   if (l.unrope) a.push(btn('拆除繩索', () => act({ type: 'unrope' })));
-  if (l.flip) a.push(btn('現身', () => confirmBox('要現身嗎？', '大家都會知道你是殭屍。之後不能拿取、交易、用武器和大部分道具，也不能翻回來，但可以用殭屍能力。', '現身', () => act({ type: 'reveal' }))));
+  if (l.flip) a.push(btn('現身', () => confirmBox('要現身嗎？', '大家都會知道你是喪屍。之後不能拿取、交易、用武器和大部分道具，也不能翻回來，但可以用喪屍能力。', '現身', () => act({ type: 'reveal' }))));
   return [no || h('span.steps', {}, h('b', {}, l.halt === 'trap' ? '踩到捕獸夾，這回合不能再走' : l.halt ? '移動：走過之後攻擊或執行任務，不能再走' : l.max ? `移動：還剩 ${l.max} 步${l.used ? `（已走 ${l.used} 步）` : ''}` : l.used ? `移動：${l.used} 步都走完了` : '移動：這回合不能移動'), l.moves.length ? h('span', {}, '點綠色格子走') : l.max > 0 && !l.wait && h('span', {}, '旁邊沒有空格可以走'), h('span', {}, `行動：${m.acted ? '這回合用過了' : '還能做 1 次'}${l.extra ? '，開鎖還能多拿 1 次' : ''}`)), lastStep, ...a,
     back, end];
 }
@@ -483,9 +483,9 @@ function meCard() {
   const g = G(), m = g.me; if (!m) return null;
   const l = L(), p = me(), r = D.roles[p.role], n = m.zombie ? m.zUses : m.hUses, lim = r[m.zombie ? 'z' : 'h'][1];
   return h('div.panel.mecard', {}, h('div.minec', {},
-    btn(img(`role-${p.role}${p.revealed ? '-z' : ''}`, r.name), () => zoom([`role-${p.role}`, `role-${p.role}-z`]), '', { title: '你的角色' }), btn(img(`mission-${m.mission}`, D.missions[m.mission]), () => zoom([`mission-${m.mission}`], m.zombie && !m.king && h('p', { style: 'margin:0' }, '你已經是殭屍，這個任務作廢了。')), '', { title: '你的任務' })),
-  h('div.meinfo', {}, h('div.me', { class: m.zombie ? 'zz' : 'hh' }, m.king ? '你是殭屍王' : m.zombie ? '你是殭屍' : '你是人類'), h('div.small', {}, r.name),
-    lim > 0 && lim < 9 && (!m.zombie || p.revealed) && h('div.small', {}, `${r[m.zombie ? 'z' : 'h'][0]}剩 ${n} 次`), m.vaccine && !m.zombie && h('span.tag.g', {}, '已抵銷過病毒'), m.slayer && !m.zombie && h('span.tag.g', {}, '已殺過殭屍')),
+    btn(img(`role-${p.role}${p.revealed ? '-z' : ''}`, r.name), () => zoom([`role-${p.role}`, `role-${p.role}-z`]), '', { title: '你的角色' }), btn(img(`mission-${m.mission}`, D.missions[m.mission]), () => zoom([`mission-${m.mission}`], m.zombie && !m.king && h('p', { style: 'margin:0' }, '你已經是喪屍，這個任務作廢了。')), '', { title: '你的任務' })),
+  h('div.meinfo', {}, h('div.me', { class: m.zombie ? 'zz' : 'hh' }, m.king ? '你是喪屍王' : m.zombie ? '你是喪屍' : '你是人類'), h('div.small', {}, r.name),
+    lim > 0 && lim < 9 && (!m.zombie || p.revealed) && h('div.small', {}, `${r[m.zombie ? 'z' : 'h'][0]}剩 ${n} 次`), m.vaccine && !m.zombie && h('span.tag.g', {}, '已抵銷過病毒'), m.slayer && !m.zombie && h('span.tag.g', {}, '已殺過喪屍')),
   h('div.hand', {}, m.hand.map(c => btn(cardImg(c.k), () => showCard(c), l && l.cards[c.id] ? 'can' : '')), !m.hand.length && h('span.muted', {}, '沒有手牌')));
 }
 // 輪到你、走動、行動或切換地圖後，自動捲到整張地圖都看得到，不會被下方按鈕列蓋住
@@ -528,7 +528,7 @@ function game() {
     actsH = Math.max(actsH, acts.offsetHeight); acts.style.minHeight = actsH + 'px';
   } else acts.style.minHeight = '';
   showMap(); clock();
-  document.title = mine ? '● 輪到你了 - 病毒殭屍' : '病毒殭屍';
+  document.title = mine ? '● 輪到你了 - 喪屍病毒' : '喪屍病毒';
 }
 
 // ---------- 被動詢問 ----------
@@ -539,11 +539,11 @@ function prompt2(q) {
   const p = t => h('p', { style: 'margin:0' }, t);
   switch (q.kind) {
     case 'defend': return box(`${d.by} 攻擊命中你！`, p(d.text + '。手套等效果會自動計算。'), btn('承受', () => go({})), d.block && btn('用格擋（少扣 3 滴）', () => go({ use: 'block' }), 'go'), d.shield && btn('打出盾牌，全部擋下', () => go({ use: 'shield' }), 'go'));
-    case 'reroll': return box('攻擊失敗', p(d.can ? '要用「瞄準」重擲一次嗎？' : '你已經是殭屍，不能用「瞄準」。這個視窗只是讓別人看不出來。'), btn('不重擲', () => go({ use: false })), d.can && btn('重擲', () => go({ use: true }), 'go'));
-    case 'antidote': return box('你抽到了病毒！', p('要公開打出解毒劑抵銷嗎？不用的話，你會偷偷變成殭屍。'), btn('不用', () => go({ use: false }), 'bad'), btn('打出解毒劑', () => go({ use: true }), 'go'));
-    case 'refuse': return box(`${d.from} 想和你交易`, p('你有他是殭屍的證據，可以拒絕。'), btn('接受交易', () => go({ refuse: false })), btn('拒絕', () => go({ refuse: true }), 'go'));
+    case 'reroll': return box('攻擊失敗', p(d.can ? '要用「瞄準」重擲一次嗎？' : '你已經是喪屍，不能用「瞄準」。這個視窗只是讓別人看不出來。'), btn('不重擲', () => go({ use: false })), d.can && btn('重擲', () => go({ use: true }), 'go'));
+    case 'antidote': return box('你抽到了病毒！', p('要公開打出解毒劑抵銷嗎？不用的話，你會偷偷變成喪屍。'), btn('不用', () => go({ use: false }), 'bad'), btn('打出解毒劑', () => go({ use: true }), 'go'));
+    case 'refuse': return box(`${d.from} 想和你交易`, p('你有他是喪屍的證據，可以拒絕。'), btn('接受交易', () => go({ refuse: false })), btn('拒絕', () => go({ refuse: true }), 'go'));
     case 'eyes': { let c = d.cards[0].id; const w = h('div.choice'), dr = () => w.replaceChildren(...d.cards.map(x => btn(cardImg(x.k), () => { c = x.id; dr(); }, 'cardb' + (x.id === c ? ' sel' : '')))); dr(); return box('眼光：選 1 張留下', w, btn('留下這張', () => go({ card: c }), 'go')); }
-    case 'inspected': return box(`${d.from} 對你使用身分查驗`, h('div', {}, h('div.verdict', { class: d.zombie ? 'z' : 'h' }, `${d.from} 是${d.mission === 2 ? '殭屍王' : d.zombie ? '殭屍' : '人類'}`), h('div.cards', {}, img('mission-' + d.mission)), d.infected ? p(d.antidote ? '你被感染了！可以公開打出解毒劑抵銷。' : '你被感染了，現在是未現身的殭屍。') : null),
+    case 'inspected': return box(`${d.from} 對你使用身分查驗`, h('div', {}, h('div.verdict', { class: d.zombie ? 'z' : 'h' }, `${d.from} 是${d.mission === 2 ? '喪屍王' : d.zombie ? '喪屍' : '人類'}`), h('div.cards', {}, img('mission-' + d.mission)), d.infected ? p(d.antidote ? '你被感染了！可以公開打出解毒劑抵銷。' : '你被感染了，現在是未現身的喪屍。') : null),
       d.infected && d.antidote ? [btn('接受感染', () => go({ use: false }), 'bad'), btn('打出解毒劑', () => go({ use: true }), 'go')] : btn('知道了', () => go({}), 'go'));
     case 'offer': {
       const acc = new Set(d.cards.map(c => c.id)), give = new Set(), w = h('div.choice'), w2 = h('div.choice'); let anti = true;
@@ -557,21 +557,21 @@ function prompt2(q) {
   }
 }
 function showPeek(k) {
-  dialog('peek', [h('h2', {}, `第 ${k.round} 輪的查看結果（只有你知道）`), h('div.verdict', { class: k.zombie ? 'z' : 'h' }, `${k.name} 是${k.mission === 2 ? '殭屍王' : k.zombie ? '殭屍' : '人類'}`),
+  dialog('peek', [h('h2', {}, `第 ${k.round} 輪的查看結果（只有你知道）`), h('div.verdict', { class: k.zombie ? 'z' : 'h' }, `${k.name} 是${k.mission === 2 ? '喪屍王' : k.zombie ? '喪屍' : '人類'}`),
     h('div.cards', {}, k.mission && img('mission-' + k.mission), !k.mission && img(k.zombie ? 'red' : 'blue'), (k.hand || []).map(c => cardImg(c))), foot(btn('知道了', close, 'go'))], { wide: 1 });
 }
 function showIntro() {
   const m = G().me; if (!m) return;
-  dialog('intro', [h('h2', {}, m.king ? '你是殭屍王，別說出來' : '你是人類，想辦法逃出去'), h('div.cards.big', {}, img('role-' + me().role), img('mission-' + m.mission)),
-    h('p', { style: 'margin:0' }, m.king ? '混在人群裡，第 3 輪起可以咬人，第 5 輪起可以感染別人。讓所有人都逃不出去。' : '找到任務要的東西，第 5 輪起走到出口逃出。多跟人交易，但有人是殭屍王。', ' 紅色的「?」是可以拿的標誌。'), foot(btn('開始', close, 'go'))], { wide: 1 });
+  dialog('intro', [h('h2', {}, m.king ? '你是喪屍王，別說出來' : '你是人類，想辦法逃出去'), h('div.cards.big', {}, img('role-' + me().role), img('mission-' + m.mission)),
+    h('p', { style: 'margin:0' }, m.king ? '混在人群裡，第 3 輪起可以咬人，第 5 輪起可以感染別人。讓所有人都逃不出去。' : '找到任務要的東西，第 5 輪起走到出口逃出。多跟人交易，但有人是喪屍王。', ' 紅色的「?」是可以拿的標誌。'), foot(btn('開始', close, 'go'))], { wide: 1 });
 }
 function showOver() {
   const g = G(), o = g.over, host = S.host === S.you;
   const rows = [...o.rows].sort((a, b) => b.score - a.score);
-  dialog('over', [h('h2', {}, o.winner === 'human' ? '人類隊獲勝' : '殭屍族獲勝'), h('p', { style: 'margin:0' }, o.reason), h('div.scroll', {}, h('table.score', {}, h('tr', {}, ['名次', '玩家', '身分與任務', '得分', '累計'].map(t => h('th', {}, t))), rows.map(r => {
+  dialog('over', [h('h2', {}, o.winner === 'human' ? '人類隊獲勝' : '喪屍族獲勝'), h('p', { style: 'margin:0' }, o.reason), h('div.scroll', {}, h('table.score', {}, h('tr', {}, ['名次', '玩家', '身分與任務', '得分', '累計'].map(t => h('th', {}, t))), rows.map(r => {
     const p = P(r.id), by = p.infectedBy, m = S.members.find(x => x.id === r.id);
     return h('tr', {}, h('td.n', {}, r.rank), h('td', {}, h('b', {}, p.name), h('div', {}, r.titles.map(t => h('span.tag.g', { style: 'margin-right:4px' }, t)))),
-      h('td', {}, p.king ? '殭屍王' : p.zombie ? `殭屍（${by.by ? `被 ${P(by.by).name} ${by.how === 'bite' ? '咬' : '感染'}` : '自己拿到病毒'}）` : '人類', p.out && '，出局', h('div.muted', {}, `任務：${D.missions[p.mission]}`)),
+      h('td', {}, p.king ? '喪屍王' : p.zombie ? `喪屍（${by.by ? `被 ${P(by.by).name} ${by.how === 'bite' ? '咬' : '感染'}` : '自己拿到病毒'}）` : '人類', p.out && '，出局', h('div.muted', {}, `任務：${D.missions[p.mission]}`)),
       h('td', {}, h('span.n', {}, r.score), h('div.muted', {}, r.items.map(([t, n]) => h('div', {}, `${t} +${n}`)))), h('td.n', {}, m ? m.total : ''));
   }))), h('p.muted', { style: 'margin:0' }, `這個房間已經玩了 ${S.gameNo} 場。建議連玩 3 場比總分。`), foot(btn('看地圖', close), btn('回到房間', () => { backAt = gid(); close(); render(); }), S.watchers.length > 0 && h('span.muted', {}, `觀戰 ${S.watchers.length} 人`), host ? btn('再玩一場', () => send('start'), 'go') : h('span.muted', {}, '等房主開下一場'))], { wide: 'result' });
 }
@@ -595,7 +595,7 @@ function news() {
   }
   for (const x of g.logs) if (x.id > seen.log) {
     if (x.quiet) continue;
-    if (x.peek) queue.push(() => showPeek(x.peek)); else if (x.alert) queue.push(() => dialog('alert', [h('h2', {}, '你變成殭屍了'), h('p', { style: 'margin:0' }, x.text + '。別露出破綻，你現在跟殭屍族一起贏。'), foot(btn('知道了', close, 'go'))]));
+    if (x.peek) queue.push(() => showPeek(x.peek)); else if (x.alert) queue.push(() => dialog('alert', [h('h2', {}, '你變成喪屍了'), h('p', { style: 'margin:0' }, x.text + '。別露出破綻，你現在跟喪屍族一起贏。'), foot(btn('知道了', close, 'go'))]));
     else if (x.card) toast(x.text, 0, 'card-' + x.card); else if (x.kind === 'private') toast(x.text); else if (x.kind === 'zombie') toast(x.text, 1);
   }
   seen.log = last;

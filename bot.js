@@ -44,7 +44,7 @@ function decide(v) {
   const friend = id => z && foe(id);
 
   if (!z && L.mission) return { type: 'mission' };
-  // 殭屍
+  // 喪屍
   if (z) {
     const prey = L.bite.filter(id => !v.me.know[id]);
     if (L.kingFlip.length && v.round >= 6) { const t = L.kingFlip.filter(id => !v.me.know[id]); if (t.length) return { type: 'kingFlip', target: pick(t) }; }
@@ -70,7 +70,7 @@ function decide(v) {
       const c = card(k);
       if (c && !(k === 'circle' && [6, 12].includes(v.me.mission))) { const t = L.cards[c.id].players.filter(id => P(id).revealed && !P(id).next.web && !P(id).next.stun); if (t.length) return { type: 'use', card: c.id, target: t[0] }; }
     }
-    // 攻擊已知的殭屍
+    // 攻擊已知的喪屍
     let shot = null;
     for (const c of v.me.hand) for (const id of L.weapons[c.id] || []) if (foe(id)) {
       const s = { knife: 4, pistol: 3.3, shotgun: 6, sniper: 7 }[c.k];

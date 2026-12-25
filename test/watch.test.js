@@ -42,7 +42,7 @@ test('觀戰：開放、上鎖、看不到秘密、不能操作、換座位、�
   assert.ok(X.state.spec && !g.me && !g.pending); assert.ok(g.logs.every(l => l.kind !== 'private'));
   assert.ok(!/"(zombie|mission|hand|know|infectedBy)"/.test(JSON.stringify(g.players)));
   for (const [e, d] of [['act', { type: 'end' }], ['respond', { id: 1, r: {} }], ['proxy', { on: true }]]) assert.match((await X.ask(e, d)).error, /觀戰/);
-  assert.match((await X.ask('chat', { text: '他是殭屍' })).error, /不能發言/); assert.match((await X.ask('spectate', { on: false })).error, /進行中/);
+  assert.match((await X.ask('chat', { text: '他是喪屍' })).error, /不能發言/); assert.match((await X.ask('spectate', { on: false })).error, /進行中/);
   assert.equal(room.members.length, 4);
   // 遊戲中房主只能移除觀戰者；觀戰者可以隨時離開、登出，斷線一陣子會移出
   const id = n => [...room.members, ...room.specs].find(m => m.name === n).id;

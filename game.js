@@ -105,7 +105,7 @@ class Game {
 
   // ---------- 回合 ----------
   startRoundLog() {
-    this.log(`第 ${this.round} 輪開始${{ 3: '：殭屍王可以咬人了，身分查驗也能使用了', 5: '：出口開啟，可以逃出了', 10: '：最後一輪，結束時古墓崩塌' }[this.round] || ''}`, 'round');
+    this.log(`第 ${this.round} 輪開始${{ 3: '：喪屍王可以咬人了，身分查驗也能使用了', 5: '：出口開啟，可以逃出了', 10: '：最後一輪，結束時古墓崩塌' }[this.round] || ''}`, 'round');
   }
   startTurn() {
     const p = this.cur;
@@ -158,7 +158,7 @@ class Game {
     p.revealed = true; p.poison = null; p.extra = 0;
     if (forced7) p.hp = 7;
     if (p.king) { p.hp += 7; p.maxHp = 14; }
-    this.log(`${p.name} 現身了！${p.king ? '他就是殭屍王，血量 +7' : '他是殭屍'}`, 'zombie');
+    this.log(`${p.name} 現身了！${p.king ? '他就是喪屍王，血量 +7' : '他是喪屍'}`, 'zombie');
     const gone = p.hand.filter(c => isEscapeItem(c.k)), virus = p.hand.filter(c => c.k === 'virus');
     p.hand = p.hand.filter(c => !gone.includes(c) && !virus.includes(c));
     if (gone.length) { this.drop(p.pos, gone); this.log(`${p.name} 腳下掉落 ${gone.length} 件逃脫用的物品`); }
@@ -167,14 +167,14 @@ class Game {
   discardVirus(n) { if (n) { this.removedVirus += n; this.log(`${n} 張病毒牌公開移到地圖旁邊，不再使用`); } }
   turnByBite(t, by, how) {
     t.zombie = true; t.infectedBy = { by: by.id, how: 'bite' };
-    this.log(`${t.name} ${how}，變成殭屍了！`, 'zombie');
+    this.log(`${t.name} ${how}，變成喪屍了！`, 'zombie');
     this.reveal(t, true);
     this.checkEnd();
   }
   infect(t, by) {
     t.zombie = true; t.infectedBy = { by: by ? by.id : null, how: 'infect' };
     if (by) { this.learn(t, by); this.learn(by, t); }
-    this.tell(t, by ? `你被 ${by.name} 感染，現在是未現身的殭屍。原本的任務作廢` : '竟然是病毒！你現在是未現身的殭屍。原本的任務作廢', { alert: 1 });
+    this.tell(t, by ? `你被 ${by.name} 感染，現在是未現身的喪屍。原本的任務作廢` : '竟然是病毒！你現在是未現身的喪屍。原本的任務作廢', { alert: 1 });
     this.checkEnd();
   }
   // 拿到病毒牌。useAntidote 已由玩家決定
@@ -219,12 +219,12 @@ class Game {
       if (p.zombie) {
         const v = this.players.filter(o => o.infectedBy && o.infectedBy.by === p.id);
         const b = v.filter(o => o.infectedBy.how === 'bite').length, i = v.length - b;
-        add(`咬成殭屍 ${b} 人`, b * 3); add(`感染 ${i} 人`, i * 2);
-        if (winner === 'zombie' && !p.out) { if (p.king) add('殭屍族獲勝', 3); else if (!p.killedZombie) add('殭屍族獲勝', 4); }
+        add(`咬成喪屍 ${b} 人`, b * 3); add(`感染 ${i} 人`, i * 2);
+        if (winner === 'zombie' && !p.out) { if (p.king) add('喪屍族獲勝', 3); else if (!p.killedZombie) add('喪屍族獲勝', 4); }
       } else if (!p.out) {
         if (p === leader) { add('完成任務，帶頭逃出', 9); add(`帶走 ${follow.length} 人`, follow.length); }
         if (follow.includes(p)) add('跟著逃出', 4);
-        add(`殺掉殭屍 ${p.kills} 隻`, p.kills * 3); add('殺掉殭屍王', p.kingKills * 5);
+        add(`殺掉喪屍 ${p.kills} 隻`, p.kills * 3); add('殺掉喪屍王', p.kingKills * 5);
       }
       return { id: p.id, items, score: items.reduce((s, x) => s + x[1], 0), titles: [] };
     });
@@ -233,13 +233,13 @@ class Game {
       const king = this.players.find(p => p.king);
       const rivals = this.players.filter(p => p.zombie && !p.king && !p.killedZombie && rows[p.seat].score > rows[king.seat].score);
       const top = Math.max(...rivals.map(p => rows[p.seat].score));
-      for (const p of rivals.length ? rivals.filter(p => rows[p.seat].score === top) : [king]) rows[p.seat].titles.push('殭屍王');
+      for (const p of rivals.length ? rivals.filter(p => rows[p.seat].score === top) : [king]) rows[p.seat].titles.push('喪屍王');
     }
     const max = Math.max(...rows.map(r => r.score));
     for (const r of rows) r.rank = 1 + rows.filter(o => o.score > r.score).length;
     for (const r of rows) if (r.score === max) r.titles.unshift('第一名');
     this.over = { winner, reason, rows };
-    this.log(`遊戲結束：${winner === 'human' ? '人類隊' : '殭屍族'}獲勝。${reason}`, 'round');
+    this.log(`遊戲結束：${winner === 'human' ? '人類隊' : '喪屍族'}獲勝。${reason}`, 'round');
   }
 
   // ---------- 移動 ----------
@@ -492,7 +492,7 @@ class Game {
         inside(L.kingFlip, a.target, '不在感染距離內');
         spend(); stay(); p.flipUsed = true;
         const t = target();
-        this.log(`${p.name} 翻開「殭屍王」任務牌，感染 ${t.name}！`, 'zombie');
+        this.log(`${p.name} 翻開「喪屍王」任務牌，感染 ${t.name}！`, 'zombie');
         this.reveal(p);
         if (t.zombie) this.reveal(t);
         else { t.zombie = true; t.infectedBy = { by: p.id, how: 'infect' }; this.reveal(t, true); this.checkEnd(); }
@@ -518,14 +518,14 @@ class Game {
       const roll = this.d6(), miss = roll <= (w.k === 'sniper' ? 2 : 1);
       this.log(`${p.name} 用${CARDS[w.k][0]}攻擊 ${t.name}${again ? '（重擲）' : ''}，擲出 ${roll}${miss ? '，失敗' : '，命中'}`, 'hit');
       if (!miss) return hit(roll);
-      // 躲著的殭屍獵人也會看到同樣的詢問，停頓時間才不會洩漏身分
+      // 躲著的喪屍獵人也會看到同樣的詢問，停頓時間才不會洩漏身分
       if (p.role === 'hunter' && p.hUses > 0) this.ask(p, 'reroll', { can: this.human(p) }, { use: false }, r => {
         if (r.use && this.human(p)) { p.hUses--; this.log(`${p.name} 使用瞄準，重擲一次`); attempt(true); }
       });
     };
     const hit = roll => {
       const base = { knife: 4, pistol: roll, shotgun: 8 - d, sniper: 99 }[w.k];
-      this.defend(t, { by: p.name, text: w.k === 'sniper' ? '狙擊槍：一擊斃命（殭屍王扣 10 滴）' : `${CARDS[w.k][0]}：基本傷害 ${base}` }, false, def => {
+      this.defend(t, { by: p.name, text: w.k === 'sniper' ? '狙擊槍：一擊斃命（喪屍王扣 10 滴）' : `${CARDS[w.k][0]}：基本傷害 ${base}` }, false, def => {
         if (def === 'shield') return;
         let dmg = base;
         if (w.k === 'sniper') dmg = t.king ? 10 : t.hp;
@@ -589,10 +589,10 @@ class Game {
     const roll = this.d6();
     this.log(`${p.name} 咬 ${t.name}，擲出 ${roll}${roll === 1 ? '，失敗' : ''}`, 'hit');
     if (roll === 1) return;
-    if (t.zombie) { this.log(`${t.name} 其實也是殭屍，攻擊無效`); return this.reveal(t); }
+    if (t.zombie) { this.log(`${t.name} 其實也是喪屍，攻擊無效`); return this.reveal(t); }
     const direct = roll === 6 || (roll === 5 && p.role === 'alchemist');
     const base = p.king && this.round >= 5 ? 7 : 4;
-    this.defend(t, { by: p.name, text: direct ? '會直接變成殭屍' : `咬傷：基本傷害 ${base}，並且中毒` }, !direct, def => {
+    this.defend(t, { by: p.name, text: direct ? '會直接變成喪屍' : `咬傷：基本傷害 ${base}，並且中毒` }, !direct, def => {
       if (def === 'shield') return;
       if (p.role === 'detective' && t.hand.length) {
         const c = t.hand[Math.floor(this.rng() * t.hand.length)];
@@ -686,7 +686,7 @@ class Game {
   }
   peek(p, t, extra = {}) {
     this.learn(p, t);
-    this.tell(p, `${t.name} 是${t.zombie ? '殭屍' : '人類'}`, { peek: { id: t.id, name: t.name, zombie: t.zombie, ...extra } });
+    this.tell(p, `${t.name} 是${t.zombie ? '喪屍' : '人類'}`, { peek: { id: t.id, name: t.name, zombie: t.zombie, ...extra } });
   }
   inspect(p, t) {
     const wasRevealed = t.revealed;
@@ -696,9 +696,9 @@ class Game {
       if (!wasRevealed) this.reveal(t);
       return;
     }
-    if (wasRevealed) { this.tell(t, `${p.name} 是${p.zombie ? '殭屍' : '人類'}`, { peek: { id: p.id, name: p.name, zombie: p.zombie, mission: p.mission } }); return; }
+    if (wasRevealed) { this.tell(t, `${p.name} 是${p.zombie ? '喪屍' : '人類'}`, { peek: { id: p.id, name: p.name, zombie: p.zombie, mission: p.mission } }); return; }
     // 對方會看到詢問視窗，這裡只留紀錄讓他之後能再看（quiet：不重複跳出）
-    this.tell(t, `${p.name} 是${p.zombie ? '殭屍' : '人類'}`, { quiet: 1, peek: { id: p.id, name: p.name, zombie: p.zombie, mission: p.mission } });
+    this.tell(t, `${p.name} 是${p.zombie ? '喪屍' : '人類'}`, { quiet: 1, peek: { id: p.id, name: p.name, zombie: p.zombie, mission: p.mission } });
     const inf = p.king && this.round >= 5 && !t.zombie;
     this.ask(t, 'inspected', { from: p.name, zombie: p.zombie, mission: p.mission, infected: inf, antidote: inf && !!this.has(t, 'antidote') }, { use: true }, r => {
       if (!inf) return;

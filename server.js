@@ -41,7 +41,7 @@ const fail = msg => { throw new RuleError(msg); };
 const rng = () => crypto.randomInt(2 ** 32) / 2 ** 32;
 
 // 之後要加新遊戲：在這裡加一筆，並讓 Room.start 建立對應的牌局
-const GAMES = [{ id: 'zombie', name: '病毒殭屍', icon: '🧟', desc: '逃出淪陷的城市，小心身邊的殭屍', min: 4, max: 7 }];
+const GAMES = [{ id: 'zombie', name: '喪屍病毒', icon: '🧟', desc: '逃出淪陷的城市，小心身邊的喪屍', min: 4, max: 7 }];
 
 // ---------- 帳號（只在記憶體，伺服器重啟就清空） ----------
 const users = new Map(); // 暱稱 -> { name, salt, hash, token, sock, room, seen }
@@ -336,5 +336,5 @@ setInterval(() => {
   for (const [n, u] of users) if (!u.sock && now - u.seen > 1800000 && !seatOf(n)) users.delete(n);
 }, 250).unref();
 
-if (require.main === module) server.listen(process.env.PORT || 3000, () => console.log(`病毒殭屍 http://localhost:${server.address().port}`));
+if (require.main === module) server.listen(process.env.PORT || 3000, () => console.log(`喪屍病毒 http://localhost:${server.address().port}`));
 module.exports = { server, rooms, users, io };
