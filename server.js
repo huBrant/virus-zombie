@@ -19,7 +19,7 @@ app.disable('x-powered-by');
 app.get('/health', (_, res) => res.send('ok'));
 // 前端畫圖需要的公開資料（牌名、地圖），不含任何牌局內容
 // 網頁版本：更新網站後，還開著舊網頁的人重新連上時會自動重新整理
-const VERSION = crypto.createHash('sha1').update(['app.js', 'map-art.js', 'scenes.js', 'style.css', 'index.html'].map(f => fs.readFileSync(path.join(__dirname, 'public', f), 'utf8')).join('') + fs.readdirSync(path.join(__dirname, 'public/img')).map(f => f + crypto.createHash('sha1').update(fs.readFileSync(path.join(__dirname, 'public/img', f))).digest('hex')).join()).digest('hex').slice(0, 10);
+const VERSION = crypto.createHash('sha1').update(['app.js', 'map-art.js', 'style.css', 'index.html'].map(f => fs.readFileSync(path.join(__dirname, 'public', f), 'utf8')).join('') + fs.readdirSync(path.join(__dirname, 'public/img')).map(f => f + crypto.createHash('sha1').update(fs.readFileSync(path.join(__dirname, 'public/img', f))).digest('hex')).join()).digest('hex').slice(0, 10);
 app.get('/data.js', (_, res) => res.type('js').send(`window.DATA=${JSON.stringify({
   v: VERSION,
   floors: M.FLOORS, cells: M.cells, doors: M.doors, stairs: M.stairs, spots: M.spots, exits: M.exits, roles: D.ROLES,
@@ -41,7 +41,7 @@ const fail = msg => { throw new RuleError(msg); };
 const rng = () => crypto.randomInt(2 ** 32) / 2 ** 32;
 
 // 之後要加新遊戲：在這裡加一筆，並讓 Room.start 建立對應的牌局
-const GAMES = [{ id: 'zombie', name: '病毒殭屍', icon: '🧟', desc: '古墓崩塌前逃出去，小心身邊的殭屍', min: 4, max: 7 }];
+const GAMES = [{ id: 'zombie', name: '病毒殭屍', icon: '🧟', desc: '逃出淪陷的城市，小心身邊的殭屍', min: 4, max: 7 }];
 
 // ---------- 帳號（只在記憶體，伺服器重啟就清空） ----------
 const users = new Map(); // 暱稱 -> { name, salt, hash, token, sock, room, seen }

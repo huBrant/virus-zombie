@@ -54,7 +54,7 @@ function act(a, then) {
 let dlgKey = null;
 function dialog(key, body, o = {}) {
   dlgKey = key;
-  const d = h('div.dlg', { class: o.wide === 'result' ? 'result' : o.wide ? 'wide' : '', role: 'dialog', 'aria-modal': 'true', tabIndex: -1 }, body);
+  const d = h('div.dlg', { class: o.wide === 'result' ? 'result' : o.wide ? 'wide' : o.cls || '', role: 'dialog', 'aria-modal': 'true', tabIndex: -1 }, body);
   const v = h('div.veil', { onclick: e => { if (e.target === v && !o.must) close(); } }, d);
   $('#layer').replaceChildren(v); d.focus({ preventScroll: true });
 }
@@ -65,7 +65,7 @@ const zoom = (pics, ...extra) => dialog('zoom', [h('div.cards.big', {}, pics.map
 function pickPlayers(title, ids, cb) {
   dialog('pick', [h('h2', {}, title), h('div.choice', {}, ids.map(id => { const p = P(id); return btn(`${p.name}（${D.roles[p.role].name}，${p.hp} 滴血）`, () => { close(); cb(id); }); })), foot(btn('取消', close))]);
 }
-function confirmBox(title, text, yes, f, cls = 'bad') { dialog('confirm', [h('h2', {}, title), h('p', { style: 'margin:0' }, text), foot(btn('取消', close), btn(yes, () => { close(); f(); }, cls))]); }
+function confirmBox(title, text, yes, f, cls = 'bad', o) { dialog('confirm', [h('h2', {}, title), h('p', { style: 'margin:0' }, text), foot(btn('取消', close), btn(yes, () => { close(); f(); }, cls))], o); }
 function pickCards(title, cards, o, cb) {
   const on = new Set(), wrap = h('div.choice');
   const go = btn(o.yes, () => { close(); cb([...on]); }, 'go');
@@ -91,8 +91,7 @@ function entered(r) {
 }
 function signedOut(msg) { U = null; S = null; gameSel = null; loginErr = msg || ''; wipe(); render(); }
 function wipe() { dlgKey = null; $('#layer').replaceChildren(); mode = sel = null; queue.length = 0; seen = { ...seen, game: '', over: '', pend: 0, turn: '', chat: 0 }; }
-const art = k => { const e = h('span.hero', { 'aria-hidden': 'true' }); e.innerHTML = SCENES[k] ? SCENES[k]() : ''; return e; };
-const tableArt = () => h('span.hero', { 'aria-hidden': 'true' }, img('card-table')); // 登入卡與選擇遊戲卡上半部的圖
+const cardArt = n => h('span.hero', { 'aria-hidden': 'true' }, img('card-' + n)); // 小卡上半部的圖：登入卡用 card-table，選擇遊戲卡和大廳橫幅用 card-遊戲id（加新遊戲時要多放一張）
 const SITE = '桌遊俱樂部'; // 網站名稱（登入、選擇遊戲）；各遊戲的名稱在 server.js 的 GAMES
 function loginView() {
   const nm = h('input', { id: 'nm', maxLength: 10, autocomplete: 'username', placeholder: '例如：小明', value: $('#nm') ? $('#nm').value : (saved() || {}).name || '' });
@@ -105,7 +104,7 @@ function loginView() {
     if (!sock.connected) sock.connect();
     send('login', { name: nm.value, password: pw.value }, (r, e2) => { if (r) entered(r); else err.textContent = e2; });
   };
-  $('#app').replaceChildren(h('main.v-login', {}, h('form.login-card', { onsubmit: go }, tableArt(), h('h1', {}, SITE), h('p', {}, '請輸入您的暱稱與密碼'),
+  $('#app').replaceChildren(h('main.v-login', {}, h('form.login-card', { onsubmit: go }, cardArt('table'), h('h1', {}, SITE), h('p', {}, '請輸入您的暱稱與密碼'),
     h('label', { htmlFor: 'nm' }, '暱稱'), nm, h('label', { htmlFor: 'pw' }, '斷線重連密碼'), pw, h('button.go', { type: 'submit' }, '進入遊戲'), err,
     h('p.tip', {}, '提示：玩家在遊戲中斷線或關閉網頁，使用相同的暱稱和密碼登入會自動接回遊戲。'))));
   document.title = SITE;
@@ -113,13 +112,13 @@ function loginView() {
 const chip = () => h('span.chip', {}, '👤 ' + U.name + (S && S.spec ? '・觀戰中' : ''));
 const topbar = (title, ...b) => h('header.topbar', {}, h('h1', {}, title), chip(), b); // 大廳：暱稱在按鈕左邊
 const roombar = (...b) => h('header.topbar', {}, h('h1', {}, (S.locked ? '🔒 ' : '') + S.name), b, chip()); // 房間與遊戲：暱稱在最右邊
-const logout = () => confirmBox('要登出嗎？', '登出後暱稱會釋放，別人就可以使用。', '登出', () => send('logout', {}, r => { if (r) { forget(); signedOut(); } }));
+const logout = () => confirmBox('要登出嗎？', '登出後暱稱會釋放，別人就可以使用。', '登出', () => send('logout', {}, r => { if (r) { forget(); signedOut(); } }), 'go', { cls: 'wood' }); // 木桌配色，和登入頁一致
 
 // ---------- 選擇遊戲、大廳 ----------
 function pickView() {
   $('#app').replaceChildren(topbar('🎲 選擇遊戲', btn('登出', logout)), h('main.game-pick', {}, D.games.map(g => {
     const busyR = rooms.filter(r => r.game === g.id && r.count), mine = busyR.some(r => r.players.includes(U.name));
-    return btn([tableArt(), h('span.pick-icon', { 'aria-hidden': 'true' }, g.icon), h('span.pick-name', {}, g.name), h('span.pick-desc', {}, g.desc), h('span.pick-desc', {}, mine ? '你還有一局在進行，點進去重新加入' : `${g.min}～${g.max} 人${busyR.length ? `・${busyR.length} 個房間使用中` : ''}`)], () => { gameSel = g.id; render(); }, 'pick-card');
+    return btn([cardArt(g.id), h('span.pick-icon', { 'aria-hidden': 'true' }, g.icon), h('span.pick-name', {}, g.name), h('span.pick-desc', {}, g.desc), h('span.pick-desc', {}, mine ? '你還有一局在進行，點進去重新加入' : `${g.min}～${g.max} 人${busyR.length ? `・${busyR.length} 個房間使用中` : ''}`)], () => { gameSel = g.id; render(); }, 'pick-card t-' + g.id);
   })));
   document.title = '選擇遊戲 - ' + SITE;
 }
@@ -142,7 +141,7 @@ function showRoles() { dialog('zoom', [h('h2', {}, '角色介紹'), h('p', { sty
 function lobbyView() {
   const g = D.games.find(x => x.id === gameSel), list = rooms.filter(r => r.game === g.id), at = list.find(r => r.players.includes(U.name));
   $('#app').replaceChildren(topbar([h('span.ico', {}, g.icon + ' '), g.name + '大廳'], btn('切換遊戲', () => { gameSel = null; render(); }), btn('登出', logout)), h('main.wrap', {},
-    h('div.banner', {}, art(g.id), h('div.hero-text', {}, h('h2', {}, '古墓的門鎖上了', h('br'), '有人已經不是人類'), h('p', {}, '選擇建立房間或加入，房主可以設定密碼及房間名稱'))),
+    h('div.banner', {}, cardArt(g.id), h('div.hero-text', {}, h('h2', {}, '城市已經淪陷', h('br'), '有人已經不是人類'), h('p', {}, '選擇建立房間或加入，房主可以設定密碼及房間名稱'))),
     h('div.rooms', {}, list.map(r => {
       const mine = r === at, no = !mine && (at || (r.stage === 'game' && !r.watch));
       const t = mine ? '重新加入' : r.stage === 'empty' ? '建立房間' : r.stage === 'game' ? (r.watch ? '遊戲中，進去觀戰' : '遊戲中，無法加入') : r.count >= r.capacity ? '座位已滿，加入觀戰' : '加入房間';
@@ -275,9 +274,9 @@ function mapView() {
   drawTrail(svg, Math.max(1, u * 0.7));
   if (lv === 'room') { // 房間外面蓋淡，門外標出通往哪裡，點了就切過去
     const [bx, by, bw, bh] = box, q = 7;
-    svg.append(s('path', { d: `M${bx} ${by}h${bw}v${bh}h${-bw}zM${room.x - q} ${room.y - q}v${room.h + 2 * q}h${room.w + 2 * q}v${-room.h - 2 * q}z`, fill: '#15112e', opacity: 0.8 }));
+    svg.append(s('path', { d: `M${bx} ${by}h${bw}v${bh}h${-bw}zM${room.x - q} ${room.y - q}v${room.h + 2 * q}h${room.w + 2 * q}v${-room.h - 2 * q}z`, class: 'mapout', opacity: 0.8 }));
   }
-  { const [bx, by, bw, bh] = box; svg.append(s('path', { d: `M-9000 -9000h20000v20000h-20000zM${bx} ${by}v${bh}h${bw}v${-bh}z`, fill: '#15112e' })); } // 範圍外不露出別的樓層
+  { const [bx, by, bw, bh] = box; svg.append(s('path', { d: `M-9000 -9000h20000v20000h-20000zM${bx} ${by}v${bh}h${bw}v${-bh}z`, class: 'mapout' })); } // 範圍外不露出別的樓層
   const taps = s('g', {});
   D.cells.forEach((q, c) => {
     if (lv === 'all' || q.f === room.f) { const [x, y] = xy(c); taps.append(s('rect', { x, y, width: C, height: C, class: 'tap', 'data-c': c, onclick: e => tapCell(c, lv, room, e) })); }
@@ -616,6 +615,8 @@ function render() {
   const pick = !!U && !S && !gameSel;
   document.body.classList.toggle('photo', !U || pick); // 登入與選擇遊戲：背景換成桌遊聚會的圖
   document.body.classList.toggle('veiled', pick); // 選擇遊戲：圖上再蓋一層紗
+  document.body.classList.toggle('lobby', !!U && !!gameSel && !inGame); // 大廳與等待房間：各遊戲可以有自己的背景圖
+  D.games.forEach(g => document.body.classList.toggle('t-' + g.id, !!U && gameSel === g.id)); // 大廳、房間與遊戲中：各遊戲自己的配色
   if (!U) loginView();
   else if (S) { if (inGame) game(); else roomView(); } else if (!gameSel) pickView(); else lobbyView();
 }

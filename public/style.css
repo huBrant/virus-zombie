@@ -1,5 +1,5 @@
 /* 版面、字型、字級與方框尺寸照「陣營對抗」（狼人殺）網站；配色也是同一套月夜深色，只有地圖和卡牌圖片維持原本的顏色 */
-:root{--ink:#1f2623;--text:#ece9f5;--muted:#9b94b5;--paper:#242038;--deep:#1d1a2e;--bg:#0c0a1f;--red:#f43f5e;--green:#34d399;--line:#37314f;--gold:#e8c66a;--amber:#fbbf24;--serif:"Noto Serif TC","Songti TC","PMingLiU",serif;
+:root{--ink:#1f2623;--text:#ece9f5;--muted:#9b94b5;--paper:#242038;--deep:#1d1a2e;--bg:#0c0a1f;--red:#f43f5e;--green:#34d399;--line:#37314f;--gold:#e8c66a;--amber:#fbbf24;--shade:11,9,32;--serif:"Noto Serif TC","Songti TC","PMingLiU",serif;
   --maph:clamp(420px,calc(100dvh - 400px),520px)} /* --maph 地圖高度，和 app.js 的 mapView 算法一致 */
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
@@ -22,19 +22,19 @@ a{color:#a78bfa}
 .tag{display:inline-block;background:var(--deep);border:1px solid var(--line);color:var(--text);font-size:12px;padding:1px 8px;border-radius:999px;white-space:nowrap}
 .tag.r{border-color:var(--red);color:#fda4af}.tag.g{border-color:var(--green);color:#a7f3d0}.tag.y{border-color:var(--amber);color:var(--amber)}
 
-/* 背景：大廳、房間與遊戲是月夜，登入與選擇遊戲是桌遊聚會的圖 */
+/* 背景：預設是月夜（各遊戲的大廳、房間與遊戲中用自己的配色，見檔尾），登入與選擇遊戲是桌遊聚會的圖 */
 body{background:radial-gradient(1px 1px at 12% 18%,#fff8,transparent 60%),radial-gradient(1px 1px at 72% 12%,#fff9,transparent 60%),radial-gradient(1.5px 1.5px at 40% 30%,#fff6,transparent 60%),radial-gradient(1px 1px at 88% 40%,#fff7,transparent 60%),radial-gradient(1px 1px at 25% 65%,#fff5,transparent 60%),radial-gradient(1.5px 1.5px at 60% 80%,#fff5,transparent 60%),radial-gradient(ellipse at 80% -10%,#3b2f7a 0%,transparent 55%),linear-gradient(180deg,#0c0a1f 0%,#15112e 60%,#0e0b20 100%) #0c0a1f;background-attachment:fixed}
 body.photo{background:#2a1d14}
 body.photo::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:url(/img/bg-login.webp) center/cover no-repeat}
 body.veiled::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(180deg,rgba(16,12,40,.42),rgba(16,12,40,.52));-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)} /* 選擇遊戲：同一張圖蓋一層深色薄紗 */
-.hero{display:block;width:100%;overflow:hidden;line-height:0}.hero svg{width:100%;height:140px;display:block}
+.hero{display:block;width:100%;overflow:hidden;line-height:0}
 .v-login{min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:20px}
 /* 登入卡與選擇遊戲卡：像一張桌遊卡牌，配色取自背景圖（胡桃木框、奶油紙、燈光金） */
-body.photo{--wood:#5a3a22;--cream:#fbf2df;--cream2:#f1dfbd;--lamp:#e0a83e;--cocoa:#4a2c1a;--latte:#73573b}
+body.photo,.dlg.wood{--wood:#5a3a22;--cream:#fbf2df;--cream2:#f1dfbd;--lamp:#e0a83e;--cocoa:#4a2c1a;--latte:#73573b}
 .login-card,.pick-card{border:5px solid var(--wood);border-radius:18px;overflow:hidden;background:linear-gradient(180deg,var(--cream),var(--cream2));color:var(--cocoa);box-shadow:0 0 0 1px var(--lamp),0 14px 36px rgba(40,22,10,.5)}
 .login-card{width:100%;max-width:380px;padding:0 22px 22px}
 .login-card .hero{width:auto;margin:0 -22px 14px}
-/* 兩張卡的寬高和狼人殺一樣（登入 380×563、選擇遊戲 370×237），圖片裁掉上面的牆、保留書櫃和桌上的桌遊 */
+/* 兩張卡的寬高和狼人殺一樣（登入 380×563、選擇遊戲 370×237），圖片超出的部分裁掉 */
 .login-card .hero img{display:block;width:100%;height:144px;object-fit:cover;object-position:50% 100%}
 .pick-card .hero{flex:1 0 96px;position:relative}.pick-card .hero img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 100%}
 .login-card .hero,.pick-card .hero{border-bottom:3px solid var(--lamp);box-shadow:0 2px 0 var(--wood)}
@@ -69,8 +69,10 @@ body.photo{--wood:#5a3a22;--cream:#fbf2df;--cream2:#f1dfbd;--lamp:#e0a83e;--coco
 
 /* 大廳 */
 .wrap{max-width:1100px;margin:0 auto;padding:14px}
-.banner{position:relative;margin-bottom:16px;border:1px solid rgba(232,198,106,.28);border-radius:14px;overflow:hidden}.banner .hero svg{height:170px}
-.banner::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(11,9,32,.78),rgba(11,9,32,.35) 45%,transparent 65%)}
+.banner{position:relative;margin-bottom:16px;border:1px solid rgba(232,198,106,.28);border-radius:14px;overflow:hidden}.banner .hero{height:170px;background:rgb(var(--shade))}
+/* 圖靠右、左邊淡出，字不會壓在殭屍臉上 */
+.banner .hero img{display:block;width:72%;height:100%;margin-left:auto;object-fit:cover;object-position:50% 8%;-webkit-mask-image:linear-gradient(90deg,transparent,#000 30%);mask-image:linear-gradient(90deg,transparent,#000 30%)}
+.banner::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(var(--shade),.78),rgba(var(--shade),.35) 45%,transparent 65%)}
 .hero-text{position:absolute;z-index:1;left:20px;right:20px;bottom:16px;line-height:1.4;text-shadow:0 2px 6px #000}.hero-text h2{font-size:22px;line-height:1.4;color:var(--gold)}.hero-text p{margin:4px 0 0;color:#d9d3f0;font-size:14px}
 .rooms{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
 .room{display:flex;flex-direction:column;gap:10px;padding:18px;border-radius:16px;overflow:hidden}.room h2{display:flex;justify-content:space-between;gap:8px;margin:0;font-size:19px;color:#ece9f5;overflow-wrap:anywhere;position:relative;z-index:1}
@@ -143,6 +145,7 @@ svg .pin{fill:#e06a00;stroke:#fff;stroke-width:4}
 svg.map{flex:1;min-width:0;min-height:0;width:100%;height:100%;display:block;border-radius:10px;touch-action:manipulation}
 /* 看全部房間：地圖用整個方框的寬度，資訊移到下面 */
 .mapbody.whole{flex-direction:column-reverse;height:auto}.mapbody.whole svg.map{flex:none;height:auto}.mapbody.whole .ctrl{width:auto;overflow:visible}
+svg .mapout{fill:#15112e} /* 地圖範圍外 */
 svg .tap{fill:transparent;cursor:pointer}
 svg.map.all .names{display:none}
 svg .mv{fill:#1f8a63;opacity:.36}svg .mvw{fill:#6b3fa0;opacity:.45}
@@ -175,6 +178,12 @@ svg .turnring{fill:none;stroke:#f0a020;stroke-width:8;animation:pulse 1.4s infin
 /* 對話框 */
 .veil{position:fixed;inset:0;background:rgba(0,0,0,.6);display:grid;place-items:center;padding:20px;z-index:200;overflow:auto}
 .dlg{overflow-anchor:none;background:linear-gradient(180deg,#2a234e,#1c1736);border:1px solid rgba(232,198,106,.28);border-radius:16px;padding:20px;width:min(360px,100%);display:grid;grid-template-columns:minmax(0,1fr);gap:12px;max-height:86vh;overflow:auto;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+/* 登出視窗：木桌配色 */
+.dlg.wood{border:5px solid var(--wood);background:linear-gradient(180deg,var(--cream),var(--cream2));color:var(--cocoa);box-shadow:0 0 0 1px var(--lamp),0 14px 36px rgba(20,10,4,.6)}
+.dlg.wood h2{color:var(--cocoa)}.dlg.wood p{color:var(--latte)}.dlg.wood .foot{background:none}
+.dlg.wood button{background:#fffaf0;border-color:#c4a678;color:var(--cocoa)}
+.dlg.wood .go{background:linear-gradient(180deg,#6b4629,#4a2c1a);border-color:var(--lamp);box-shadow:0 2px 0 #2e1a0e;color:#ffe2a0}
+@media (hover:hover){.dlg.wood button:hover:not(:disabled){background:#f6e7c9;border-color:var(--lamp)}.dlg.wood .go:hover:not(:disabled){background:linear-gradient(180deg,#7d5433,#5a3a22);border-color:#ffd36b}}
 .dlg.wide{width:min(640px,100%)}.dlg.result{width:min(960px,100%)}
 .dlg h2{font-size:17.5px}.dlg h3{font-size:15px}.dlg.result h2{color:#fff3c4;font-size:30px;font-weight:800;text-align:center}
 .cards{display:flex;gap:8px;flex-wrap:wrap}
@@ -206,4 +215,60 @@ body.ingame #toasts{bottom:110px} /* 遊戲中往上移，不蓋住黏在底下�
   input,.login-card input,.dlg input:not([type=checkbox]){font-size:16px}
   .login-card .hero img{height:138px} /* 輸入框字變大，圖片少一點，卡片總高不變 */
 }
+/* 窄螢幕的大廳橫幅：圖在上、字在下 */
+@media (max-width:600px){
+  .banner .hero{height:200px}.banner::after{background:linear-gradient(180deg,transparent 40%,rgba(var(--shade),.6) 62%)}
+  .banner .hero img{width:100%;height:132px;-webkit-mask-image:linear-gradient(180deg,#000 60%,transparent);mask-image:linear-gradient(180deg,#000 60%,transparent)}
+}
 @media (max-width:480px){.topbar{padding:10px}.topbar .ico{display:none}.topbar .chip{max-width:7em}}
+
+/* ---------- 病毒殭屍的配色（選擇遊戲的小卡、大廳、房間與遊戲中） ----------
+   取自殭屍海報：柏油夜色、骨白、路障的黃黑警示條、火光橘、紅綠燈。地圖和卡牌圖片維持原本的顏色 */
+.t-zombie{--text:#efe6d2;--muted:#a5b2b3;--paper:#1f2b33;--deep:#121b21;--line:#3d4e57;--gold:#f3bc3c;--amber:#f3bc3c;--shade:9,16,21;--red:#f2604a;--fire:#d5541f;--fire2:#a8330f;
+  --tape:repeating-linear-gradient(-45deg,#f0b429 0 9px,#14191c 9px 18px)}
+body.t-zombie{color:var(--text);background:radial-gradient(ellipse 60% 42% at 8% 104%,rgba(228,96,42,.34),transparent 70%),radial-gradient(ellipse 46% 34% at 96% 102%,rgba(228,96,42,.24),transparent 70%),radial-gradient(ellipse 70% 50% at 70% -12%,rgba(70,112,120,.42),transparent 70%),linear-gradient(180deg,#0a1217 0%,#121d24 55%,#17191a 100%) #0a1217;background-attachment:fixed}
+
+/* 大廳與等待房間：海報的街道，和選擇遊戲頁一樣蓋一層薄紗 */
+.t-zombie.lobby::before,.t-zombie.lobby::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none}
+.t-zombie.lobby::before{top:48px;background:url(/img/bg-zombie.webp) top/cover no-repeat} /* 從標題列下面開始、對齊圖片頂端，天空才不會被切掉 */
+.t-zombie.lobby::after{background:linear-gradient(180deg,rgba(var(--shade),.42),rgba(var(--shade),.52));-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+
+.pick-card.t-zombie{border-color:#26333b;background:linear-gradient(180deg,#1f2b33,#10181d);box-shadow:0 0 0 1px #f0b429,0 14px 36px rgba(8,12,15,.6)}
+@media (hover:hover){.pick-card.t-zombie:hover:not(:disabled){border-color:#26333b;background:linear-gradient(180deg,#26343d,#141d23);box-shadow:0 0 0 2px #f0b429,0 18px 40px rgba(213,84,31,.45)}}
+.pick-card.t-zombie .hero{border-bottom:0;box-shadow:none}
+.pick-card.t-zombie .hero::after,.t-zombie .banner::before{content:"";position:absolute;left:0;right:0;bottom:0;height:7px;background:var(--tape);z-index:1}
+.pick-card.t-zombie .pick-icon{position:relative;z-index:2}
+.pick-card.t-zombie .pick-name{color:var(--gold)}.pick-card.t-zombie .pick-desc{color:#c9d0cb}
+
+.t-zombie .topbar{background:rgba(13,20,25,.96);border-color:#5b4a1e}
+.t-zombie .topbar h1{color:var(--gold)}
+.t-zombie .topbar .chip{background:var(--paper);border-color:var(--line);color:var(--text)}
+.t-zombie .topbar button{border-color:var(--line);color:var(--text)}
+.t-zombie .banner{border-color:#4a5b64}.t-zombie .hero-text{bottom:22px}.t-zombie .hero-text p{color:#dcd8c9}
+.t-zombie .panel{background:linear-gradient(180deg,rgba(36,49,57,.95),rgba(20,29,35,.95));border-color:#445660}
+.t-zombie .room h2{color:var(--text)}.t-zombie .cnt small{color:var(--muted)}
+/* 房間卡右上角是紅綠燈：綠＝空房間、黃＝等人、紅＝遊戲中 */
+.t-zombie .room{--lit:243,188,60}.t-zombie .room.st-empty{--lit:122,214,150}.t-zombie .room.st-game{--lit:236,72,52}
+.t-zombie .room::after{opacity:1;right:14px;top:16px;width:20px;height:20px;background:radial-gradient(circle at 38% 34%,#fff 0 8%,rgb(var(--lit)) 34%);box-shadow:0 0 0 4px #0d1418,0 0 26px 8px rgba(var(--lit),.42)}
+.t-zombie .room h2{padding-right:36px}
+.t-zombie .infos button{color:var(--gold);border-color:#6d5a26;background:linear-gradient(180deg,#26333b,#172026)}
+.t-zombie button.go{background:linear-gradient(180deg,var(--fire),var(--fire2));border-color:#f08a4b;box-shadow:0 2px 0 #5f1c08;color:#fff}
+@media (hover:hover){.t-zombie button:hover:not(:disabled),.t-zombie .topbar button:hover:not(:disabled),.t-zombie .infos button:hover{border-color:var(--gold)}.t-zombie button.go:hover:not(:disabled){background:linear-gradient(180deg,#e2622a,#b93c14);border-color:#ffb27d}}
+.t-zombie .dlg:not(.wood){background:linear-gradient(180deg,#26333b,#151f25);border-color:#5b4a1e}.t-zombie .dlg:not(.wood) .foot{background:#151f25}
+.t-zombie .toast:not(.bad){background:#26333b;border-color:var(--gold)}
+.t-zombie a{color:#9fd0c4}.t-zombie button.bad{background:#b3261e;border-color:#e2604f}
+/* 等待房間與聊天室 */
+.t-zombie .panel h3{color:#dba63a}
+.t-zombie .set{color:var(--muted)}.t-zombie .count b{color:var(--text)}
+.t-zombie .members li{background:var(--deep)}
+.t-zombie .lines b{color:#9fd0c4}.t-zombie .lines .private{color:#ffd9bd;background:rgba(213,84,31,.18)}
+.t-zombie .say button{background:linear-gradient(180deg,var(--fire),var(--fire2));border-color:#f08a4b}
+/* 遊戲中 */
+.t-zombie .bar{background:var(--tape) left bottom/100% 4px no-repeat,linear-gradient(90deg,#0a1014,#1c2930 60%,#4a2212);border-bottom-color:#0a1014}
+.t-zombie .rounds i{background:#33434c}.t-zombie .rounds i.shut{background:#7a2216;color:#ffd7cc}.t-zombie .time.low{background:rgba(179,38,30,.75)}
+.t-zombie .minec img,.t-zombie .hand img,.t-zombie .nowp img{border-color:#5d6f78}
+.t-zombie .mr{fill:#33434c;stroke:#7f939c}.t-zombie .mr.can{fill:#1f7a5c}.t-zombie .mr.on{fill:#b8892a}.t-zombie .d-o{fill:#0f161a}
+.t-zombie svg .door rect{stroke:#7f939c}.t-zombie svg .door.can rect{stroke:var(--green)}.t-zombie svg .mapout{fill:#0d1519}
+.t-zombie .acts{background:#162128}
+.t-zombie .p.you{border-color:#efe6d2;box-shadow:0 0 10px rgba(239,230,210,.4)}.t-zombie .p.cur{border-color:var(--amber);box-shadow:0 0 0 2px var(--amber) inset}
+.t-zombie .toast.bad{background:#7a2216}.t-zombie .tag.r,.t-zombie .lines .hit,.t-zombie .lines .dead{color:#ffab98}
