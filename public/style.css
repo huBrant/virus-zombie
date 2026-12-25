@@ -86,23 +86,37 @@ body.photo,.dlg.wood{--wood:#5a3a22;--cream:#fbf2df;--cream2:#f1dfbd;--lamp:#e0a
 /* 等待房間與遊戲：左邊內容、右邊聊天室 */
 .wrap.roomv{max-width:1280px;display:grid;grid-template-columns:minmax(0,1fr) clamp(380px,42%,540px);gap:14px;align-items:start}
 .col{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-width:0}
-.start{min-height:132px;display:flex;flex-direction:column;justify-content:center;gap:8px}
+.start{min-height:132px;display:flex;flex-direction:column;justify-content:center}
+/* 等待房間最上面的按鈕：照狼人殺，手機上房主的三個按鈕排成一排、等寬 */
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.host-tools{display:contents}.start p{margin:15px 0}.start button.sel{background:linear-gradient(180deg,#fcd34d,#e8b23a);border-color:#fbbf24;color:#222}
 .big{width:100%;padding:12px;font-size:17px}.wait{margin:0;text-align:center}
 .set{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:28px;margin-bottom:10px;color:#9b94b5}.set select{width:auto;height:25px;padding:2px 6px;border-radius:6px;font-size:13px}
 .count{display:inline-flex;align-items:center;gap:6px}.count b{min-width:18px;text-align:center;font-size:16px;color:#ece9f5}.count button{width:28px;height:28px;padding:0;border-radius:8px}
 .members{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
 .members li{display:flex;align-items:center;gap:8px;padding:6px 10px;min-height:39px;background:#1d1a2e;border-radius:10px}.members li>span:first-of-type{flex:1;min-width:0;overflow-wrap:anywhere}.members button{padding:4px 10px;font-size:13px}
 
+/* 遊戲成員方框：照狼人殺 */
+.mem summary{cursor:pointer;margin-bottom:10px}.mem:not([open]) summary{margin:0}
+.cap{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:28px;margin-bottom:10px}.cap>span:first-child{color:var(--muted);font-size:12.5px}.capctl{display:inline-flex;align-items:center;gap:6px}.capctl>button{padding:4px 10px;font-size:13px;white-space:nowrap}.capctl .sel{background:linear-gradient(180deg,#fcd34d,#e8b23a);border-color:#fbbf24;color:#222}
+.members .name{flex:1;min-width:0;overflow-wrap:anywhere}.members .has-spec{display:flex;align-items:center}.has-spec .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.spec-tag{flex:none;color:#d4a72c;font-size:12px;font-weight:700;margin-left:6px;padding:0 5px;border:1px solid #d4a72c;border-radius:4px;line-height:1.5}
+.mslot{display:inline-grid;place-items:center;flex:none}.mslot>*{grid-area:1/1}.crown{font-size:15px}
+
 /* 聊天室：固定高度，訊息多時在框內捲動 */
 .chatp{position:sticky;top:110px;height:calc(100vh - 130px);min-height:420px}
 .talk{height:100%;display:flex;flex-direction:column}
 .tabs{display:flex;gap:6px;margin-bottom:8px}.tabs button,.tabs button{flex:1;padding:4px 10px;font-size:13px}.tabs .sel,.floors button.sel{background:linear-gradient(180deg,#fcd34d,#e8b23a);border-color:#fbbf24;color:#222}
-.lines{flex:1;min-height:0;overflow-y:auto;background:var(--deep);border-radius:10px;padding:8px;font-size:14px;overflow-wrap:anywhere}
+.lwrap{position:relative;flex:1;min-height:0;display:flex}.voice-on .lines{padding-top:calc(var(--vh,32px) + 12px)}
+.lines{scrollbar-color:#55656d transparent;scrollbar-width:thin;flex:1;min-width:0;min-height:0;overflow-y:auto;background:var(--deep);border-radius:10px;padding:8px;font-size:14px;overflow-wrap:anywhere}
 .lines div{margin:4px 0}.lines .round{font:700 15px/normal var(--serif);color:var(--gold);margin-top:8px}
 .lines .turn{border-top:1px dashed var(--line);font-weight:700;padding-top:4px}
 .lines b{color:#a78bfa}.lines .hit,.lines .dead{color:#fda4af}.lines .zombie{color:#bef264;font-weight:700}.lines .good{color:#86efac;font-weight:600}
 .lines .private{color:#f5d0fe;background:rgba(168,85,247,.12);border-radius:6px;padding:2px 6px}.lines .sys{color:var(--muted);font-size:12.5px;text-align:center;margin:8px 0}
 .say{display:flex;gap:6px;margin-top:8px}.say input{flex:1;min-width:0;height:43px}
+/* 房間語音：照狼人殺，語音列浮在訊息上方，開關麥克風時版面不動 */
+.voice-live{position:absolute;inset:0 0 auto;z-index:2;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 10px;border-radius:10px 10px 0 0;background:rgba(60,14,28,.94);box-shadow:0 2px 10px rgba(0,0,0,.4);color:#fda4af;font-size:13px;line-height:1.5}.voice-live>span:nth-child(2){flex:1;min-width:0}.voice-live button{padding:4px 10px;font-size:13px}
+.voice-dot{width:9px;height:9px;border-radius:50%;background:#34d399;animation:voicePulse 1s ease-in-out infinite}.voice-err{color:#fcd34d;flex-basis:100%}
+@keyframes voicePulse{50%{opacity:.35;transform:scale(.7)}}@media (prefers-reduced-motion:reduce){.voice-dot{animation:none}}
+.micw{display:contents}.voice-interim{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#cbd5e1;font-style:italic}
 .say button{border-color:#a78bfa;background:linear-gradient(180deg,#8b5cf6,#6d28d9);color:#fff}
 .mute{margin:8px 0 0;padding:10px 12px;color:var(--muted);font-size:12.5px}
 .pairs{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}.pairs div{display:flex;gap:4px}.pairs img{width:50%;min-width:0;border:1px solid var(--ink);border-radius:5px}
@@ -190,6 +204,8 @@ svg .turnring{fill:none;stroke:#f0a020;stroke-width:8;animation:pulse 1.4s infin
 .cards img{width:132px;border:1px solid var(--ink);border-radius:8px;display:block}
 .cards.big img{width:min(230px,38vw)}
 .choice{display:flex;gap:8px;flex-wrap:wrap}
+/* 建立、加入房間等單一欄位的彈窗：間距照狼人殺 */
+.dlg.ask{display:block}.dlg.ask h2{margin-bottom:17.5px}.dlg.ask label{display:block;margin:12px 0}.dlg.ask input{margin-top:6px}.dlg.ask form .foot.foot.foot{position:static;margin:14px 0 0;padding:0;background:none}button.ghost{background:transparent}
 .choice button.cardb img{width:104px;border:3px solid var(--line);border-radius:8px;display:block;opacity:.62}
 .choice button.cardb.sel img{border-color:var(--green);opacity:1;box-shadow:0 0 0 3px var(--green)}
 .choice button.cardb.lock img{border-color:var(--red);opacity:1}
@@ -206,6 +222,8 @@ body.ingame #toasts{bottom:110px} /* 遊戲中往上移，不蓋住黏在底下�
 
 @media (max-width:860px){
   .wrap.roomv{grid-template-columns:minmax(0,1fr)}
+  .members .has-spec{flex-direction:column;align-items:flex-start;justify-content:center}.has-spec .nm{max-width:100%}.spec-tag{margin:2px 0 0}
+  .host-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%}.host-tools button{min-width:0;white-space:nowrap;padding-left:4px;padding-right:4px}
   .chatp{position:static;height:665px;min-height:0}
   .bar{height:61px}.phase{flex-direction:column;align-items:flex-start;gap:3px}.bar .turn{line-height:18px;max-width:100%}.rounds i{line-height:18px}
   .mecard{height:196px;flex-wrap:wrap;gap:6px 12px;align-content:center}.minec img{height:66px}.meinfo{flex:1 1 0}.hand{flex:1 1 100%}.hand img{height:86px}
@@ -244,7 +262,7 @@ body.t-zombie{color:var(--text);background:radial-gradient(ellipse 60% 42% at 8%
 .t-zombie .topbar h1{color:var(--gold)}
 .t-zombie .topbar .chip{background:var(--paper);border-color:var(--line);color:var(--text)}
 .t-zombie .topbar button{border-color:var(--line);color:var(--text)}
-.t-zombie .banner{border-color:#4a5b64}.t-zombie .hero-text{bottom:22px}.t-zombie .hero-text p{color:#dcd8c9}
+.t-zombie .banner{border-color:#4a5b64}.t-zombie .hero-text p{color:#dcd8c9}
 .t-zombie .panel{background:linear-gradient(180deg,rgba(36,49,57,.95),rgba(20,29,35,.95));border-color:#445660}
 .t-zombie .room h2{color:var(--text)}.t-zombie .cnt small{color:var(--muted)}
 /* 房間卡右上角是紅綠燈：綠＝空房間、黃＝等人、紅＝遊戲中 */
@@ -272,3 +290,11 @@ body.t-zombie{color:var(--text);background:radial-gradient(ellipse 60% 42% at 8%
 .t-zombie .acts{background:#162128}
 .t-zombie .p.you{border-color:#efe6d2;box-shadow:0 0 10px rgba(239,230,210,.4)}.t-zombie .p.cur{border-color:var(--amber);box-shadow:0 0 0 2px var(--amber) inset}
 .t-zombie .toast.bad{background:#7a2216}.t-zombie .tag.r,.t-zombie .lines .hit,.t-zombie .lines .dead{color:#ffab98}
+.say button.mic,.t-zombie .say button.mic{flex:none;width:44px;padding:0;font-size:24px;line-height:1;background:var(--paper);border-color:var(--line)}.say button.mic.on,.t-zombie .say button.mic.on{background:#e11d48;border-color:#e11d48;color:#fff}
+/* 大廳小卡：文字位置、大小和狼人殺相同 */
+.cnt small{font-weight:800}.room h2 span{font-size:20px;line-height:1}
+.eye{position:relative;display:inline-flex;vertical-align:middle;margin-left:5px;color:#9ca3af;line-height:0}.eye.off::after{content:"";position:absolute;left:-2px;right:-2px;top:50%;height:2px;background:#9ca3af;transform:rotate(35deg);border-radius:1px}
+/* 遊戲紀錄：照狼人殺，在左邊玩家的下面，可以收合 */
+.logp p{margin:0 0 8px;font-size:12.5px}.logw{position:relative}.logw .lines{max-height:340px;font-size:13.5px;line-height:1.6}
+.tab-new{margin-left:5px;padding:0 5px;border-radius:6px;background:#e5484d;color:#fff;font-size:10px;font-weight:700;line-height:15px;vertical-align:1px}
+.new-bar{position:absolute;inset:auto 0 0;z-index:2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px;color:#fff;background:rgba(150,62,22,.95);border-radius:0 0 10px 10px;padding:4px 10px;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.4)}[hidden]{display:none!important}

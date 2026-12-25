@@ -1,8 +1,8 @@
 'use strict';
 const D = window.DATA, $ = s => document.querySelector(s);
 const sock = io();
-let S = null, U = null, rooms = [], gameSel = null, invite = new URLSearchParams(location.search).get('room'), backAt = '', mode = null, sel = null, zoomLv = innerWidth <= 860 ? 'room' : 'floor', place = null, cam = 'me', // cam：me 看自己，cur 跟著輪到的人。 地圖大小；place 是手動切換去看的房間，null 表示跟著自己
-   tab = 'log', got = 0, tapAt = null, actsH = 0, actsKey = ''; // tapAt 上次點地圖的螢幕位置；actsH 這回合按鈕列最高的高度
+let S = null, U = null, rooms = [], gameSel = null, backAt = '', mode = null, sel = null, zoomLv = innerWidth <= 860 ? 'room' : 'floor', place = null, cam = 'me', // cam：me 看自己，cur 跟著輪到的人。 地圖大小；place 是手動切換去看的房間，null 表示跟著自己
+   got = 0, tapAt = null, actsH = 0, actsKey = ''; // tapAt 上次點地圖的螢幕位置；actsH 這回合按鈕列最高的高度
 let seen = { game: 0, log: 0, pend: 0, over: 0, turn: '', chat: 0 }, busy = false, loginErr = '';
 const seeGame = () => !!(S && S.game && (S.game.me || S.spec)); // 有遊戲畫面可看：玩家或觀戰者
 const gid = () => `${S.id}:${S.gameNo}`;
@@ -51,7 +51,7 @@ function act(a, then) {
 }
 
 // ---------- 對話框 ----------
-let dlgKey = null;
+let dlgKey = null, memOpen = true; // memOpen：等待房間的成員名單有沒有展開
 function dialog(key, body, o = {}) {
   dlgKey = key;
   const d = h('div.dlg', { class: o.wide === 'result' ? 'result' : o.wide ? 'wide' : o.cls || '', role: 'dialog', 'aria-modal': 'true', tabIndex: -1 }, body);
@@ -84,10 +84,8 @@ const save = x => { const j = JSON.stringify(x); store(sessionStorage, j); store
 const forget = () => { store(sessionStorage, null); store(localStorage, null); };
 function entered(r) {
   U = { name: r.name }; loginErr = ''; save({ name: r.name, token: r.token });
-  if (r.game) { gameSel = r.game; invite = null; }
-  if (invite) { const g = invite.replace(/\d+$/, ''); if (D.games.some(x => x.id === g)) gameSel = g; }
+  if (r.game) gameSel = r.game;
   if (seeGame()) { news(); render(); later(); } else render();
-  if (invite) { const x = rooms.find(q => q.id === invite); invite = null; history.replaceState(0, '', '/'); if (x) enterRoom(x); }
 }
 function signedOut(msg) { U = null; S = null; gameSel = null; loginErr = msg || ''; wipe(); render(); }
 function wipe() { dlgKey = null; $('#layer').replaceChildren(); mode = sel = null; queue.length = 0; seen = { ...seen, game: '', over: '', pend: 0, turn: '', chat: 0 }; }
@@ -123,29 +121,35 @@ function pickView() {
   document.title = '選擇遊戲 - ' + SITE;
 }
 const STAGE = { empty: '空房間', waiting: '等待玩家中', game: '遊戲進行中', over: '等待下一場' };
-function form(title, fields, yes, cb) {
-  const ins = fields.map(f => h('input', f.type === 'checkbox' ? { type: 'checkbox', id: 'f-' + f.key } : { type: f.type || 'text', maxLength: f.max || 32, value: f.value || '', placeholder: f.ph || '', autocomplete: 'off', id: 'f-' + f.key }));
-  dialog('form', h('form', { style: 'display:grid;gap:10px', onsubmit: e => { e.preventDefault(); close(); cb(Object.fromEntries(fields.map((f, i) => [f.key, f.type === 'checkbox' ? ins[i].checked : ins[i].value]))); } },
-    h('h2', {}, title), fields.map((f, i) => (f.type === 'checkbox' ? h('label', {}, ins[i], f.label) : [h('label', { htmlFor: 'f-' + f.key }, h('b', {}, f.label)), ins[i]])), foot(btn('取消', close), h('button.go', { type: 'submit' }, yes))));
-  ins[0].focus();
+// 單一欄位的彈窗：版面和狼人殺的彈窗相同
+function ask(title, f, yes, cb) {
+  const inp = h('input', { type: f.type || 'text', maxLength: f.max || 32, placeholder: f.ph || '', autocomplete: 'off' });
+  dialog('form', h('form', { onsubmit: e => { e.preventDefault(); close(); cb(inp.value); } }, h('h2', {}, title), h('label', {}, f.label, inp), foot(btn('取消', close, 'ghost'), h('button.go', { type: 'submit' }, yes))), { cls: 'ask' });
+  inp.focus();
 }
 function enterRoom(r) {
   if (r.players.includes(U.name)) return send('join', { room: r.id });
-  if (r.stage === 'empty') return form(`建立${r.name}`, [{ key: 'name', label: '房間名稱（可以不改）', value: r.name, max: 16 }, { key: 'password', label: '房間密碼（空白就不上鎖）', type: 'password' }], '建立房間', v => send('create', { room: r.id, ...v }));
+  if (r.stage === 'empty') return ask(`建立 ${r.name}`, { label: '房間密碼（空白則不上鎖）', type: 'password' }, '建立', password => send('create', { room: r.id, password }));
   if (r.stage === 'game' && !r.watch) return toast('遊戲進行中，房主沒有開放觀戰', 1);
-  const see = r.stage === 'game' || r.count >= r.capacity;
-  if (r.locked) return form(`${see ? '觀戰' : '加入'}${r.name}`, [{ key: 'password', label: '房間密碼', type: 'password' }], see ? '進去觀戰' : '加入房間', v => send('join', { room: r.id, ...v }));
+  const yes = r.stage === 'game' || r.count >= r.capacity ? '觀戰' : '加入';
+  if (r.locked) return ask(`${yes} ${r.name}`, { label: '請輸入房間密碼', type: 'password' }, yes, password => send('join', { room: r.id, password }));
   send('join', { room: r.id });
 }
 function showRoles() { dialog('zoom', [h('h2', {}, '角色介紹'), h('p', { style: 'margin:0' }, '每個角色左邊是活人能力，右邊是現身成喪屍後的能力。'), h('div.pairs', {}, Object.keys(D.roles).map(k => h('div', {}, img('role-' + k, D.roles[k].name), img(`role-${k}-z`, D.roles[k].name + '（喪屍）')))), foot(btn('關閉', close))], { wide: 1 }); }
+// 觀戰的眼睛圖示（和狼人殺相同）：多一槓＝房主不開放觀戰
+function eye(on) {
+  const t = on ? '房主開放觀戰' : '房主禁止觀戰';
+  return h('span.eye', { class: on ? '' : 'off', title: t, role: 'img', 'aria-label': t }, s('svg', { viewBox: '0 0 44 34', width: 18, height: 13.9, fill: 'none', stroke: 'currentColor', 'stroke-width': 3, 'stroke-linejoin': 'round' },
+    s('path', { d: 'M2 17 C 9 -1, 35 -1, 42 17 C 35 35, 9 35, 2 17 Z' }), s('circle', { cx: 22, cy: 17, r: 10 }), s('circle', { cx: 22, cy: 17, r: 4.5 })));
+}
 function lobbyView() {
   const g = D.games.find(x => x.id === gameSel), list = rooms.filter(r => r.game === g.id), at = list.find(r => r.players.includes(U.name));
-  $('#app').replaceChildren(topbar([h('span.ico', {}, g.icon + ' '), g.name + '大廳'], btn('切換遊戲', () => { gameSel = null; render(); }), btn('登出', logout)), h('main.wrap', {},
+  $('#app').replaceChildren(topbar([h('span.ico', {}, g.icon + ' '), g.name + '遊戲大廳'], btn('切換遊戲', () => { gameSel = null; render(); }), btn('登出', logout)), h('main.wrap', {},
     h('div.banner', {}, cardArt(g.id), h('div.hero-text', {}, h('h2', {}, '城市已經淪陷', h('br'), '有人已經不是人類'), h('p', {}, '選擇建立房間或加入，房主可以設定密碼及房間名稱'))),
     h('div.rooms', {}, list.map(r => {
       const mine = r === at, no = !mine && (at || (r.stage === 'game' && !r.watch));
       const t = mine ? '重新加入' : r.stage === 'empty' ? '建立房間' : r.stage === 'game' ? (r.watch ? '遊戲中，進去觀戰' : '遊戲中，無法加入') : r.count >= r.capacity ? '座位已滿，加入觀戰' : '加入房間';
-      return h('div.panel.room', { class: 'st-' + r.stage }, h('h2', {}, r.name, r.locked && h('span', { title: '已上鎖', role: 'img', 'aria-label': '已上鎖' }, '🔒')), h('div.cnt', {}, r.stage === 'empty' ? '— / —' : `${r.count} / ${r.capacity}`, h('small', {}, ' 人'), r.stage !== 'empty' && h('small', { title: r.watch ? '房主開放觀戰' : '房主沒有開放觀戰' }, r.watch ? `　👁 可觀戰${r.watchers ? `（${r.watchers} 人）` : ''}` : '　不開放觀戰')),
+      return h('div.panel.room', { class: 'st-' + r.stage }, h('h2', {}, r.name, r.locked && h('span', { title: '已上鎖', role: 'img', 'aria-label': '已上鎖' }, '🔒')), h('div.cnt', {}, r.stage === 'empty' ? '— / —' : `${r.count} / ${r.capacity}`, h('small', {}, ' 人'), r.stage !== 'empty' && eye(r.watch)),
         h('div.muted', {}, STAGE[r.stage], r.host && `・房主 ${r.host}`), btn(t, () => enterRoom(r), no ? '' : 'go', { disabled: !!no }));
     })),
     h('div.infos', {}, btn('📖 遊戲規則', () => open('/rules.html', '_blank')), btn('🃏 角色介紹', showRoles))));
@@ -154,24 +158,34 @@ function lobbyView() {
 
 // ---------- 等待房間 ----------
 function roomView() {
-  const host = S.host === S.you, n = S.members.length, bots = S.members.filter(m => m.bot).length, url = `${location.origin}/?room=${S.id}`;
-  const edit = () => form('房間設定', [{ key: 'name', label: '房間名稱', value: S.name, max: 16 }, { key: 'password', label: S.locked ? '新密碼（空白就沿用原本的密碼）' : '房間密碼（空白就不上鎖）', type: 'password' }, ...(S.locked ? [{ key: 'unlock', label: '取消密碼，不上鎖', type: 'checkbox' }] : [])], '儲存',
-    v => send('opts', { name: v.name, ...(v.unlock ? { password: '' } : v.password ? { password: v.password } : {}) }));
-  const lack = n < S.min ? `還差 ${S.min - n} 人才能開始` : '';
-  const count = (label, v, set, lo, hi) => h('div.set', {}, h('span', {}, label), h('span.count', { role: 'group', 'aria-label': label }, host && btn('−', () => set(v - 1), '', { disabled: v <= lo, 'aria-label': '減少' + label }), h('b', {}, v), host && btn('＋', () => set(v + 1), '', { disabled: v >= hi, 'aria-label': '增加' + label })));
-  const invite2 = () => navigator.clipboard.writeText(url).then(() => toast('已複製連結' + (S.locked ? '，記得把房間密碼也告訴朋友' : '')), () => prompt('複製這個連結', url));
+  const host = S.host === S.you, n = S.members.length, bots = S.members.filter(m => m.bot).length;
+  const setPw = () => ask('設定房間密碼', { label: '新密碼（留空 = 取消上鎖）', type: 'password' }, '確定', password => send('opts', { password }));
+  const rename = () => ask('更改房間名稱', { label: `目前名稱：${S.name}（最多 16 字）`, ph: '例如：週五殺喪屍', max: 16 }, '更改', v => { if (v.trim()) send('opts', { name: v.trim() }); });
+  const lack = n < S.min, full = n >= S.capacity;
+  const count = (v, set, lo, hi) => h('span.count', {}, host && btn('−', () => set(v - 1), '', { disabled: v <= lo, 'aria-label': '減少' }), h('b', {}, v), host && btn('＋', () => set(v + 1), '', { disabled: v >= hi, 'aria-label': '增加' }));
+  const aiMax = S.capacity - (n - bots), setAI = v => send('bots', { count: v });
+  // 成員一列：轉移房主、踢人／皇冠各自對齊在同一欄（隱藏的佔位按鈕撐出寬度）
+  const all = [...S.members, ...S.watchers.map(m => ({ ...m, spec: true }))], others = all.filter(m => m.id !== S.you), canGive = m => !m.bot && m.on;
+  const slot = (text, x) => h('span.mslot', {}, host && others.length > 0 && btn(text, null, 'ghost', { style: 'visibility:hidden', tabIndex: -1, 'aria-hidden': 'true' }), x);
+  const give = m => confirmBox('請確認', `請確認是否要將房主移交給 ${m.name}${m.spec ? `（${m.name} 會坐下遊戲${n >= S.capacity ? '，您會成為觀戰玩家' : ''}）` : ''}`, '確定', () => send('transfer', { id: m.id }), 'go');
+  const kick = m => confirmBox('請確認', `請確認是否要將 ${m.name} 踢出房間`, '確定', () => send('kick', { id: m.id }), 'go');
+  const row = m => h('li', {}, h('i.dot', { class: m.on ? 'on' : '', title: m.on ? '在線' : '離線' }),
+    h('span.name', { class: m.spec ? 'has-spec' : '', title: m.name }, h('span.nm', {}, m.name, m.id === S.you && '（您）'), m.spec && h('span.spec-tag', { title: S.watchOpen ? '' : '房主沒有開放觀戰，遊戲開始時會回到大廳' }, '觀戰')), m.total ? h('b', {}, `${m.total} 分`) : null,
+    host && others.some(canGive) && slot('轉移房主', m.id !== S.you && canGive(m) && btn('轉移房主', () => give(m), 'ghost')),
+    slot('踢人', host && m.id !== S.you ? btn('踢人', () => kick(m), 'ghost') : m.id === S.host && h('span.crown', { title: '房主', role: 'img', 'aria-label': '房主' }, '👑')));
   $('#app').replaceChildren(roombar(btn('離開', leave)), h('main.wrap.roomv', {}, h('div.col', {},
-    h('div.panel.start', {}, host ? btn('開始遊戲' + (lack && `（${lack}）`), () => send('start'), 'go big', { disabled: !!lack }) : h('p.wait', {}, S.spec && !S.watchOpen ? '房主沒有開放觀戰，遊戲開始時你會回到大廳' : lack || '等房主開始遊戲…'),
-      h('div.row', {}, btn('🔗 複製邀請連結', invite2), host && btn('✏️ 改名稱／密碼', edit), host && btn(S.watchOpen ? '🚫 關閉觀戰' : '👁 開放觀戰', () => send('watch', { on: !S.watchOpen })),
-        !host && (S.spec ? btn(n >= S.capacity ? '座位已滿' : '🪑 坐下遊戲', () => send('spectate', { on: false }), '', { disabled: n >= S.capacity }) : btn('👁 我要觀戰', () => send('spectate', { on: true }))))),
-    h('div.panel', {}, h('h2', {}, `👥 遊戲成員 ${n} / ${S.capacity}`),
-      count('人數上限', S.capacity, v => send('opts', { capacity: v }), Math.max(S.min, n), S.max),
-      count('電腦玩家', bots, v => send('bots', { count: v }), 0, bots + S.capacity - n),
-      h('ul.members', {}, S.members.map(m => h('li', {}, h('i.dot', { class: m.on ? 'on' : '', title: m.on ? '在線' : '離線' }), h('span', {}, m.name, m.id === S.you && '（您）'), m.total ? h('b', {}, `${m.total} 分`) : null, m.id === S.host && h('span', { title: '房主', role: 'img', 'aria-label': '房主' }, '👑'),
-        host && m.id !== S.you && !m.bot && m.on && btn('轉移房主', () => send('transfer', { id: m.id })), host && m.id !== S.you && btn('移除', () => send('kick', { id: m.id }))))),
-      S.watchers.length > 0 && [h('h3', {}, `👁 觀戰 ${S.watchers.length} 人`), h('ul.members', {}, S.watchers.map(m => h('li', {}, h('i.dot', { class: m.on ? 'on' : '', title: m.on ? '在線' : '離線' }), h('span', {}, m.name, m.id === S.you && '（您）'),
-        host && m.on && btn('轉移房主', () => confirmBox(`把房主轉移給 ${m.name}？`, n >= S.capacity ? `座位已滿，${m.name} 會坐下遊戲，你改為觀戰。` : `${m.name} 會坐下遊戲。`, '轉移', () => send('transfer', { id: m.id }), 'go')), host && btn('移除', () => send('kick', { id: m.id })))))]),
-    h('div.panel', {}, h('h2', {}, '遊戲設定'),
+    // 最上面的按鈕：和狼人殺的等待房間相同，房主與玩家同高，轉移房主時下面不會跳動
+    h('div.panel.start', {}, host
+      ? h('div.actions', {}, btn('開始遊戲', () => send('start'), 'go big', { disabled: lack, title: lack ? `至少需要 ${S.min} 名玩家` : '' }),
+        h('div.host-tools', {}, btn(S.locked ? '🔒 修改密碼' : '🔓 設定密碼', setPw), btn('✏️ 更改房名', rename), btn(S.watchOpen ? '🚫 禁止觀戰' : '👁 開放觀戰', () => send('watch', { on: !S.watchOpen }))))
+      : [h('div.actions', {}, btn('👁 我要觀戰', () => send('spectate', { on: true }), S.spec ? '' : 'sel', { disabled: S.spec }), // 黃色是可以按的另一個選項
+        btn('🪑 坐下遊戲', () => send('spectate', { on: false }), S.spec && !full ? 'sel' : '', { disabled: !S.spec || full, title: S.spec && full ? '遊戲人數已滿' : '' })),
+      h('p.muted', {}, `等待房主 ${(S.members.find(m => m.id === S.host) || {}).name || ''} 設定並開始遊戲…`)]),
+    h('details.panel.mem', { open: memOpen, ontoggle: e => { memOpen = e.target.open; } }, h('summary', {}, `👥 遊戲成員 ${S.members.filter(m => m.on).length} / ${S.capacity}（房主：${(S.members.find(m => m.id === S.host) || {}).name || ''}）`),
+      h('div.cap', {}, h('span', {}, '遊戲人數'), count(S.capacity, v => send('opts', { capacity: v }), Math.max(S.min, n), S.max)),
+      h('div.cap', {}, h('span', {}, 'AI 玩家'), host ? h('span.capctl', {}, btn(bots ? '移除AI' : '點選加入', () => setAI(bots ? 0 : 1), bots ? 'sel' : '', { disabled: !bots && aiMax < 1, title: !bots && aiMax < 1 ? '遊戲人數已滿，請先調高遊戲人數' : '' }), bots > 0 && count(bots, setAI, 0, aiMax)) : h('b', {}, bots ? `${bots} 位` : '無')),
+      h('ul.members', {}, all.map(row))),
+    h('div.panel', {}, h('h2', {}, '遊戲設定'), lack && h('p.err', {}, `⚠️ 至少需要 ${S.min} 名玩家`),
       h('label.set', {}, h('span', {}, '每回合時限'), h('select', { disabled: !host, onchange: e => send('opts', { turnSec: +e.target.value }) }, [[90, '90 秒'], [120, '2 分鐘'], [180, '3 分鐘'], [300, '5 分鐘'], [0, '不限時']].map(([v, t]) => h('option', { value: v, selected: v === S.turnSec }, t)))),
       h('div.infos', {}, btn('📖 遊戲規則', () => open('/rules.html', '_blank')), btn('🃏 角色介紹', showRoles)))),
   h('div.panel.chatp', {}, talk(true))));
@@ -387,19 +401,45 @@ function players() {
     () => zoom([`role-${p.role}`, `role-${p.role}-z`], h('p', { style: 'margin:0' }, `${p.name}。左邊是活人能力，右邊是現身後的喪屍能力。`), (g.me ? g.me.peeks : []).filter(x => x.id === p.id).map(x => btn(`再看第 ${x.round} 輪的查看結果`, () => showPeek(x))), p.pos !== null && btn(`在地圖上看：${at(p.pos)}`, () => { close(); goRoom(D.cells[p.pos].room); }, 'go')), 'p' + (p.id === S.you ? ' you' : '') + (p.id === g.current ? ' cur' : '') + (p.revealed ? ' z' : '') + (p.out ? ' out' : ''));
   })));
 }
+const chatLines = () => S.chat.map(c => h('div', { class: c.sys ? 'sys' : '' }, c.name && h('b', {}, c.name + '：'), c.text));
 function talk(lob) {
-  const t = lob ? 'chat' : tab, g = S.game;
-  const lines = t === 'log' ? g.logs.map(x => h('div', { class: x.kind }, x.kind === 'private' && '（只有你）', x.text, x.peek && btn('再看一次', () => showPeek(x.peek), 'link'))) : S.chat.map(c => h('div', { class: c.sys ? 'sys' : '' }, c.name && h('b', {}, c.name + '：'), c.text));
-  const last = S.chat.length ? S.chat[S.chat.length - 1].id : 0;
-  if (t === 'chat') seen.chat = last;
-  const old = $('#say');
+  const g = S.game, old = $('#say');
   const say = h('input', { id: 'say', maxLength: 200, placeholder: '說點什麼（可以說謊）', value: old ? old.value : '', 'aria-label': '聊天訊息', autocomplete: 'off' });
-  const go = e => { e.preventDefault(); const v = say.value.trim(); if (v) { say.value = ''; tab = 'chat'; sock.emit('chat', { text: v }, r => r.error && toast(r.error, 1)); } };
-  const mute = S.spec && g && !g.over;
-  return h('div.talk', {}, h('div.tabs', {}, (lob ? [['chat', '房間聊天']] : [['log', '紀錄'], ['chat', seen.chat < last ? '聊天 ●' : '聊天']]).map(([k, n]) => btn(n, () => { if (!lob) { tab = k; render(); } }, t === k ? 'sel' : ''))),
-    h('div.lines', {}, lines), mute ? h('p.mute', {}, '觀戰中不能發言，遊戲結束後可以聊天') : h('form.say', { onsubmit: go }, say, h('button', {}, '送出')));
+  const go = e => { e.preventDefault(); Voice.commit(); const v = say.value.trim(); if (v) { say.value = ''; sock.emit('chat', { text: v }, r => r.error && toast(r.error, 1)); } };
+  const mute = S.spec && g && !g.over, bar = Voice.live();
+  return h('div.talk', {}, h('div.tabs', {}, btn(lob ? '房間聊天' : '公開發言', null, 'sel')),
+    h('div.lwrap', { class: bar ? 'voice-on' : '' }, box('chat', chatLines()), bar), mute ? h('p.mute', {}, '觀戰中不能發言，遊戲結束後可以聊天') : h('form.say', { onsubmit: go }, say, h('span.micw', {}, Voice.micBtn()), h('button', {}, '送出')));
 }
-function scrollTalk() { const e = $('.lines'); if (e) e.scrollTop = e.scrollHeight; }
+// ---------- 紀錄框：遊戲紀錄（左邊玩家的下面）和聊天 ----------
+// 往上滑時有新訊息，底部顯示一行最新的，點一下跳到最新（和狼人殺相同）。at：每個框目前的狀態
+const at2 = { log: { end: true, seen: 0, open: true }, chat: { end: true, seen: 0, open: true } };
+try { at2.log.open = localStorage.vz_log_closed !== '1'; } catch { /* 不能存就每次展開 */ }
+const logLines = () => G().logs.map(x => h('div', { class: x.kind }, x.kind === 'private' && '🔒 ', x.text, x.peek && btn('再看一次', () => showPeek(x.peek), 'link')));
+const items = k => (k === 'log' ? G().logs : S.chat), lastId = k => { const a = items(k); return a.length ? a[a.length - 1].id : 0; };
+function box(k, lines) {
+  const b = h('div.lines', { 'data-k': k, onscroll: () => { if (b.clientHeight) { at2[k].end = b.scrollHeight - b.scrollTop - b.clientHeight <= 30; if (at2[k].end) mark(k); } } }, lines);
+  return [b, h('div.new-bar', { hidden: true, 'data-n': k, onclick: () => { b.scrollTop = b.scrollHeight; } })];
+}
+function mark(k) { // 標記看到哪裡，並更新「新訊息」列與標題的 New
+  const a = at2[k], bar = $(`[data-n=${k}]`); if (!bar) return;
+  if (a.open && a.end) a.seen = lastId(k);
+  const list = items(k).filter(x => x.id > a.seen && !['turn', 'round'].includes(x.kind)), x = list[list.length - 1];
+  bar.hidden = !(a.open && x); if (x) bar.textContent = '⬇ 新訊息：' + (x.name ? x.name + '：' : '') + x.text;
+  if (k === 'log') $('.logp .tab-new').hidden = a.open || !list.length;
+}
+function fill(k, lines) { // 只換有變的內容，不動捲動位置；本來就在最底下的繼續跟著最新一行
+  const b = $(`[data-k=${k}]`), t = b.scrollTop, n = h('div', {}, lines);
+  if (b.innerHTML !== n.innerHTML) b.replaceChildren(...n.childNodes);
+  if (b.clientHeight) b.scrollTop = at2[k].end ? b.scrollHeight : t;
+  mark(k);
+}
+const toEnd = k => { const b = $(`[data-k=${k}]`); at2[k].end = true; at2[k].seen = lastId(k); b.scrollTop = b.scrollHeight; mark(k); };
+function logPanel() {
+  const ontoggle = e => { const a = at2.log; if (a.open === e.target.open) return; a.open = e.target.open; try { localStorage.vz_log_closed = a.open ? '0' : '1'; } catch { /* 不能存 */ } if (a.open && a.end) toEnd('log'); else { a.seen = a.open ? a.seen : lastId('log'); mark('log'); } };
+  return h('details.panel.mem.logp', { open: at2.log.open, ontoggle }, h('summary', {}, '📜 遊戲紀錄', h('span.tab-new', { hidden: true }, 'New')),
+    G().me && h('p.muted', {}, '🔒 開頭的紀錄只有您看得到（您的行動與結果）'), h('div.logw', {}, box('log', logLines())));
+}
+function scrollTalk() { Voice.bar(); const e = $('[data-k=chat]'); if (e) e.scrollTop = e.scrollHeight; }
 
 function useIt(u, name, base) {
   if (u.players) return pickPlayers(`${name}：選一個人`, u.players, t => act({ ...base, target: t }));
@@ -508,16 +548,14 @@ function game() {
   const y = scrollY, map = mapView(), pl = players(), tk = talk(), mc = meCard(), ac = h('div.acts', {}, actions());
   if (!root || shown !== key) {
     shown = key;
-    $('#app').replaceChildren(h('div.game', {}, top, bar, h('main.wrap.roomv', {}, h('div.col', {}, mc, h('div.panel.mapp', {}, map, ac), pl), h('div.panel.chatp', {}, tk))));
-    scrollTalk();
+    $('#app').replaceChildren(h('div.game', {}, top, bar, h('main.wrap.roomv', {}, h('div.col', {}, mc, h('div.panel.mapp', {}, map, ac), pl, logPanel()), h('div.panel.chatp', {}, tk))));
+    toEnd('log'); toEnd('chat');
   } else {
     const swap = (q, e, same) => { const o = $(q); if (same && o.innerHTML === e.innerHTML) return o; const x = o.scrollLeft; o.replaceWith(e); e.scrollLeft = x; return e; };
-    const hand = $('.hand') ? $('.hand').scrollLeft : 0, lines = $('.lines'), up = lines.scrollHeight - lines.scrollTop - lines.clientHeight > 60 ? lines.scrollTop : null;
+    const hand = $('.hand') ? $('.hand').scrollLeft : 0;
     $('.turn').className = bar.querySelector('.turn').className; $('.turn').textContent = bar.querySelector('.turn').textContent; swap('.rounds', bar.querySelector('.rounds'), 1);
-    swap('.mapwrap', map); swap('.plp', pl, 1); swap('.tabs', tk.querySelector('.tabs'), 1);
-    swap('.lines', tk.querySelector('.lines'), 1);
+    swap('.mapwrap', map); swap('.plp', pl, 1); fill('log', logLines()); fill('chat', chatLines());
     swap('.topbar', top, 1); if (!(L() && L().wait)) { if (mc) swap('.mecard', mc); swap('.acts', ac); } if ($('.hand')) $('.hand').scrollLeft = hand;
-    if (up === null) scrollTalk(); else $('.lines').scrollTop = up; // 本來就在最底下的，繼續跟著最新一行
     if (scrollY !== y) scrollTo(0, y);
   }
   // 電腦版：同一回合內按鈕列只會變高、不會變矮，下面的玩家方框才不會一直位移
@@ -527,7 +565,7 @@ function game() {
     acts.style.minHeight = ''; if (k !== actsKey) { actsKey = k; actsH = 0; }
     actsH = Math.max(actsH, acts.offsetHeight); acts.style.minHeight = actsH + 'px';
   } else acts.style.minHeight = '';
-  showMap(); clock();
+  Voice.bar(); showMap(); clock();
   document.title = mine ? '● 輪到你了 - 喪屍病毒' : '喪屍病毒';
 }
 
@@ -631,14 +669,15 @@ const paint = () => { if (holding || (composing && !seeGame())) stale = true; el
 let first = true, noAuto = false; // noAuto：在別處登入而被登出後，重新連線時不自動登入，要自己輸入密碼
 sock.on('state', x => {
   got = Date.now();
-  if (!x) { const had = S; S = null; if (had) wipe(); if (U) render(); return; }
+  if (!x) { const had = S; S = null; Voice.sync(); if (had) wipe(); if (U) render(); return; }
   const typing = document.activeElement && document.activeElement.id === 'say', had = S;
   if (!had || had.id !== x.id) { if (had) wipe(); if (!had && dlgKey) { dlgKey = null; $('#layer').replaceChildren(); } }
   if (had && had.game && x.game && had.id === x.id && had.gameNo === x.gameNo) for (const p of x.game.players) { const o = had.game.players.find(q => q.id === p.id); if (o && o.pos !== null && p.pos !== null && o.pos !== p.pos) startWalk(p.id, o.pos, p.pos); }
-  S = x; gameSel = x.id.replace(/\d+$/, '');
+  S = x; gameSel = x.id.replace(/\d+$/, ''); Voice.sync();
   if (!U) return;
   if (seeGame()) { news(); paint(); later(); } else { paint(); if (typing && $('#say')) $('#say').focus(); }
 });
+Voice.init(sock);
 sock.on('rooms', x => { rooms = x; if (U && !S) { const y = scrollY; render(); scrollTo(0, y); } });
 sock.on('notice', (t, info) => toast(t, info ? 0 : 1));
 sock.on('connect', () => {

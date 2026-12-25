@@ -19,7 +19,7 @@ app.disable('x-powered-by');
 app.get('/health', (_, res) => res.send('ok'));
 // 前端畫圖需要的公開資料（牌名、地圖），不含任何牌局內容
 // 網頁版本：更新網站後，還開著舊網頁的人重新連上時會自動重新整理
-const VERSION = crypto.createHash('sha1').update(['app.js', 'map-art.js', 'style.css', 'index.html'].map(f => fs.readFileSync(path.join(__dirname, 'public', f), 'utf8')).join('') + fs.readdirSync(path.join(__dirname, 'public/img')).map(f => f + crypto.createHash('sha1').update(fs.readFileSync(path.join(__dirname, 'public/img', f))).digest('hex')).join()).digest('hex').slice(0, 10);
+const VERSION = crypto.createHash('sha1').update(['app.js', 'words.js', 'voice.js', 'map-art.js', 'style.css', 'index.html'].map(f => fs.readFileSync(path.join(__dirname, 'public', f), 'utf8')).join('') + fs.readdirSync(path.join(__dirname, 'public/img')).map(f => f + crypto.createHash('sha1').update(fs.readFileSync(path.join(__dirname, 'public/img', f))).digest('hex')).join()).digest('hex').slice(0, 10);
 app.get('/data.js', (_, res) => res.type('js').send(`window.DATA=${JSON.stringify({
   v: VERSION,
   floors: M.FLOORS, cells: M.cells, doors: M.doors, stairs: M.stairs, spots: M.spots, exits: M.exits, roles: D.ROLES,
@@ -31,11 +31,19 @@ app.use('/img', express.static(path.join(__dirname, 'public/img'), { maxAge: '7d
 app.use(express.static(path.join(__dirname, 'public')));
 
 const LIMITS = [0, 90, 120, 180, 300];
-const BOT_NAMES = ['阿呆', '小骨', '夜貓', '老墓', '蝙蝠', '烏鴉'];
+const BOT_NAMES = ['小光', '阿月', '星野', '小雪', '阿樹', '晴天', '小葵', '阿瀾', '雲雀', '小楓', '阿岩', '若草'].map(n => n + '(AI)'); // 和狼人殺的 AI 玩家同名
 const WAIT_OFF_MS = Number(process.env.WAIT_OFF_MS) || 120000; // 等待房間離線多久移出
 const AWAY_MS = Number(process.env.AWAY_MS) || 60000; // 遊戲中離線多久由電腦代打
 const GAME_OFF_MS = Number(process.env.GAME_OFF_MS) || 300000; // 遊戲中全員離線多久關閉房間
 const MAX_PEOPLE = 30; // 一個房間最多幾人（含觀戰）
+const VOICE_MAX = 12; // 房間語音同時說話的人數上限
+// 語音連線用的 STUN／TURN：ICE_SERVERS（JSON 陣列）優先；否則 TURN_URL＋TURN_USER＋TURN_PASS；都沒有就只用公開 STUN（和狼人殺相同）
+const ICE = (() => {
+  const e = process.env;
+  if (e.ICE_SERVERS) try { const a = JSON.parse(e.ICE_SERVERS); if (Array.isArray(a)) return a; } catch { console.error('ICE_SERVERS 不是合法的 JSON'); }
+  return [{ urls: 'stun:stun.l.google.com:19302' }, ...(e.TURN_URL ? [{ urls: e.TURN_URL.split(',').map(x => x.trim()), username: e.TURN_USER || '', credential: e.TURN_PASS || '' }] : [])];
+})();
+let voiceSeq = 0;
 const clean = (t, n) => String(t || '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g, '').trim().slice(0, n);
 const fail = msg => { throw new RuleError(msg); };
 const rng = () => crypto.randomInt(2 ** 32) / 2 ** 32;
@@ -51,6 +59,7 @@ function checkName(v) {
   if (/\s/.test(v) || clean(v, 99) !== v) fail('暱稱不能包含空白字元');
   if ([...v].length > 10) fail('暱稱最多 10 個字');
   if (v.startsWith('電腦')) fail('暱稱不能用「電腦」開頭');
+  if (/[(（]AI[)）]$/i.test(v)) fail('暱稱不能用「(AI)」結尾');
   return v;
 }
 
@@ -58,7 +67,7 @@ class Room {
   constructor(id, game, defName) { Object.assign(this, { id, kind: game, defName, chatId: 1, gameNo: 0 }); this.reset(); }
   reset() {
     for (const m of [...this.members || [], ...this.specs || []]) if (m.sock) out(m);
-    Object.assign(this, { name: this.defName, members: [], specs: [], watchOpen: false, host: null, pw: null, capacity: this.kind.max, turnSec: 180, game: null, chat: [], key: '', turnKey: '', deadline: 0, left: 0, scored: false });
+    Object.assign(this, { name: this.defName, members: [], specs: [], watchOpen: false, host: null, pw: null, capacity: this.kind.max, turnSec: 180, game: null, chat: [], key: '', turnKey: '', deadline: 0, left: 0, scored: false, voice: new Map() });
   }
   get playing() { return !!this.game && !this.game.over; }
   get stage() { return !this.members.length ? 'empty' : this.playing ? 'game' : this.game ? 'over' : 'waiting'; }
@@ -105,12 +114,13 @@ class Room {
   say(name, text, sys) { this.chat.push({ id: this.chatId++, name, text, sys }); if (this.chat.length > 200) this.chat.shift(); }
   start() {
     if (this.game && !this.game.over) throw new RuleError('遊戲已經開始');
-    if (this.members.length < this.kind.min) fail(`至少要 ${this.kind.min} 人（可以加入電腦玩家）`);
+    if (this.members.length < this.kind.min) fail(`至少要 ${this.kind.min} 人（可以加入 AI 玩家）`);
     if (!this.watchOpen && this.specs.length) {
       for (const m of this.specs) if (m.sock) { m.sock.emit('notice', '房主沒有開放觀戰，遊戲開始後已回到大廳'); out(m); }
       this.specs = [];
     }
     this.game = new Game(this.members, rng);
+    this.voice.clear(); // 等待房間的語音到此結束，遊戲中要說話再開麥克風
     this.gameNo++; this.scored = false; this.key = ''; this.idleAt = 0;
     for (const m of this.members) m.proxy = false;
   }
@@ -131,10 +141,12 @@ class Room {
   auto(m) { return m.bot || m.proxy || (!m.sock && (m.left || Date.now() - m.offAt > AWAY_MS)); }
   setBots(n) {
     const bots = this.members.filter(m => m.bot);
-    if (!Number.isInteger(n) || n < 0 || n > BOT_NAMES.length) fail('電腦人數不正確');
+    if (!Number.isInteger(n) || n < 0 || n > BOT_NAMES.length) fail('AI 玩家人數不正確');
     if (this.members.length - bots.length + n > this.capacity) fail('房間人數已滿');
     for (const b of bots.slice(n)) this.remove(b);
-    for (let i = bots.length; i < n; i++) this.add(BOT_NAMES.map(x => '電腦' + x).find(x => !this.members.some(m => m.name === x)), true);
+    const free = BOT_NAMES.filter(x => !this.members.some(m => m.name === x));
+    for (let i = bots.length; i < n; i++) this.add(free.splice(crypto.randomInt(free.length), 1)[0], true);
+    if (n !== bots.length) this.say('', n ? `房主設定 AI 玩家：${n} 位` : '房主移除了所有 AI 玩家', 1);
   }
   actor() { const g = this.game; return this.members.find(m => m.id === (g.pending ? g.pending.pid : g.cur.id)); }
   tick(now) {
@@ -166,9 +178,12 @@ class Room {
       for (const r of g.over.rows) { const m = this.members.find(m => m.id === r.id); if (m) m.total += r.score; }
     }
     this.clock();
+    for (const id of this.voice.keys()) if (!this.canTalk(this.voicer(id))) this.voice.delete(id); // 離開、斷線、電腦代打：語音結束
     for (const m of [...this.members, ...this.specs]) if (m.sock) m.sock.emit('state', this.view(m));
     roomsChanged();
   }
+  voicer(id) { return [...this.members, ...this.specs].find(x => x.id === id && !x.bot && x.sock); } // 能收聽語音的人：在線的真人和觀戰者
+  canTalk(m) { return !!m && (!this.playing || (!m.spec && !m.proxy)); } // 遊戲中觀戰者只能聽，電腦代打中不能說
   view(m) {
     const game = this.game ? this.game.view(m.id) : null;
     if (m.proxy && game && game.me) { game.pending = null; game.me.legal = null; } // 代打中：不能操作，也不跳詢問
@@ -177,6 +192,7 @@ class Room {
       members: this.members.map(x => ({ id: x.id, name: x.name, bot: !!x.bot, on: x.bot || !!x.sock, ai: this.playing && !x.bot && !!this.auto(x), total: x.total })),
       left: this.deadline ? Math.max(0, this.deadline - Date.now()) : null,
       watchOpen: this.watchOpen, spec: !!m.spec, watchers: this.specs.map(x => ({ id: x.id, name: x.name, on: !!x.sock })),
+      voice: { ice: ICE, speakers: [...this.voice].map(([id, vid]) => ({ id, vid, name: this.voicer(id).name })) }, // push 會先清掉不在線的人
       chat: this.chat.slice(-100), proxy: !!m.proxy, game,
     };
   }
@@ -314,6 +330,25 @@ io.on('connection', sock => {
   on('act', d => { const { r, m } = seated(); if (!r.game) fail('遊戲還沒開始'); if (m.proxy) fail('電腦代打中，請先取消代打'); r.game.act(m.id, d); r.push(); });
   on('respond', d => { const { r, m } = seated(); if (!r.game) fail('遊戲還沒開始'); if (m.proxy) fail('電腦代打中，請先取消代打'); r.game.respond(m.id, d.id, d.r); r.push(); });
   on('chat', d => { const { r, m } = here(); if (m.spec && r.playing) fail('觀戰中不能發言'); const t = String(d.text || '').trim().slice(0, 200); if (t) { r.say(me, t); r.push(); } });
+  // 語音：等待房間、遊戲中、遊戲結束後都能開／關麥克風。聲音在玩家之間直接傳，這裡只轉送連線協調訊息
+  on('voice', d => {
+    const { r, m } = here(), want = !!d.on;
+    if (want === r.voice.has(m.id)) return;
+    if (want) {
+      if (!r.canTalk(m)) fail(m.spec ? '觀戰中只能收聽' : '電腦代打中不能說話，請先取消代打');
+      if (r.voice.size >= VOICE_MAX) fail(`同時說話的人數已滿（最多 ${VOICE_MAX} 人），請稍後再試`);
+      r.voice.set(m.id, ++voiceSeq);
+    } else r.voice.delete(m.id);
+    r.push();
+  });
+  let rtcN = 0, rtcAt = 0;
+  sock.on('rtc', d => { // 訊息又多又急，另外限流：每秒最多 200 則
+    const now = Date.now(); if (now - rtcAt > 1000) { rtcAt = now; rtcN = 0; }
+    if (++rtcN > 200 || !d || typeof d.to !== 'string' || !d.data || typeof d.data !== 'object') return;
+    let x; try { x = here(); } catch { return; }
+    const { r, m } = x, t = d.to !== m.id && r.voicer(d.to), vid = r.voice.get(d.data.toSpk ? d.to : m.id); // 只在說話的人和收聽的人之間轉送
+    if (t && vid) t.sock.emit('rtc', { from: m.id, vid, data: d.data });
+  });
   sock.on('disconnect', () => {
     const u = me && users.get(me);
     if (!u || (u.sock && u.sock !== sock)) return;
