@@ -104,7 +104,7 @@ const MapArt = (() => {
     g += '<g class="names">';
     D.floors.forEach((F, f) => F.rooms.forEach(([n]) => { const [, , , c, r] = FLOOR[n], [x, y] = pos(f, c, r), w = n.length * 31 + 20; g += R(x - w / 2, y - 21, w, 42, '#f3eedd', 'fill-opacity=".84" rx="3"') + T(x, y + 11, n, 31, INK, `font-family="${SERIF}"`); }));
     g += '</g>';
-    D.floors.forEach((F, f) => { const [x, y] = ORG[f]; g += T(x, y - 20, F.name, 34, INK, `font-family="${SERIF}" style="text-anchor:start"`); });
+    D.floors.forEach((F, f) => { const [x, y] = ORG[f]; g += T(x, y - 20, F.name, 34, '#e8c66a', `font-family="${SERIF}" style="text-anchor:start"`); });
     const e = document.createElementNS('http://www.w3.org/2000/svg', 'g'); e.innerHTML = `<defs>${defs}</defs>${g}`; return e;
   }
   let node = null;

@@ -1,112 +1,137 @@
-:root{--ink:#1f2623;--paper:#f3eedd;--card:#e5dabc;--bg:#cbcfc4;--red:#9b3820;--green:#1f6b55;--line:#8d9186;--serif:"Noto Serif TC","Songti TC","PMingLiU",serif}
+/* 版面、字型、字級與方框尺寸照「陣營對抗」（狼人殺）網站；配色也是同一套月夜深色，只有地圖和卡牌圖片維持原本的顏色 */
+:root{--ink:#1f2623;--text:#ece9f5;--muted:#9b94b5;--paper:#242038;--deep:#1d1a2e;--bg:#0c0a1f;--red:#f43f5e;--green:#34d399;--line:#37314f;--gold:#e8c66a;--amber:#fbbf24;--serif:"Noto Serif TC","Songti TC","PMingLiU",serif;
+  --maph:clamp(420px,calc(100dvh - 400px),520px)} /* --maph 地圖高度，和 app.js 的 mapView 算法一致 */
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
-h1,h2,h3{font-family:var(--serif);margin:0;line-height:1.25}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/normal -apple-system,"PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif}
+h1,h2,h3{font-family:var(--serif);letter-spacing:.04em;margin:0;line-height:normal}
 button,input,select{font:inherit;color:inherit}
-button{background:var(--paper);border:2px solid var(--ink);border-radius:4px;padding:7px 13px;cursor:pointer;font-weight:600;min-height:40px}
-@media (hover:hover){button:hover:not(:disabled){background:#fff}}
+button{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:8px 14px;cursor:pointer}
+@media (hover:hover){button:hover:not(:disabled){border-color:#a78bfa}}
 button:active:not(:disabled){transform:translateY(1px)}
-button:disabled{opacity:.45;cursor:default}
-button.go{background:var(--green);color:#fff}@media (hover:hover){button.go:hover:not(:disabled){background:#17584a}}
-button.bad{background:var(--red);color:#fff}@media (hover:hover){button.bad:hover:not(:disabled){background:#822c17}}
-button.link{background:none;border:0;padding:4px 6px;text-decoration:underline;min-height:0}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.go{background:linear-gradient(180deg,#8b5cf6,#6d28d9);border-color:#a78bfa;box-shadow:0 2px 0 #4c1d95;color:#fff}@media (hover:hover){button.go:hover:not(:disabled){background:#7c3aed}}
+button.bad{background:#be123c;border-color:#be123c;color:#fff}
+button.link{background:none;border:0;padding:0 4px;font-size:12.5px;text-decoration:underline}
 :focus-visible{outline:3px solid #d08a2c;outline-offset:2px}
-input,select{background:#fff;border:2px solid var(--ink);border-radius:4px;padding:8px 10px;min-height:40px;width:100%}
-.muted{color:#565d57}.err{color:var(--red);min-height:1.5em;font-weight:600}
-a{color:var(--green)}
+input,select{background:var(--deep);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%}
+.muted{color:var(--muted)}.err{color:var(--red);min-height:1.2em}
+a{color:#a78bfa}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.dot{width:10px;height:10px;border-radius:50%;background:#6b7280;flex:none}.dot.on{background:#34d399;box-shadow:0 0 6px #34d399}
+.tag{display:inline-block;background:var(--deep);border:1px solid var(--line);color:var(--text);font-size:12px;padding:1px 8px;border-radius:999px;white-space:nowrap}
+.tag.r{border-color:var(--red);color:#fda4af}.tag.g{border-color:var(--green);color:#a7f3d0}.tag.y{border-color:var(--amber);color:var(--amber)}
 
-.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row>input{flex:1;width:auto;min-width:0}
-.dot{width:10px;height:10px;border-radius:50%;background:#a5a89f;flex:none}.dot.on{background:#2f9b6c}
-
-
-/* 遊戲畫面以外（登入、選擇遊戲、大廳、等待房間）：跟「陣營對抗」網站同一套月夜風格 */
-body.moon{--gold:#e8c66a;color:#ece9f5;background:radial-gradient(1px 1px at 12% 18%,#fff8,transparent 60%),radial-gradient(1px 1px at 72% 12%,#fff9,transparent 60%),radial-gradient(1.5px 1.5px at 40% 30%,#fff6,transparent 60%),radial-gradient(1px 1px at 88% 40%,#fff7,transparent 60%),radial-gradient(1px 1px at 25% 65%,#fff5,transparent 60%),radial-gradient(1.5px 1.5px at 60% 80%,#fff5,transparent 60%),radial-gradient(ellipse at 80% -10%,#3b2f7a 0%,transparent 55%),linear-gradient(180deg,#0c0a1f 0%,#15112e 60%,#0e0b20 100%) #0c0a1f;background-attachment:fixed}
+/* 背景：大廳、房間與遊戲是月夜，登入與選擇遊戲是晝夜交界 */
+body{background:radial-gradient(1px 1px at 12% 18%,#fff8,transparent 60%),radial-gradient(1px 1px at 72% 12%,#fff9,transparent 60%),radial-gradient(1.5px 1.5px at 40% 30%,#fff6,transparent 60%),radial-gradient(1px 1px at 88% 40%,#fff7,transparent 60%),radial-gradient(1px 1px at 25% 65%,#fff5,transparent 60%),radial-gradient(1.5px 1.5px at 60% 80%,#fff5,transparent 60%),radial-gradient(ellipse at 80% -10%,#3b2f7a 0%,transparent 55%),linear-gradient(180deg,#0c0a1f 0%,#15112e 60%,#0e0b20 100%) #0c0a1f;background-attachment:fixed}
 body.dusk{background-color:#0d0b26;background-attachment:fixed;background-image:
   radial-gradient(1.2px 1.2px at 10% 34%,#fffd,transparent 60%),radial-gradient(1px 1px at 18% 60%,#fffb,transparent 60%),radial-gradient(1.5px 1.5px at 6% 72%,#fffc,transparent 60%),
   radial-gradient(1px 1px at 30% 82%,#fff9,transparent 60%),radial-gradient(1.2px 1.2px at 22% 44%,#fffa,transparent 60%),radial-gradient(1px 1px at 44% 92%,#fff8,transparent 60%),radial-gradient(1.2px 1.2px at 12% 90%,#fffb,transparent 60%),
   radial-gradient(ellipse 40% 45% at 62% 60%,rgba(255,170,110,.3),transparent 70%),radial-gradient(circle at 86% 14%,rgba(255,247,200,.9) 0,rgba(255,247,200,.35) 7%,transparent 22%),
   linear-gradient(to top right,#0d0b26 0%,#3a2d78 28%,#9467b5 42%,#f6a07c 50%,#ffe2a8 58%,#b5e1fa 72%,#74c3f0 100%)}
 body.dusk::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(180deg,rgba(16,12,40,.42),rgba(16,12,40,.52));backdrop-filter:blur(3px)}
-.moon button{background:#242038;border:1px solid #4a4268;border-radius:10px;color:#ece9f5;font-weight:400}
-@media (hover:hover){.moon button:hover:not(:disabled){background:#2f2949;border-color:#a78bfa}}
-.moon button.go,.moon button.bad{background:linear-gradient(180deg,#8b5cf6,#6d28d9);border-color:#a78bfa;box-shadow:0 2px 0 #4c1d95;color:#fff}
-@media (hover:hover){.moon button.go:hover:not(:disabled),.moon button.bad:hover:not(:disabled){background:#7c3aed}}
-.moon .dlg{background:linear-gradient(180deg,#2a234e,#1c1736);border:1px solid rgba(232,198,106,.4);border-radius:16px;color:#ece9f5}.moon .dlg h2{color:var(--gold)}.moon .dlg .foot{background:#1c1736}
 .hero{display:block;width:100%;overflow:hidden;line-height:0}.hero svg{width:100%;height:140px;display:block}
 .v-login{min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:20px}
 .login-card{width:100%;max-width:380px;padding:0 26px 26px;border-radius:18px;overflow:hidden;border:1px solid rgba(255,220,160,.55);background:linear-gradient(to top right,rgba(26,21,52,.93) 0%,rgba(92,66,130,.88) 55%,rgba(64,86,148,.86) 100%);box-shadow:0 14px 40px rgba(10,8,30,.45),inset 0 0 0 1px rgba(255,255,255,.06);backdrop-filter:blur(6px)}
 .login-card .hero{width:auto;margin:0 -26px 14px;border-bottom:1px solid rgba(255,220,160,.4)}.login-card .hero svg{height:150px}
-.login-card h1{margin:6px 0;font-size:24px;letter-spacing:.04em;text-align:center;background:linear-gradient(90deg,#c9b8ff,#ffc78a 55%,#fff1b8);-webkit-background-clip:text;background-clip:text;color:transparent}
-.login-card p{text-align:center;color:#e6ddf5;margin:14px 0}.login-card .tip{font-size:14px;margin:6px 0 0}
-.login-card label{display:block;margin:12px 0 6px;font-size:15px;color:#cfc6e6}
-.moon .login-card input{background:rgba(14,11,38,.55);border:1px solid rgba(255,220,160,.35);border-radius:10px;padding:10px 12px;font-size:16px}.login-card input::placeholder{color:#a79fc2}
-.login-card .go{width:100%;padding:12px;font-size:17px;margin-top:16px}.login-card .err{color:#ffb4c0;margin-top:10px}
-.topbar{position:sticky;top:0;z-index:20;height:48px;display:flex;align-items:center;gap:8px;padding:0 14px;background:rgba(20,18,31,.95);border-bottom:1px solid #37314f}
-.topbar h1{flex:1;min-width:0;font-size:17px;letter-spacing:.04em;color:var(--gold);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.topbar .chip{background:#242038;border:1px solid #37314f;border-radius:999px;padding:3px 10px;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.topbar button{min-height:32px;padding:3px 12px;font-size:15px;background:transparent;white-space:nowrap}
-.game-pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),370px));justify-content:center;gap:20px;max-width:788px;margin:40px auto;padding:0 14px}
-.moon .pick-card{display:flex;flex-direction:column;align-items:center;gap:6px;padding:0 0 20px;border-radius:18px;overflow:hidden;border:1px solid var(--gold);background:linear-gradient(180deg,#2a2160,#15112e);box-shadow:inset 0 0 0 3px #15112e,inset 0 0 0 4px rgba(232,198,106,.35),0 8px 22px rgba(0,0,0,.4);transition:transform .15s,box-shadow .15s}
-@media (hover:hover){.moon .pick-card:hover:not(:disabled){transform:translateY(-3px);background:linear-gradient(180deg,#2a2160,#15112e);border-color:#ffe2a0;box-shadow:0 14px 34px rgba(0,0,0,.5)}}
+.login-card h1{margin:6px 0;font-size:22px;text-align:center;background:linear-gradient(90deg,#c9b8ff,#ffc78a 55%,#fff1b8);-webkit-background-clip:text;background-clip:text;color:transparent}
+.login-card p{text-align:center;color:#e6ddf5;margin:15px 0}.login-card .tip{font-size:12.5px;margin:12.5px 0}
+.login-card label{display:block;margin:12px 0 6px;font-size:14px;color:#9b94b5}
+.login-card input{background:rgba(14,11,38,.55);border:1px solid rgba(255,220,160,.35);font-size:14px}.login-card input::placeholder{color:#a79fc2}
+.login-card .go{width:100%;padding:12px;font-size:17px;margin-top:12px}.login-card .err{color:#ffb4c0;margin:15px 0}
+.topbar{position:sticky;top:0;z-index:20;height:48px;display:flex;align-items:center;gap:6px;padding:10px 14px;background:rgba(20,18,31,.95);border-bottom:1px solid #37314f;backdrop-filter:blur(6px)}
+.topbar h1{flex:1;min-width:0;font-size:17px;color:#e8c66a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.topbar .chip{background:#242038;border:1px solid #37314f;border-radius:999px;padding:3px 10px;font-size:13px;color:#ece9f5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.topbar button,.topbar button{flex:none;padding:4px 10px;font-size:13px;background:transparent;border-color:#37314f;color:#ece9f5;white-space:nowrap}
+@media (hover:hover){.topbar button:hover:not(:disabled){background:transparent;border-color:#a78bfa}}
+.game-pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),370px));justify-content:center;gap:20px;max-width:788px;margin:54px auto;padding:0 14px}
+.pick-card{display:flex;flex-direction:column;align-items:center;gap:6px;padding:0 0 20px;border-radius:18px;overflow:hidden;border:1px solid var(--gold);background:linear-gradient(180deg,#2a2160,#15112e);box-shadow:inset 0 0 0 3px #15112e,inset 0 0 0 4px rgba(232,198,106,.35),0 8px 22px rgba(0,0,0,.4);transition:transform .15s,box-shadow .15s}
+@media (hover:hover){.pick-card:hover:not(:disabled){transform:translateY(-3px);background:linear-gradient(180deg,#2a2160,#15112e);border-color:#ffe2a0;box-shadow:0 14px 34px rgba(0,0,0,.5)}}
 .pick-card .hero{border-bottom:2px solid var(--gold);box-shadow:0 3px 0 -1px #3f8a63}
 .pick-icon{font-size:34px;line-height:1;margin-top:-24px;filter:drop-shadow(0 3px 4px rgba(0,0,0,.35))}
-.pick-name{font:700 24px/1.4 var(--serif);letter-spacing:.06em;color:var(--gold)}.pick-desc{font-size:14px;color:#b5aecb;padding:0 14px}
-@media (prefers-reduced-motion:reduce){.moon .pick-card{transition:none}}
+.pick-name{font:700 24px/normal var(--serif);letter-spacing:.06em;color:var(--gold)}.pick-desc{font-size:12.5px;color:#b5aecb;padding:0 14px}
+@media (prefers-reduced-motion:reduce){.pick-card{transition:none}}
 
-/* 大廳與等待房間 */
-.moon .muted{color:#aaa3c4}.moon .toast{background:#312e81;border:1px solid #a78bfa;border-radius:12px}.moon .toast.bad{background:#881337;border-color:#f43f5e}
-.moon input,.moon select{background:#1d1a2e;border:1px solid #4a4268;border-radius:10px;color:#ece9f5}
-.wrap{max-width:1100px;margin:0 auto;padding:14px;display:grid;gap:16px}
-.panel{position:relative;background:linear-gradient(180deg,rgba(42,35,78,.92),rgba(28,23,54,.92));border:1px solid rgba(232,198,106,.28);border-radius:14px;padding:14px;box-shadow:0 8px 24px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.04);display:grid;gap:10px;align-content:start;min-width:0}
-.panel h2{font-size:17px;letter-spacing:.04em;color:var(--gold)}
-.banner{position:relative;border:1px solid rgba(232,198,106,.28);border-radius:14px;overflow:hidden}.banner .hero svg{height:200px}
+/* 方框 */
+.panel{position:relative;background:linear-gradient(180deg,rgba(42,35,78,.92),rgba(28,23,54,.92));border:1px solid rgba(232,198,106,.28);border-radius:14px;padding:14px;box-shadow:0 8px 24px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.04);min-width:0}
+.panel h2{font-size:16px;margin:0 0 10px;color:var(--gold)}.panel h3{font-size:14px;margin:10px 0 6px;color:#d4a72c}
+
+/* 大廳 */
+.wrap{max-width:1100px;margin:0 auto;padding:14px}
+.banner{position:relative;margin-bottom:16px;border:1px solid rgba(232,198,106,.28);border-radius:14px;overflow:hidden}.banner .hero svg{height:170px}
 .banner::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(11,9,32,.78),rgba(11,9,32,.35) 45%,transparent 65%)}
-.hero-text{position:absolute;z-index:1;left:20px;right:20px;bottom:16px;line-height:1.4;text-shadow:0 2px 6px #000}.hero-text h2{font-size:22px;line-height:1.4;letter-spacing:.04em;color:var(--gold)}.hero-text p{margin:4px 0 0;color:#d9d3f0;font-size:15px}
+.hero-text{position:absolute;z-index:1;left:20px;right:20px;bottom:16px;line-height:1.4;text-shadow:0 2px 6px #000}.hero-text h2{font-size:22px;line-height:1.4;color:var(--gold)}.hero-text p{margin:4px 0 0;color:#d9d3f0;font-size:14px}
 .rooms{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
-.room{padding:18px;border-radius:16px;overflow:hidden}.room h2{display:flex;justify-content:space-between;gap:8px;font-size:19px;color:#ece9f5;overflow-wrap:anywhere;position:relative;z-index:1}
+.room{display:flex;flex-direction:column;gap:10px;padding:18px;border-radius:16px;overflow:hidden}.room h2{display:flex;justify-content:space-between;gap:8px;margin:0;font-size:19px;color:#ece9f5;overflow-wrap:anywhere;position:relative;z-index:1}
+.room .muted{font-size:14px}
 .room::after{content:"";position:absolute;right:-30px;top:-30px;width:110px;height:110px;border-radius:50%;pointer-events:none;opacity:.35;background:radial-gradient(circle at 40% 40%,#e6f5b8 0 30%,rgba(230,245,184,.15) 31% 60%,transparent 61%)}
 .room.st-game::after{background:radial-gradient(circle at 40% 40%,#ff8a7a 0 30%,rgba(255,138,122,.15) 31% 60%,transparent 61%)}
-.cnt{font-size:30px;font-weight:800;line-height:1.3;color:var(--gold);font-variant-numeric:tabular-nums}.cnt small{font-size:14px;font-weight:400;color:#aaa3c4}
-.infos{display:grid;grid-template-columns:1fr 1fr;gap:14px}.moon .infos button{padding:14px 8px;font:400 17px var(--serif);color:var(--gold);border-color:rgba(232,198,106,.5);background:linear-gradient(180deg,#2e2560,#1d1740)}@media (hover:hover){.moon .infos button:hover{border-color:#ffe2a0}}
-.roomv{grid-template-columns:minmax(0,1fr) clamp(340px,42%,540px);align-items:start}.col{display:grid;gap:14px;min-width:0}
-.moon .big{width:100%;padding:12px;font-size:17px}.wait{margin:0;text-align:center;font-size:17px;padding:8px}
-.set{display:flex;align-items:center;justify-content:space-between;gap:10px;color:#c9c2df;min-height:40px}.set select{width:auto}
-.count{display:inline-flex;align-items:center;gap:8px}.count b{min-width:22px;text-align:center;font-size:17px;color:#ece9f5}.moon .count button{width:40px;padding:0;font-size:18px}
-.members{list-style:none;margin:0;padding:0;display:grid;gap:6px}
-.members li{display:flex;align-items:center;gap:8px;padding:5px 10px;min-height:46px;background:#1d1a2e;border-radius:10px}.members li>span:first-of-type{flex:1;min-width:0;overflow-wrap:anywhere}.moon .members button{min-height:34px;padding:3px 10px;font-size:15px}
-.moon .dot{background:#6b7280}.moon .dot.on{background:#34d399;box-shadow:0 0 6px #34d399}
-.chatp{position:sticky;top:62px;height:calc(100dvh - 76px);min-height:360px;grid-template-rows:auto minmax(0,1fr);align-content:stretch}
-.moon .talk{background:none;border:0;gap:8px;min-height:0}.moon .lines{background:#1d1a2e;border-radius:10px;padding:8px}.moon .lines b{color:#a78bfa}.moon .lines .sys{color:#aaa3c4;font-size:14px;text-align:center;margin:6px 0}
-.moon .say{border:0;gap:6px}.moon .say input{border:1px solid #4a4268;border-radius:10px}.moon .say button{border:1px solid #a78bfa;border-radius:10px;background:linear-gradient(180deg,#8b5cf6,#6d28d9);color:#fff}
-@media (max-width:860px){.roomv{grid-template-columns:minmax(0,1fr)}.chatp{position:static;height:380px}.banner .hero svg{height:170px}}
-@media (max-width:480px){.topbar{gap:5px;padding:0 10px}.topbar h1{font-size:16px;letter-spacing:0}.topbar .ico{display:none}.topbar button{padding:3px 8px}.topbar .chip{padding:3px 8px;max-width:7em}}
-.pairs{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}.pairs div{display:flex;gap:4px}.pairs img{width:50%;min-width:0;border:2px solid var(--ink)}
+.cnt{font-size:30px;font-weight:800;color:var(--gold);font-variant-numeric:tabular-nums}.cnt small{font-size:12.5px;font-weight:400;color:#9b94b5}
+.infos{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:18px}.infos button{padding:16px;font:400 17px/normal var(--serif);color:var(--gold);border-color:rgba(232,198,106,.5);background:linear-gradient(180deg,#2e2560,#1d1740)}@media (hover:hover){.infos button:hover{border-color:#a78bfa}}
+@media (max-width:480px){.infos button{padding:16px 6px}}
 
-/* 遊戲 */
-.game{display:grid;grid-template-columns:minmax(0,1fr) 330px;grid-template-rows:auto minmax(0,1fr) auto;height:100dvh;gap:8px;padding:8px}
-.bar{grid-column:1/-1;display:flex;align-items:center;gap:12px;background:var(--ink);color:#fff;padding:6px 12px;flex-wrap:wrap}
-.bar h1{font-size:20px;letter-spacing:.08em}
-.bar .turn{font-weight:700;flex:1;min-width:9em}
-.bar .mine{color:#ffd27d}
-.bar button{min-height:32px;padding:3px 10px;color:var(--ink);font-size:15px}
+/* 等待房間與遊戲：左邊內容、右邊聊天室 */
+.wrap.roomv{max-width:1280px;display:grid;grid-template-columns:minmax(0,1fr) clamp(380px,42%,540px);gap:14px;align-items:start}
+.col{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-width:0}
+.start{min-height:132px;display:flex;flex-direction:column;justify-content:center;gap:8px}
+.big{width:100%;padding:12px;font-size:17px}.wait{margin:0;text-align:center}
+.set{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:28px;margin-bottom:10px;color:#9b94b5}.set select{width:auto;height:25px;padding:2px 6px;border-radius:6px;font-size:13px}
+.count{display:inline-flex;align-items:center;gap:6px}.count b{min-width:18px;text-align:center;font-size:16px;color:#ece9f5}.count button{width:28px;height:28px;padding:0;border-radius:8px}
+.members{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.members li{display:flex;align-items:center;gap:8px;padding:6px 10px;min-height:39px;background:#1d1a2e;border-radius:10px}.members li>span:first-of-type{flex:1;min-width:0;overflow-wrap:anywhere}.members button{padding:4px 10px;font-size:13px}
+
+/* 聊天室：固定高度，訊息多時在框內捲動 */
+.chatp{position:sticky;top:110px;height:calc(100vh - 130px);min-height:420px}
+.talk{height:100%;display:flex;flex-direction:column}
+.tabs{display:flex;gap:6px;margin-bottom:8px}.tabs button,.tabs button{flex:1;padding:4px 10px;font-size:13px}.tabs .sel,.floors button.sel{background:linear-gradient(180deg,#fcd34d,#e8b23a);border-color:#fbbf24;color:#222}
+.lines{flex:1;min-height:0;overflow-y:auto;background:var(--deep);border-radius:10px;padding:8px;font-size:14px;overflow-wrap:anywhere}
+.lines div{margin:4px 0}.lines .round{font:700 15px/normal var(--serif);color:var(--gold);margin-top:8px}
+.lines .turn{border-top:1px dashed var(--line);font-weight:700;padding-top:4px}
+.lines b{color:#a78bfa}.lines .hit,.lines .dead{color:#fda4af}.lines .zombie{color:#bef264;font-weight:700}.lines .good{color:#86efac;font-weight:600}
+.lines .private{color:#f5d0fe;background:rgba(168,85,247,.12);border-radius:6px;padding:2px 6px}.lines .sys{color:var(--muted);font-size:12.5px;text-align:center;margin:8px 0}
+.say{display:flex;gap:6px;margin-top:8px}.say input{flex:1;min-width:0;height:43px}
+.say button{border-color:#a78bfa;background:linear-gradient(180deg,#8b5cf6,#6d28d9);color:#fff}
+.mute{margin:8px 0 0;padding:10px 12px;color:var(--muted);font-size:12.5px}
+.pairs{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}.pairs div{display:flex;gap:4px}.pairs img{width:50%;min-width:0;border:1px solid var(--ink);border-radius:5px}
+
+/* 遊戲：階段列 */
+.bar{position:sticky;top:47px;z-index:19;display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:45px;padding:10px 16px;background:linear-gradient(90deg,#070614,#1b1748 60%,#2a2270);color:#fff;border-bottom:1px solid #37314f;font-weight:600}
+.phase{display:flex;align-items:center;gap:4px 16px;min-width:0}.bar .turn{line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bar .mine{color:var(--amber)}
 .rounds{display:flex;gap:2px}
-.rounds i{font:700 15px/22px var(--serif);width:22px;text-align:center;background:var(--paper);color:var(--ink)}
-.rounds i.shut{background:#7b3a2a;color:#fff}.rounds i.now{outline:3px solid #ffb938;z-index:1}
-.time{font-variant-numeric:tabular-nums;min-width:3.2em;text-align:right}.time.low{color:#ff9d84}
-.mapwrap{position:relative;min-height:0;display:flex;gap:10px}
-.ctrl{width:250px;flex:none;overflow:auto}.floors button{flex:1;white-space:nowrap;padding:2px 4px}
-.floors{display:flex;gap:4px;margin-bottom:4px}
-.floors button{min-height:38px;font-size:15px}.floors button.sel,.floors button.sel:hover:not(:disabled){background:var(--ink);color:#fff}
-.where{display:flex;flex-direction:column;gap:6px;margin-bottom:8px}.where .mini{width:100%;flex:none;border:2px solid var(--ink);background:var(--paper)}
-.wtext{min-width:0;line-height:1.45}.wtext button{min-height:34px;padding:2px 10px;margin-top:3px;font-size:15px}.floors .can{border-color:var(--green);color:var(--green);border-width:3px}.w-me b{color:#14608f}.w-sel b{color:#a34f00}
-.mr{fill:#dcd9c8;stroke:var(--ink);stroke-width:12;cursor:pointer}.mr.can{fill:#8dbfa9}.mr.on{fill:#f7c65c;stroke-width:22}
-.d-o,.d-me,.d-sel{pointer-events:none;stroke:#fff;stroke-width:12}.d-o{fill:var(--ink)}.d-me{fill:#1f7ab8}.d-sel{fill:#e06a00}
-.chips{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:5px;font-weight:600}.chips button{min-height:36px;padding:2px 11px}.chips .can{background:var(--green);color:#fff}
-svg .door{cursor:pointer}svg .door rect{fill:var(--paper);stroke:var(--ink);stroke-width:3}svg .door text{font-weight:700;fill:var(--ink)}svg .door.can rect{fill:var(--green)}svg .door.can text{fill:#fff}
+.rounds i{font:700 12.5px/20px var(--serif);width:20px;text-align:center;border-radius:4px;background:#37314f;color:var(--text)}
+.rounds i.shut{background:#6b1430;color:#fecdd3}.rounds i.now{outline:2px solid var(--amber);z-index:1}
+.time{flex:none;width:65px;padding:2px 0;border-radius:8px;background:rgba(0,0,0,.35);text-align:center;font-variant-numeric:tabular-nums}.time:empty{display:none}.time.low{color:#fecaca;background:rgba(190,18,60,.6)}
+
+/* 遊戲：自己的角色、任務與手牌 */
+.mecard{display:flex;gap:12px;align-items:center;height:126px;overflow:hidden}
+.minec{display:flex;gap:5px;flex:none}
+.minec button,.hand button,.choice button.cardb{padding:0;border:0;background:none;border-radius:6px;position:relative;flex:none}
+.minec img,.hand img{display:block;border-radius:5px;border:1px solid #6b6390}.minec img{height:96px}.hand img{height:82px}
+.meinfo{flex:0 1 150px;min-width:110px}.meinfo>*{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.me{font:700 20px/26px var(--serif);letter-spacing:.04em}.me.zz{color:#bef264}.me.hh{color:#7dd3fc}
+.meinfo .small{font-size:12.5px;line-height:18px;color:var(--muted)}
+.hand{flex:1 1 0;min-width:0;display:flex;gap:4px;overflow-x:auto;padding:3px;scrollbar-width:thin}
+@media (hover:hover){.hand button:hover{transform:translateY(-3px);background:none}}
+.hand .can img{border-color:var(--amber);box-shadow:0 0 0 2px var(--amber)}
+
+/* 遊戲：地圖、提示與按鈕 */
+.mapp{display:flex;flex-direction:column}.mapp:has(.nowbox.mine){border-color:var(--amber);box-shadow:0 0 0 1px rgba(251,191,36,.5) inset,0 0 16px rgba(251,191,36,.18)} /* 輪到自己：金色框 */
+.gp-title{display:flex;align-items:center;justify-content:space-between;gap:8px;height:26px;margin-bottom:10px}.panel .gp-title h2{margin:0}
+.gp-title button{height:26px;padding:0 8px;font-size:12.5px;line-height:1;white-space:nowrap}.gp-title .proxy{width:92px;padding:0}
+.mapbody{display:flex;gap:12px;height:var(--maph)}
+.ctrl{width:200px;flex:none;overflow:auto;font-size:12.5px;scrollbar-width:thin}
+.floors{display:flex;gap:4px;margin-bottom:6px}.floors button{flex:1;padding:4px 2px;font-size:12.5px;white-space:nowrap}.gp-title .floors{margin:0}.gp-title .floors button{padding:0 8px}
+.where{display:flex;flex-direction:column;gap:6px;margin-bottom:6px}.where .mini{width:100%;flex:none;border:1px solid var(--line);border-radius:8px;background:var(--deep)}
+.wtext{min-width:0;line-height:18px}.wtext button{padding:4px 10px;margin-top:3px;font-size:12.5px}.floors .can{border-color:var(--green);color:var(--green);box-shadow:0 0 0 1px var(--green) inset}.w-me b{color:#7dd3fc}.w-sel b{color:#fdba74}
+.mr{fill:#37314f;stroke:#8b83ab;stroke-width:12;cursor:pointer}.mr.can{fill:#1f7a5c}.mr.on{fill:#b8892a;stroke-width:22}
+.d-o,.d-me,.d-sel{pointer-events:none;stroke:#fff;stroke-width:12}.d-o{fill:#14121f}.d-me{fill:#1f7ab8}.d-sel{fill:#e06a00}
+.chips{display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin-bottom:5px;font-weight:600}.chips button{padding:4px 8px;font-size:12.5px}.chips .can{background:#047857;border-color:var(--green);color:#fff}
+svg .door{cursor:pointer}svg .door rect{fill:var(--paper);stroke:#8b83ab;stroke-width:3}svg .door text{font-weight:700;fill:var(--text)}svg .door.can rect{fill:#047857;stroke:var(--green)}svg .door.can text{fill:#fff}
 svg .pin{fill:#e06a00;stroke:#fff;stroke-width:4}
-.loc{font-weight:600;color:#14608f;white-space:nowrap}.acts .back{border-style:dashed}
-svg.map{flex:1;min-height:0;width:100%;height:100%;display:block;touch-action:manipulation}
+.loc{color:#7dd3fc;white-space:nowrap}
+svg.map{flex:1;min-width:0;min-height:0;width:100%;height:100%;display:block;border-radius:10px;touch-action:manipulation}
+/* 看全部房間：地圖用整個方框的寬度，資訊移到下面 */
+.mapbody.whole{flex-direction:column-reverse;height:auto}.mapbody.whole svg.map{flex:none;height:auto}.mapbody.whole .ctrl{width:auto;overflow:visible}
 svg .tap{fill:transparent;cursor:pointer}
 svg.map.all .names{display:none}
 svg .mv{fill:#1f8a63;opacity:.36}svg .mvw{fill:#6b3fa0;opacity:.45}
@@ -115,82 +140,58 @@ svg .pickc{fill:#f0a020;opacity:.5}
 svg .turnring{fill:none;stroke:#f0a020;stroke-width:8;animation:pulse 1.4s infinite}
 @keyframes pulse{50%{stroke-opacity:.35}}
 @media (prefers-reduced-motion:reduce){svg .turnring{animation:none}.toast{animation:none!important}}
-.nowbox{background:var(--paper);border:2px solid var(--line);padding:6px 8px;margin-bottom:6px;display:grid;gap:5px}.nowbox.mine{border-color:#e08a00}
-.nowp{display:grid;grid-template-columns:38px minmax(0,1fr);gap:8px;align-items:start;line-height:1.4}.nowp img{width:38px;height:38px;border-radius:50%;border:2px solid var(--ink)}
-.nowbox ol{margin:0;padding-left:18px;font-size:15px;overflow-wrap:anywhere}.nowbox .floors{margin:0}.nowbox .w-sel b{color:#a34f00}
+.nowbox{background:var(--deep);border:1px solid var(--line);border-radius:10px;padding:6px 8px;margin-bottom:6px;display:grid;gap:5px}.nowbox.mine{border-color:var(--amber)}
+.nowp{display:grid;grid-template-columns:30px minmax(0,1fr);gap:6px;align-items:start;line-height:18px}.nowp img{width:30px;height:30px;border-radius:50%;border:1px solid #6b6390}
+.nowbox ol{margin:0;padding-left:16px;overflow-wrap:anywhere}.nowbox .floors{margin:0}
 .tr-move,.tr-to,.tr-at{fill:none;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}.tr-move{stroke:#d9730d}.tr-to{stroke:#c02a1a}.tr-at{stroke:#d9730d}.d-cur{fill:#ffb020;stroke:var(--ink);stroke-width:14;pointer-events:none}
-.side{display:flex;flex-direction:column;min-height:0;gap:8px}
-.pl{display:grid;grid-auto-rows:max-content;gap:4px;overflow:auto;flex:0 1 auto;max-height:62%}
-.p{display:grid;grid-template-columns:42px 1fr auto;gap:0 8px;align-items:center;background:var(--paper);border:2px solid var(--line);padding:4px 7px 4px 4px;text-align:left;font-weight:400;min-height:0;width:100%;flex:none}
-.p img{width:42px;height:42px;grid-row:1/3}
-.p.cur{border-color:#e08a00;box-shadow:0 0 0 2px #e08a00}
-.p.z{background:#b9cdb4}.p.out{opacity:.5}
-.p b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.p .hp{color:var(--red);font-weight:700;white-space:nowrap}
-.p .st{grid-column:2/4;font-size:15px;display:flex;gap:4px;flex-wrap:wrap}
-.tag{background:var(--ink);color:#fff;font-size:14px;padding:0 6px;border-radius:2px;white-space:nowrap}
-.tag.r{background:var(--red)}.tag.g{background:var(--green)}.tag.y{background:#8a5a0c}
-.talk{flex:1;min-height:150px;display:flex;flex-direction:column;background:var(--paper);border:2px solid var(--ink)}
-.tabs{display:flex}.tabs button{flex:1;border:0;border-bottom:2px solid var(--ink);border-radius:0;background:#d8d8c8;min-height:34px;padding:2px}.tabs .sel{background:var(--paper);border-bottom-color:transparent}
-.lines{flex:1;overflow:auto;padding:6px 9px;font-size:15px;overflow-wrap:anywhere}
-.lines div{padding:1px 0}.lines .round{font:700 16px var(--serif);color:var(--green);margin-top:6px}
-.lines .turn{border-top:1px dashed var(--line);font-weight:700;margin-top:3px}
-.lines .hit,.lines .dead{color:var(--red)}.lines .zombie{color:#4a5a00;font-weight:700}.lines .good{color:var(--green);font-weight:600}
-.lines .private{background:#e6dcf0;padding:1px 5px}.lines .sys{color:#6a716a}
-.mute{margin:0;padding:9px;border-top:2px solid var(--ink);color:#565d57;font-size:15px}
-.dock.watching{display:block}.panel h3{font-size:16px;color:#d4a72c}
-.say{display:flex;border-top:2px solid var(--ink)}.say input{border:0;border-radius:0;flex:1;min-width:0}.say button{border:0;border-left:2px solid var(--ink);border-radius:0}
-.dock{grid-column:1/-1;display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;align-items:end}
-.minec{display:flex;gap:5px}
-.minec button,.hand button,.choice button.cardb{padding:0;border:0;background:none;border-radius:6px;min-height:0;position:relative;flex:none}
-.minec img,.hand img{height:118px;display:block;border-radius:4px;border:2px solid var(--ink)}
-.dockr{min-width:0;display:grid;gap:6px}
-.acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center;min-height:40px}
-.acts .steps{display:grid;line-height:1.35;flex:1 1 100%;grid-template-columns:auto 1fr;gap:0 12px}.acts .steps :last-child:nth-child(n+3){grid-column:1/-1}.acts .steps b{color:var(--green)}
-.acts .hint{font-weight:600}.acts .warn{flex:1 1 100%;color:#8a3a00;font-size:15px;line-height:1.35}
+/* 按鈕列黏在畫面下方，地圖再高也按得到 */
+.acts{position:sticky;bottom:0;z-index:4;display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 -14px -14px;padding:12px 14px 14px;min-height:64px;background:#1e1939;border-radius:0 0 14px 14px}
+.acts .steps{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:0 12px;line-height:20px}.acts .steps b{color:var(--green)}
+.acts .hint{font-weight:700;line-height:20px}.acts .warn{flex:1 1 100%;color:#fcd34d;font-size:12.5px;line-height:18px}.acts .back{border-style:dashed}
 .acts button{transition:opacity .15s .12s}.wait .acts button{opacity:.5}
-.hand{display:flex;gap:4px;overflow-x:auto;padding:3px}
-.hand img{height:96px}@media (hover:hover){.hand button:hover{transform:translateY(-3px);background:none}}
-.hand .can img{border-color:#e08a00;box-shadow:0 0 0 2px #e08a00}
-.me{font-weight:700}.me.zz{color:#fff;background:#4d6a3c;padding:0 7px}.me.hh{color:#fff;background:#2c5a7d;padding:0 7px}
 
-/* 電腦版：剩餘步數和按鈕排在同一列，輪到自己時地圖不會縮小 */
-@media (min-width:861px){.acts{min-height:44px}.acts .steps{flex:0 1 auto;line-height:1.3;margin-right:8px}}
-.lines .link{padding:0 4px;font-size:15px}
-@media (min-width:861px) and (max-height:800px){.nowbox{gap:3px;padding:4px 8px}.nowbox .floors button{min-height:32px}.ctrl>.floors button{min-height:34px}.where{gap:3px;margin-bottom:0}.where .mini{width:200px}.wtext{line-height:1.35}}
+/* 遊戲：玩家小框 */
+.pl{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:14px 8px;padding-top:6px}
+.p{display:grid;grid-template-columns:1fr 1fr;align-content:center;gap:1px 6px;min-width:0;min-height:112px;padding:6px;border-radius:12px;background:var(--deep);text-align:center}
+.p.you{border-color:#a78bfa;box-shadow:0 0 10px rgba(167,139,250,.55)}
+.p img{width:30px;height:30px;justify-self:end}
+.p b{grid-area:2/1/3/3;font-size:12.5px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.p .hp{grid-area:1/2;align-self:center;justify-self:start;font-size:19px;font-weight:800;color:var(--red);white-space:nowrap}
+.p .st{grid-area:3/1/4/3;display:flex;flex-wrap:wrap;justify-content:center;gap:1px 4px;font-size:12px;min-width:0}.p .tag{font-size:11px;padding:0 6px}
+.p.cur{border-color:var(--amber);box-shadow:0 0 0 2px var(--amber) inset}
+.p.z{background:#24361f}.p.out{opacity:.5;border-style:dashed}
 
 /* 對話框 */
-.veil{position:fixed;inset:0;background:rgba(20,26,23,.62);display:grid;place-items:center;padding:12px;z-index:30;overflow:auto}
-.dlg{overflow-anchor:none;background:var(--paper);border:4px solid var(--ink);padding:18px;width:min(620px,100%);display:grid;gap:12px;max-height:calc(100dvh - 24px);overflow:auto}
-.dlg.wide{width:min(900px,100%)}
-.dlg h2{font-size:24px}
+.veil{position:fixed;inset:0;background:rgba(0,0,0,.6);display:grid;place-items:center;padding:20px;z-index:200;overflow:auto}
+.dlg{overflow-anchor:none;background:linear-gradient(180deg,#2a234e,#1c1736);border:1px solid rgba(232,198,106,.28);border-radius:16px;padding:20px;width:min(360px,100%);display:grid;grid-template-columns:minmax(0,1fr);gap:12px;max-height:86vh;overflow:auto;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.dlg.wide{width:min(640px,100%)}.dlg.result{width:min(960px,100%)}
+.dlg h2{font-size:17.5px}.dlg h3{font-size:15px}.dlg.result h2{color:#fff3c4;font-size:30px;font-weight:800;text-align:center}
 .cards{display:flex;gap:8px;flex-wrap:wrap}
-.cards img{width:132px;border:2px solid var(--ink);border-radius:5px;display:block}
-.cards.big img{width:min(230px,42vw)}
+.cards img{width:132px;border:1px solid var(--ink);border-radius:8px;display:block}
+.cards.big img{width:min(230px,38vw)}
 .choice{display:flex;gap:8px;flex-wrap:wrap}
-.choice button.cardb img{width:104px;border:3px solid var(--line);border-radius:6px;display:block;opacity:.62}
+.choice button.cardb img{width:104px;border:3px solid var(--line);border-radius:8px;display:block;opacity:.62}
 .choice button.cardb.sel img{border-color:var(--green);opacity:1;box-shadow:0 0 0 3px var(--green)}
 .choice button.cardb.lock img{border-color:var(--red);opacity:1}
-.dlg .foot{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;position:sticky;bottom:-18px;background:var(--paper);padding:8px 0}
-.verdict{font:700 26px var(--serif)}.verdict.z{color:var(--red)}.verdict.h{color:#2c5a7d}
-.dlg label{display:flex;gap:8px;align-items:center}.dlg input[type=checkbox]{width:20px;height:20px;min-height:0}
+.dlg .foot{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:flex-end;position:sticky;bottom:-20px;background:#1c1736;margin-bottom:-20px;padding:2px 0 20px}
+.verdict{font:800 22px/normal var(--serif)}.verdict.z{color:var(--red)}.verdict.h{color:#7dd3fc}
+.dlg label{display:flex;gap:8px;align-items:center;font-size:14px}.dlg label{color:var(--muted)}.dlg label b{font-weight:400}.dlg input[type=checkbox]{width:18px;height:18px;flex:none}.dlg input:not([type=checkbox]){font-size:14px}
 .score{border-collapse:collapse;width:100%}.score td,.score th{border-bottom:1px solid var(--line);padding:6px 5px;text-align:left;vertical-align:top}
-.score .n{font:700 22px var(--serif)}.scroll{overflow-x:auto}
-#toasts{position:fixed;left:50%;top:58px;transform:translateX(-50%);display:grid;gap:6px;z-index:40;justify-items:center;pointer-events:none;width:min(92vw,460px)}
-.toast{background:var(--ink);color:#fff;padding:9px 15px;display:flex;gap:11px;align-items:center;border:2px solid #fff;animation:in .2s}
-.toast img{height:120px;border-radius:4px}.toast.bad{background:var(--red)}
-@keyframes in{from{opacity:0;transform:translateY(-8px)}}
+.score .n{font:700 20px/normal var(--serif)}.scroll{overflow-x:auto}
+#toasts{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;flex-direction:column;gap:8px;z-index:300;pointer-events:none;width:min(92vw,420px)}
+body.ingame #toasts{bottom:110px} /* 遊戲中往上移，不蓋住黏在底下的按鈕列 */
+.toast{background:#312e81;color:#fff;padding:10px 14px;display:flex;gap:11px;align-items:center;border:1px solid #a78bfa;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.4);animation:in .2s ease-out}
+.toast img{height:120px;border-radius:5px}.toast.bad{background:#881337;border-color:var(--red)}
+@keyframes in{from{opacity:0;transform:translateY(10px)}}
 
 @media (max-width:860px){
-  .game{display:flex;flex-direction:column;height:auto;min-height:100dvh;gap:6px;padding:6px}
-  .bar{position:sticky;top:0;z-index:5;gap:4px 10px;margin:-6px -6px 0}.game .bar h1{display:none}.rounds i{width:19px}
-  .side{display:contents}
-  .pl{order:1;display:flex;overflow-x:auto;max-height:none;padding:3px}
-  .p{width:178px}.p .st{min-height:20px}
-  .mapwrap{order:2;display:block}svg.map{height:auto;max-height:60dvh}.where{flex-direction:row;gap:10px;align-items:center;margin-bottom:4px}.where .mini{width:150px}.ctrl{width:auto;overflow:visible}.nowbox.mine{display:none}.floors button{flex:1}
-  /* 按鈕列黏在畫面下方，地圖再高也按得到 */
-  .dock,.dockr{display:contents}.dock.watching{display:contents}.acts{order:3;position:sticky;bottom:0;z-index:4;background:var(--bg);border-top:2px solid var(--ink);margin:0 -6px;padding:6px}
-  .dockr>.row,.hand{order:4}.minec{order:5}
-  .talk{order:6;height:340px;flex:none}
-  .minec img,.hand img{height:112px}.toast img{height:76px}
+  .wrap.roomv{grid-template-columns:minmax(0,1fr)}
+  .chatp{position:static;height:665px;min-height:0}
+  .bar{height:61px}.phase{flex-direction:column;align-items:flex-start;gap:3px}.bar .turn{line-height:18px;max-width:100%}.rounds i{line-height:18px}
+  .mecard{height:196px;flex-wrap:wrap;gap:6px 12px;align-content:center}.minec img{height:66px}.meinfo{flex:1 1 0}.hand{flex:1 1 100%}.hand img{height:86px}
+  .mapbody{display:block;height:auto}svg.map{height:auto;max-height:60dvh}.ctrl{width:auto;overflow:visible}.where{flex-direction:row;gap:10px;align-items:center}.where .mini{width:150px}.nowbox.mine{display:none}
+  .mapbody.whole{display:flex}.toast img{height:76px}
+  /* iPhone 點進小於 16px 的輸入框會自動放大整頁，手機上固定 16px */
+  input,.login-card input,.dlg input:not([type=checkbox]){font-size:16px}
 }
+@media (max-width:480px){.topbar{padding:10px}.topbar .ico{display:none}.topbar .chip{max-width:7em}}
