@@ -70,7 +70,7 @@ class Game {
   d6() { return 1 + Math.floor(this.rng() * 6); }
   shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(this.rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
   log(text, kind = '') { this.logs.push({ id: this.nextLog++, text, kind }); }
-  tell(p, text, extra) { this.logs.push({ id: this.nextLog++, text, kind: 'private', to: p.id, ...extra }); }
+  tell(p, text, extra) { if (extra && extra.peek) extra.peek.round = this.round; this.logs.push({ id: this.nextLog++, text, kind: 'private', to: p.id, ...extra }); }
   get cur() { return this.players[(this.first + this.turnIdx) % this.n]; }
   byId(id) { return this.players.find(p => p.id === id); }
   has(p, k) { return p.hand.find(c => c.k === k); }
@@ -686,17 +686,19 @@ class Game {
   }
   peek(p, t, extra = {}) {
     this.learn(p, t);
-    this.tell(p, `${t.name} 是${t.zombie ? '殭屍' : '人類'}`, { peek: { name: t.name, zombie: t.zombie, ...extra } });
+    this.tell(p, `${t.name} 是${t.zombie ? '殭屍' : '人類'}`, { peek: { id: t.id, name: t.name, zombie: t.zombie, ...extra } });
   }
   inspect(p, t) {
     const wasRevealed = t.revealed;
     this.peek(p, t, { mission: t.mission }); this.learn(t, p);
     if (!p.zombie && t.zombie) {
-      this.tell(t, `${p.name} 是人類，任務是「${MISSIONS[p.mission].name}」`, { peek: { name: p.name, zombie: false, mission: p.mission } });
+      this.tell(t, `${p.name} 是人類，任務是「${MISSIONS[p.mission].name}」`, { peek: { id: p.id, name: p.name, zombie: false, mission: p.mission } });
       if (!wasRevealed) this.reveal(t);
       return;
     }
-    if (wasRevealed) { this.tell(t, `${p.name} 是${p.zombie ? '殭屍' : '人類'}`, { peek: { name: p.name, zombie: p.zombie, mission: p.mission } }); return; }
+    if (wasRevealed) { this.tell(t, `${p.name} 是${p.zombie ? '殭屍' : '人類'}`, { peek: { id: p.id, name: p.name, zombie: p.zombie, mission: p.mission } }); return; }
+    // 對方會看到詢問視窗，這裡只留紀錄讓他之後能再看（quiet：不重複跳出）
+    this.tell(t, `${p.name} 是${p.zombie ? '殭屍' : '人類'}`, { quiet: 1, peek: { id: p.id, name: p.name, zombie: p.zombie, mission: p.mission } });
     const inf = p.king && this.round >= 5 && !t.zombie;
     this.ask(t, 'inspected', { from: p.name, zombie: p.zombie, mission: p.mission, infected: inf, antidote: inf && !!this.has(t, 'antidote') }, { use: true }, r => {
       if (!inf) return;
@@ -748,7 +750,7 @@ class Game {
       decks: [this.itemDeck.length, this.weaponDeck.length],
       players: this.players.map(p => ({
         id: p.id, name: p.name, seat: p.seat, role: p.role, revealed: p.revealed, out: p.out, hp: p.hp, maxHp: p.maxHp,
-        pos: p.out ? null : p.pos, cards: p.hand.length, poison: p.poison ? (p.poison.toxic ? 3 : 2) : 0,
+        pos: p.out ? null : p.pos, cards: p.hand.length + (q && q.kind === 'antidote' && q.pid === p.id ? 1 : 0), poison: p.poison ? (p.poison.toxic ? 3 : 2) : 0,
         skip: p.skipNext, now: p.now, next: p.next, king: (p.king && p.revealed) || end ? p.king : undefined,
         ritual: p.ritual, wall: p.wall,
         ...(end ? { zombie: p.zombie, mission: p.mission, infectedBy: p.infectedBy, hand: p.hand.map(c => c.k) } : {}),
@@ -756,6 +758,7 @@ class Game {
       me: me && {
         id: me.id, hand: me.hand, mission: me.mission, zombie: me.zombie, king: me.king, know: me.know, vaccine: me.vaccine,
         slayer: me.slayer, hUses: me.hUses, zUses: me.zUses, moved: me.moved, acted: me.acted, bites: me.bites,
+        peeks: this.logs.filter(l => l.peek && l.to === pid).map(l => l.peek),
         kingOut: this.kingOut, legal: this.legal(me),
         undo: me === this.cur && !q && !end && this.undos.length ? this.undos[this.undos.length - 1].label : null,
       },

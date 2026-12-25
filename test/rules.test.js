@@ -248,3 +248,11 @@ test('公開動作路線：移動、對象、拿取，收回時一起拿掉，�
   assert.throws(() => g.act('a', { type: 'take', cell: from })); assert.equal(last().ev.length, 2);
   g.act('a', { type: 'end' }); assert.equal(g.view('b').trails.length, 2); assert.equal(last().id, 'b');
 });
+test('查看結果：之後可以再看，只有自己看得到', () => {
+  let g = setup(); let [i] = g.give('a', 'viewer'); g.give('b', 'knife');
+  g.act('a', { type: 'use', card: i, target: 'b' });
+  assert.deepEqual(g.view('a').me.peeks, [{ id: 'b', name: 'B', zombie: false, hand: ['knife'], mission: 1, round: 5 }]);
+  for (const o of ['b', 'c', 'd']) { assert.deepEqual(g.view(o).me.peeks, []); assert.ok(!g.view(o).logs.some(l => l.peek)); }
+  g = setup(); [i] = g.give('a', 'inspect'); g.act('a', { type: 'use', card: i, target: 'b' });
+  assert.equal(g.view('b').me.peeks[0].id, 'a'); assert.ok(g.view('b').logs.some(l => l.quiet)); assert.equal(g.pending.kind, 'inspected');
+});

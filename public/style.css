@@ -120,7 +120,7 @@ svg .turnring{fill:none;stroke:#f0a020;stroke-width:8;animation:pulse 1.4s infin
 .nowbox ol{margin:0;padding-left:18px;font-size:15px;overflow-wrap:anywhere}.nowbox .floors{margin:0}.nowbox .w-sel b{color:#a34f00}
 .tr-move,.tr-to,.tr-at{fill:none;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}.tr-move{stroke:#d9730d}.tr-to{stroke:#c02a1a}.tr-at{stroke:#d9730d}.d-cur{fill:#ffb020;stroke:var(--ink);stroke-width:14;pointer-events:none}
 .side{display:flex;flex-direction:column;min-height:0;gap:8px}
-.pl{display:grid;gap:4px;overflow:auto;flex:0 1 auto;max-height:58%}
+.pl{display:grid;grid-auto-rows:max-content;gap:4px;overflow:auto;flex:0 1 auto;max-height:62%}
 .p{display:grid;grid-template-columns:42px 1fr auto;gap:0 8px;align-items:center;background:var(--paper);border:2px solid var(--line);padding:4px 7px 4px 4px;text-align:left;font-weight:400;min-height:0;width:100%;flex:none}
 .p img{width:42px;height:42px;grid-row:1/3}
 .p.cur{border-color:#e08a00;box-shadow:0 0 0 2px #e08a00}
@@ -153,6 +153,11 @@ svg .turnring{fill:none;stroke:#f0a020;stroke-width:8;animation:pulse 1.4s infin
 .hand img{height:96px}@media (hover:hover){.hand button:hover{transform:translateY(-3px);background:none}}
 .hand .can img{border-color:#e08a00;box-shadow:0 0 0 2px #e08a00}
 .me{font-weight:700}.me.zz{color:#fff;background:#4d6a3c;padding:0 7px}.me.hh{color:#fff;background:#2c5a7d;padding:0 7px}
+
+/* 電腦版：剩餘步數和按鈕排在同一列，輪到自己時地圖不會縮小 */
+@media (min-width:861px){.acts{min-height:44px}.acts .steps{flex:0 1 auto;line-height:1.3;margin-right:8px}}
+.lines .link{padding:0 4px;font-size:15px}
+@media (min-width:861px) and (max-height:800px){.nowbox{gap:3px;padding:4px 8px}.nowbox .floors button{min-height:32px}.ctrl>.floors button{min-height:34px}.where{gap:3px;margin-bottom:0}.where .mini{width:200px}.wtext{line-height:1.35}}
 
 /* 對話框 */
 .veil{position:fixed;inset:0;background:rgba(20,26,23,.62);display:grid;place-items:center;padding:12px;z-index:30;overflow:auto}

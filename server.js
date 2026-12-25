@@ -118,7 +118,8 @@ class Room {
   clock() {
     const g = this.game;
     if (!g || g.over) { this.deadline = 0; return; }
-    const q = g.pending, key = `${this.gameNo}:${g.turnNo}:${q ? q.id : ''}`;
+    // 抽到病毒的詢問不能讓別人發現：時間照原本的回合繼續倒數，不另外計時
+    const q = g.pending && g.pending.kind !== 'antidote' ? g.pending : null, key = `${this.gameNo}:${g.turnNo}:${q ? q.id : ''}`;
     if (key === this.key) return;
     const now = Date.now(), turn = `${this.gameNo}:${g.turnNo}`;
     if (this.turnKey !== turn) { this.turnKey = turn; this.left = this.turnSec * 1000; }
