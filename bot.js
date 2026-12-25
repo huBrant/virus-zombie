@@ -10,21 +10,21 @@ function wants(v) { // 自己任務需要的物品
   const m = v.me.mission;
   if (MISSIONS[m].need) return MISSIONS[m].need;
   if (m === 4) return ['map1', 'map2', 'map3'];
-  if (m === 5 || m === 15) return ['antidote'];
-  if (m === 14) return ['circle'];
-  if (m === 12) return Object.keys(CARDS).filter(isTask);
+  if (m === 5 || m === 12) return ['antidote'];
+  if (m === 11) return ['circle'];
+  if (m === 9) return Object.keys(CARDS).filter(isTask);
   return [];
 }
-// 可以拿去交易的任務物品：自己用不到的，或同樣的第 2 張（任務 14 的鐵籠 2 張都有用）
-function useless(v, c, w) { return isTask(c.k) && (!w.includes(c.k) || (v.me.mission !== 14 && v.me.hand.find(o => o.k === c.k) !== c)); }
+// 可以拿去交易的任務物品：自己用不到的，或同樣的第 2 張（任務 11 的鐵籠 2 張都有用）
+function useless(v, c, w) { return isTask(c.k) && (!w.includes(c.k) || (v.me.mission !== 11 && v.me.hand.find(o => o.k === c.k) !== c)); }
 function exitGoals(v) { // 現在可以前往的出口
   const m = v.me.mission, has = k => v.me.hand.some(c => c.k === k), D = MISSIONS[m];
   if (D.need) { const n = D.need.filter(has).length; return n === D.need.length ? { exits: D.exits } : null; }
   const maps = Object.keys(MAP_SPOTS).filter(has);
   if (m === 4 && maps.length > 1) { const s = maps.flatMap(k => MAP_SPOTS[k]); return { exits: s.filter((x, i) => s.indexOf(x) !== i) }; }
   if (m === 5 && (v.me.kingOut || v.me.vaccine)) return { exits: ['gate'] };
-  if (m === 12 && new Set(v.me.hand.filter(c => isTask(c.k)).map(c => c.k)).size >= 3) return { exits: ['duct'] };
-  if (m === 13 && v.me.slayer) return { exits: ['gate'] };
+  if (m === 9 && new Set(v.me.hand.filter(c => isTask(c.k)).map(c => c.k)).size >= 3) return { exits: ['duct'] };
+  if (m === 10 && v.me.slayer) return { exits: ['gate'] };
   return null;
 }
 // 走到最近目標的步數；avoid 是要繞開的格子（捕獸夾）
@@ -150,22 +150,22 @@ function decide(v) {
     if (me.revealed && L.ability && L.ability.players) { const t = L.ability.players.filter(id => !foe(id)); if (t.length) return { type: 'ability', target: pick(t) }; }
     if (!me.revealed && L.flip && v.round >= 7) return { type: 'reveal' };
   } else {
-    // 任務 15 要留著解毒劑：血量撐得到停留完就先不解毒
-    const hold = v.me.mission === 15 && v.me.hand.filter(c => c.k === 'antidote').length === 1 && me.hp > me.poison * (MISSIONS[15].stay - v.me.lab);
+    // 任務 12 要留著解毒劑：血量撐得到停留完就先不解毒
+    const hold = v.me.mission === 12 && v.me.hand.filter(c => c.k === 'antidote').length === 1 && me.hp > me.poison * (MISSIONS[12].stay - v.me.lab);
     if (me.poison && card('antidote') && !hold) return { type: 'use', card: card('antidote').id };
     if (me.poison && me.role === 'alchemist' && L.ability) return { type: 'ability' };
     if (me.hp <= 5 && card('medkit')) return { type: 'use', card: card('medkit').id };
     if (me.role === 'doctor' && L.ability && L.ability.players.includes(me.id) && me.hp <= 4) return { type: 'ability', target: me.id };
-    if (v.me.mission === 14 && card('circle')) { const t = L.cards[card('circle').id].players; if (t.length) return { type: 'use', card: card('circle').id, target: pick(t) }; }
+    if (v.me.mission === 11 && card('circle')) { const t = L.cards[card('circle').id].players; if (t.length) return { type: 'use', card: card('circle').id, target: pick(t) }; }
     // 警察的電擊和鐵籠共用次數，要用鐵籠關喪屍的人就不電擊
-    if (['priest', 'mage', 'detective'].includes(me.role) && L.ability && !(me.role === 'priest' && v.me.mission === 14)) {
+    if (['priest', 'mage', 'detective'].includes(me.role) && L.ability && !(me.role === 'priest' && v.me.mission === 11)) {
       const t = L.ability.players.filter(id => (me.role === 'detective' ? !foe(id) : foe(id)));
       if (t.length && !(me.role === 'mage' && P(t[0]).next.slow)) return { type: 'ability', target: pick(t) };
     }
     for (const k of ['viewer', 'inspect']) { const c = card(k); if (c) { const t = L.cards[c.id].players.filter(id => !foe(id)); if (t.length) return { type: 'use', card: c.id, target: pick(t) }; } }
     for (const k of ['web', 'needle', 'circle']) {
       const c = card(k);
-      if (c && !(k === 'circle' && v.me.mission === 12)) { const t = L.cards[c.id].players.filter(id => P(id).revealed && !P(id).next.web && !P(id).next.stun); if (t.length) return { type: 'use', card: c.id, target: t[0] }; }
+      if (c && !(k === 'circle' && v.me.mission === 9)) { const t = L.cards[c.id].players.filter(id => P(id).revealed && !P(id).next.web && !P(id).next.stun); if (t.length) return { type: 'use', card: c.id, target: t[0] }; }
     }
     // 攻擊已知的喪屍
     let shot = null;
@@ -190,10 +190,10 @@ function decide(v) {
   let goals = [], sure = false;
   if (z && (me.revealed || v.round >= 5)) goals = people.filter(p => !foe(p.id)).flatMap(p => adj(p.pos));
   if (!goals.length && g && v.round >= 3) goals = g.exits.flatMap(e => M.exits[e].cells);
-  // 任務 15：有解毒劑就去實驗室，到了就待著
-  if (!goals.length && !z && v.me.mission === 15 && v.me.hand.some(c => c.k === 'antidote')) goals = LAB;
-  // 任務 14：拿著鐵籠就去找還能關的喪屍；關住後守在旁邊，等他跳過回合把鐵籠撿回來
-  if (!goals.length && !z && v.me.mission === 14 && v.me.cages < 2) {
+  // 任務 12：有解毒劑就去實驗室，到了就待著
+  if (!goals.length && !z && v.me.mission === 12 && v.me.hand.some(c => c.k === 'antidote')) goals = LAB;
+  // 任務 11：拿著鐵籠就去找還能關的喪屍；關住後守在旁邊，等他跳過回合把鐵籠撿回來
+  if (!goals.length && !z && v.me.mission === 11 && v.me.cages < 2) {
     if (v.me.hand.some(c => c.k === 'circle')) goals = people.filter(p => p.revealed && !p.skip && p.trapped < 2).flatMap(p => adj(p.pos));
     else if (v.me.cages && v.circles.length) goals = v.circles.flatMap(adj);
   }
@@ -204,7 +204,7 @@ function decide(v) {
   }
   sure = goals.length > 0;
   if (!goals.length && !me.revealed) goals = [...v.markers, ...v.piles.map(p => p[0])];
-  if (!goals.length && v.me.mission === 13 && !z) goals = people.filter(p => foe(p.id)).map(p => p.pos);
+  if (!goals.length && v.me.mission === 10 && !z) goals = people.filter(p => foe(p.id)).map(p => p.pos);
   if (!goals.length && spare && !v.me.acted) goals = people.filter(p => !foe(p.id) && !p.revealed).flatMap(p => adj(p.pos));
   if (!goals.length) goals = [pick(M.starts)];
   // 路被繩索封住、要繞很遠：走到那扇門旁邊拆掉。任務要用繩索的人看到也會去收

@@ -28,7 +28,7 @@ const SETUP = {
   6: { virus: 2, antidote: 2, deal: 2, items: 26, weapons: 4 },
   7: { virus: 3, antidote: 2, deal: 2, items: 25, weapons: 3 },
 };
-// 任務編號和規則書、任務牌一致（7、9、11 已刪除）。ride：一定要載人，4 步內要有其他人類才逃得出去
+// 任務編號和規則書、任務牌一致。ride：一定要載人，4 步內要有其他人類才逃得出去
 const MISSIONS = {
   1: { name: '垂降逃生', need: ['rope'], exits: ['heli'] },
   2: { name: '喪屍王' },
@@ -36,12 +36,12 @@ const MISSIONS = {
   4: { name: '密道' },
   5: { name: '終結病毒' },
   6: { name: '啟動直升機', need: ['gold'], exits: ['heli'], ride: '啟動直升機載人逃出' },
-  8: { name: '垂降下水道', need: ['rope', 'hook'], exits: ['sewer'] },
-  10: { name: '砸開大門', need: ['gloves', 'hammer'], exits: ['gate'] },
-  12: { name: '物資收藏家' },
-  13: { name: '喪屍殺手' },
-  14: { name: '喪屍捕手' },
-  15: { name: '人類希望', stay: 5 }, // stay：要在實驗室連續停留幾回合
+  7: { name: '垂降下水道', need: ['rope', 'hook'], exits: ['sewer'] },
+  8: { name: '砸開大門', need: ['gloves', 'hammer'], exits: ['gate'] },
+  9: { name: '物資收藏家' },
+  10: { name: '喪屍殺手' },
+  11: { name: '喪屍捕手' },
+  12: { name: '人類希望', stay: 5 }, // stay：要在實驗室連續停留幾回合
 };
 const MAP_SPOTS = { map1: ['sewer', 'attic'], map2: ['sewer', 'cellar'], map3: ['attic', 'cellar'] };
 const RANGE = { knife: 1, pistol: 5, shotgun: 7, sniper: 10 };

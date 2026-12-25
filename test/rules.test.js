@@ -9,7 +9,7 @@ const { MISSIONS, MAP_SPOTS, SETUP } = require('../data');
 function setup(n = 4, round = 5) {
   const g = new Game(Array.from({ length: n }, (_, i) => ({ id: 'abcdefg'[i], name: 'ABCDEFG'[i] })));
   g.first = 0; g.turnIdx = 0; g.round = round; g.pending = null; g.over = null;
-  const roles = ['doctor', 'messenger', 'locksmith', 'merchant', 'hunter', 'guard', 'mage'], ms = [3, 1, 2, 10, 5, 13, 8];
+  const roles = ['doctor', 'messenger', 'locksmith', 'merchant', 'hunter', 'guard', 'mage'], ms = [3, 1, 2, 8, 5, 10, 7];
   g.players.forEach((p, i) => Object.assign(p, { role: roles[i], mission: ms[i], king: ms[i] === 2, zombie: ms[i] === 2, hand: [], pos: M.at(2, i, 2), moved: false, acted: false, hUses: 2, zUses: 2, now: { bonus: 0, slow: 0 }, next: { bonus: 0, slow: 0 } }));
   g.dice = []; g.d6 = () => { assert.ok(g.dice.length, '骰子用完'); return g.dice.shift(); };
   g.traps.clear();
@@ -129,13 +129,13 @@ test('任務逃出：4 步內的人類跟著逃，積分正確', () => {
   assert.deepEqual(g.over.rows.map(r => r.score), [13, 4, 0, 0]); assert.ok(g.over.rows[0].titles.includes('逃脫王'));
 });
 test('第 4 輪以前不能逃出；少 1 樣物品不能逃出，也沒有硬闖', () => {
-  let g = setup(4, 4); g.P.a.mission = 10; g.give('a', 'gloves', 'hammer'); at(g, 'a', 1, 8); assert.equal(g.legal(g.P.a).mission, null);
-  g = setup(); g.P.a.mission = 10; const [c] = g.give('a', 'gloves'); at(g, 'a', 1, 8); assert.equal(g.legal(g.P.a).mission, null);
+  let g = setup(4, 4); g.P.a.mission = 8; g.give('a', 'gloves', 'hammer'); at(g, 'a', 1, 8); assert.equal(g.legal(g.P.a).mission, null);
+  g = setup(); g.P.a.mission = 8; const [c] = g.give('a', 'gloves'); at(g, 'a', 1, 8); assert.equal(g.legal(g.P.a).mission, null);
   assert.throws(() => g.act('a', { type: 'break', exit: 'gate', card: c }), /無效的指令/);
 });
 test('每張任務：物品和出口都要對', () => {
-  const cases = { 1: [['rope'], 'heli'], 3: [['silver'], 'garage'], 4: [['map1', 'map2'], 'sewer'], 6: [['gold'], 'heli'], 8: [['rope', 'hook'], 'sewer'], 10: [['gloves', 'hammer'], 'gate'], 12: [['circle', 'map1', 'map2'], 'duct'] };
-  assert.deepEqual(Object.keys(MISSIONS).map(Number), [1, 2, 3, 4, 5, 6, 8, 10, 12, 13, 14, 15]);
+  const cases = { 1: [['rope'], 'heli'], 3: [['silver'], 'garage'], 4: [['map1', 'map2'], 'sewer'], 6: [['gold'], 'heli'], 7: [['rope', 'hook'], 'sewer'], 8: [['gloves', 'hammer'], 'gate'], 9: [['circle', 'map1', 'map2'], 'duct'] };
+  assert.deepEqual(Object.keys(MISSIONS).map(Number), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
   for (const [m, [need, exit]] of Object.entries(cases)) for (const e of Object.keys(M.exits)) for (const cut of [0, 1]) {
     const g = setup(), a = g.P.a, cell = M.exits[e].cells[0]; a.mission = +m; a.pos = cell; g.P.b.pos = M.neighbors(cell)[0];
     g.give('a', ...need.slice(cut), 'sniper', 'shotgun'); const x = g.legal(a).mission;
@@ -197,7 +197,7 @@ test('鎖匠：開鎖多拿 1 次不算行動，鎖死不能帶頭逃出和交�
   assert.deepEqual(g.legal(a).takes, []); assert.throws(() => g.act('a', { type: 'take', cell: near[2] }));
   g.act('a', { type: 'ability' }); assert.ok(g.legal(a).takes.includes(near[2])); assert.deepEqual(g.legal(a).weapons, {}, '只多拿取，不能多攻擊');
   g.act('a', { type: 'undo' }); assert.equal(a.hUses, 1); g.act('a', { type: 'ability' }); g.act('a', { type: 'end' }); g.turn('a'); a.extra = 0;
-  const z = setup(); z.turn('c'); z.P.c.role = 'locksmith'; z.P.c.zUses = 1; z.reveal(z.P.c); at(z, 'c', 1, 4); at(z, 'd', 1, 7); at(z, 'a', 1, 8); at(z, 'b', 10, 0); z.P.d.mission = 10; const [k] = z.give('d', 'gloves', 'hammer');
+  const z = setup(); z.turn('c'); z.P.c.role = 'locksmith'; z.P.c.zUses = 1; z.reveal(z.P.c); at(z, 'c', 1, 4); at(z, 'd', 1, 7); at(z, 'a', 1, 8); at(z, 'b', 10, 0); z.P.d.mission = 8; const [k] = z.give('d', 'gloves', 'hammer');
   z.act('c', { type: 'ability', target: 'd' }); assert.equal(z.legal(z.P.c).ability, null); z.act('c', { type: 'end' });
   const L = z.legal(z.P.d); assert.equal(L.mission, null); assert.deepEqual(L.trade, []); assert.throws(() => z.act('d', { type: 'trade', target: 'a', cards: [k] }));
   z.act('d', { type: 'end' }); z.act('a', { type: 'end' }); z.act('b', { type: 'end' }); z.act('c', { type: 'end' }); assert.ok(z.legal(z.P.d).mission, '只影響 1 個回合');
@@ -214,7 +214,7 @@ test('咬到未現身的喪屍：擲出 1 對方也要現身；咬人類擲出 1
   g.act('c', { type: 'bite', target: 'b' }); assert.equal(g.P.b.revealed, false); assert.equal(g.P.b.hp, 7);
 });
 test('喪屍殺手 4 人局立刻逃出；前 4 輪打死要等第 5 輪', () => {
-  const g = setup(4, 4); g.P.a.mission = 13; g.P.c.king = false; g.P.c.mission = 8; g.P.c.hp = 1; const [c] = g.give('a', 'pistol'); g.dice = [3];
+  const g = setup(4, 4); g.P.a.mission = 10; g.P.c.king = false; g.P.c.mission = 7; g.P.c.hp = 1; const [c] = g.give('a', 'pistol'); g.dice = [3];
   g.act('a', { type: 'attack', card: c, target: 'c' }); g.ans({}); assert.ok(g.P.c.out && !g.over);
   for (const p of ['a', 'b', 'd']) g.act(p, { type: 'end' });
   assert.equal(g.over.winner, 'human'); assert.equal(g.over.rows[0].score, 9 + 1 * 2 + 3);
@@ -314,7 +314,7 @@ test('查看結果：之後可以再看，只有自己看得到', () => {
 
 // a 用鐵籠關住 c，等 c 跳過回合後撿回來，再關 1 次（who）
 function cage(n, round, who = 'c') {
-  const g = setup(n, round); g.P.a.mission = 14; for (const p of ['c', 'd']) Object.assign(g.P[p], { zombie: true, revealed: true, king: p === 'c' });
+  const g = setup(n, round); g.P.a.mission = 11; for (const p of ['c', 'd']) Object.assign(g.P[p], { zombie: true, revealed: true, king: p === 'c' });
   at(g, 'a', 3, 2); at(g, 'c', 4, 2); at(g, 'd', 3, 3); const [k] = g.give('a', 'circle');
   g.act('a', { type: 'use', card: k, target: 'c' }); assert.equal(g.P.a.cages, 1); assert.ok(!g.over, '只關 1 次還不算'); assert.ok(!(g.legal(g.P.a).cards[k] || {}).players?.includes('c'));
   g.give('a', 'circle'); g.turn('a'); assert.deepEqual(g.legal(g.P.a).cards[g.P.a.hand[0].id].players, ['d'], '正被困住的不能再關'); g.P.a.hand = [];
@@ -331,17 +331,17 @@ test('喪屍捕手 6～7 人局也立刻逃出，不用走到大門；同一隻�
   for (const n of [6, 7]) { ({ g, again } = cage(n, 5)); again(); assert.equal(g.over.winner, 'human'); }
   ({ g, again } = cage(6, 4)); again(); assert.ok(!g.over); g.P.c.skipNext = false; g.turn('a'); g.give('a', 'circle'); assert.deepEqual(g.legal(g.P.a).cards[g.P.a.hand[0].id].players, ['d'], '同一隻最多 2 次');
   g.round = 5; g.P.a.zombie = true; g.startTurn(); assert.ok(!g.over); g.P.a.zombie = false; g.turn('a'); g.startTurn(); assert.equal(g.over.winner, 'human');
-  g = setup(4, 5); Object.assign(g.P.a, { mission: 14, role: 'priest' }); g.reveal(g.P.c); at(g, 'a', 3, 2); at(g, 'c', 4, 2); g.act('a', { type: 'ability', target: 'c' }); assert.equal(g.P.c.trapped, 1); assert.equal(g.P.a.cages, 0); g.P.c.skipNext = false; g.turn('a'); assert.equal(g.legal(g.P.a).ability, null, '被困過的，電擊無效');
+  g = setup(4, 5); Object.assign(g.P.a, { mission: 11, role: 'priest' }); g.reveal(g.P.c); at(g, 'a', 3, 2); at(g, 'c', 4, 2); g.act('a', { type: 'ability', target: 'c' }); assert.equal(g.P.c.trapped, 1); assert.equal(g.P.a.cages, 0); g.P.c.skipNext = false; g.turn('a'); assert.equal(g.legal(g.P.a).ability, null, '被困過的，電擊無效');
 });
 test('人類希望：帶解毒劑在實驗室連續停留 5 回合就逃出；離開、失去解毒劑重新算；4～5 人局不發', () => {
-  const start = () => { const g = setup(6, 5); g.P.a.mission = 15; g.give('a', 'antidote'); at(g, 'a', 3, 3, 4); return g; };
+  const start = () => { const g = setup(6, 5); g.P.a.mission = 12; g.give('a', 'antidote'); at(g, 'a', 3, 3, 4); return g; };
   const stay = (g, n) => { for (let i = 0; i < n; i++) { g.turn('a'); g.act('a', { type: 'end' }); } };
   let g = start(); stay(g, 4); assert.equal(g.P.a.lab, 4); assert.ok(!g.over); assert.equal(g.view('b').me.lab, 0); stay(g, 1); assert.equal(g.over.winner, 'human');
   g = start(); stay(g, 4); at(g, 'a', 8, 4, 4); stay(g, 1); assert.equal(g.P.a.lab, 0); at(g, 'a', 3, 3, 4); stay(g, 4); assert.ok(!g.over, '離開過要重新算');
   g = start(); stay(g, 4); const kept = g.P.a.hand.splice(0); stay(g, 1); assert.equal(g.P.a.lab, 0); g.P.a.hand.push(...kept); stay(g, 4); assert.ok(!g.over, '沒有解毒劑不算');
   g = start(); stay(g, 4); g.P.a.zombie = true; stay(g, 1); assert.ok(!g.over, '變成喪屍就作廢');
   g = start(); g.round = 4; stay(g, 5); assert.ok(!g.over, '第 5 輪起才能逃出'); g.round = 5; stay(g, 1); assert.equal(g.over.winner, 'human');
-  for (let i = 0; i < 60; i++) assert.ok(!new Game(['a', 'b', 'c', 'd', 'e'].map(id => ({ id, name: id }))).players.some(p => p.mission === 5 || p.mission === 15));
+  for (let i = 0; i < 60; i++) assert.ok(!new Game(['a', 'b', 'c', 'd', 'e'].map(id => ({ id, name: id }))).players.some(p => p.mission === 5 || p.mission === 12));
 });
 test('鐵籠、繩索、手套各有 2 張，物品標誌和物品牌一樣多', () => {
   for (const n of [4, 5, 6, 7]) for (let i = 0; i < 20; i++) {

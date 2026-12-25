@@ -34,7 +34,7 @@ class Game {
     rest.push(...many('virus', cfg.virus));
     this.shuffle(tools);
     const roles = this.shuffle(Object.keys(ROLES));
-    const pool = Object.keys(MISSIONS).map(Number).filter(m => m !== 2 && (this.n >= 6 || (m !== 5 && m !== 15)));
+    const pool = Object.keys(MISSIONS).map(Number).filter(m => m !== 2 && (this.n >= 6 || (m !== 5 && m !== 12)));
     const missions = this.shuffle([2, ...this.shuffle(pool).slice(0, this.n - 1)]);
     const cellsAt = this.shuffle([...M.starts]);
     this.players = players.map((p, i) => ({
@@ -120,13 +120,13 @@ class Game {
     }
     this.instantEscape(p);
   }
-  // 任務 13 打死 1 隻喪屍、任務 14 用鐵籠關住喪屍 2 次，算是做到了
-  hunted(p) { return this.human(p) && ((p.mission === 13 && p.slayer) || (p.mission === 14 && p.cages >= 2)); }
-  labReady(p) { return p.mission === 15 && this.human(p) && !!this.has(p, 'antidote') && M.cells[p.pos].room === '實驗室'; }
+  // 任務 10 打死 1 隻喪屍、任務 11 用鐵籠關住喪屍 2 次，算是做到了
+  hunted(p) { return this.human(p) && ((p.mission === 10 && p.slayer) || (p.mission === 11 && p.cages >= 2)); }
+  labReady(p) { return p.mission === 12 && this.human(p) && !!this.has(p, 'antidote') && M.cells[p.pos].room === '實驗室'; }
   // 離開實驗室或失去解毒劑，停留的回合就重新算
   checkLab() { for (const p of this.players) if (p.lab && !this.labReady(p)) p.lab = 0; }
-  // 任務 14、4～5 人局的任務 13：做到就立刻逃出，不用走到出口
-  instantEscape(p) { if ((this.n <= 5 || p.mission === 14) && this.round >= 5 && !p.now.lock && this.hunted(p)) this.escape(p); }
+  // 任務 11、4～5 人局的任務 10：做到就立刻逃出，不用走到出口
+  instantEscape(p) { if ((this.n <= 5 || p.mission === 11) && this.round >= 5 && !p.now.lock && this.hunted(p)) this.escape(p); }
   releaseCircles(p) {
     for (const c of this.circles.filter(c => c.victim === p.id)) this.drop(c.cell, [c.card]);
     this.circles = this.circles.filter(c => c.victim !== p.id);
@@ -154,9 +154,9 @@ class Game {
         else this.turnByBite(p, this.byId(p.poison.by), '毒發');
       }
     }
-    if (this.labReady(p)) { // 任務 15：在實驗室結束自己的回合才算停留 1 回合，連續 5 回合就逃出
+    if (this.labReady(p)) { // 任務 12：在實驗室結束自己的回合才算停留 1 回合，連續 5 回合就逃出
       p.lab++;
-      if (p.lab >= MISSIONS[15].stay && this.round >= 5 && !p.now.lock) return this.escape(p);
+      if (p.lab >= MISSIONS[12].stay && this.round >= 5 && !p.now.lock) return this.escape(p);
       this.tell(p, `你帶著解毒劑在實驗室停留了 ${p.lab} 回合`);
     }
     this.nextTurn();
@@ -382,8 +382,8 @@ class Game {
         return null;
       }
       case 5: return near('gate') && (this.kingOut || p.vaccine) ? E : null;
-      case 12: return near('duct') && new Set(p.hand.filter(c => isTask(c.k)).map(c => c.k)).size >= 3 ? E : null;
-      case 13: return this.n >= 6 && this.hunted(p) && near('gate') ? E : null;
+      case 9: return near('duct') && new Set(p.hand.filter(c => isTask(c.k)).map(c => c.k)).size >= 3 ? E : null;
+      case 10: return this.n >= 6 && this.hunted(p) && near('gate') ? E : null;
     }
     if (!m.need || !m.need.every(has) || !m.exits.some(near)) return null;
     if (!m.ride || !E) return E;
