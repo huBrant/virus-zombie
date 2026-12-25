@@ -404,7 +404,7 @@ function whyNot(c) {
 }
 const status = p => [
   p.out && ['出局', ''], p.revealed && !p.out && [p.king ? '喪屍王' : '喪屍', 'r'], p.poison && [`中毒 −${p.poison}`, 'r'], p.skip && ['下一回合跳過', 'y'],
-  ...['now', 'next'].filter(k => k === 'next' || p.id === G().current).flatMap(k => { const e = p[k], t = k === 'next' ? '下一回合' : ''; return [e.web && [t + '蛛網', 'y'], e.stun && [t + '不能移動', 'y'], e.curse && [t + '最多 3 步', 'y'], e.slow && [`${t}移動 −${e.slow}`, 'y'], e.lock && [t + '不能帶頭逃出、交易', 'y'], e.bonus && [`${t}移動 +${e.bonus}`, 'g']]; }),
+  ...['now', 'next'].filter(k => k === 'next' || p.id === G().current).flatMap(k => { const e = p[k], t = k === 'next' ? '下一回合' : ''; return [e.web && [t + '蛛網', 'y'], e.stun && [t + '不能移動', 'y'], e.curse && [t + '最多 3 步', 'y'], e.slow && [`${t}移動 −${e.slow}`, 'y'], e.lock && ['鎖死：不能交易、帶頭逃出', 'y'], e.bonus && [`${t}移動 +${e.bonus}`, 'g']]; }),
   p.ritual && ['儀式 1/2', 'g'], (p.wall.wallA || p.wall.wallB) && ['裂牆 1/2', 'g'],
 ].filter(Boolean);
 function players() {
