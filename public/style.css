@@ -22,34 +22,45 @@ a{color:#a78bfa}
 .tag{display:inline-block;background:var(--deep);border:1px solid var(--line);color:var(--text);font-size:12px;padding:1px 8px;border-radius:999px;white-space:nowrap}
 .tag.r{border-color:var(--red);color:#fda4af}.tag.g{border-color:var(--green);color:#a7f3d0}.tag.y{border-color:var(--amber);color:var(--amber)}
 
-/* 背景：大廳、房間與遊戲是月夜，登入與選擇遊戲是晝夜交界 */
+/* 背景：大廳、房間與遊戲是月夜，登入與選擇遊戲是桌遊聚會的圖 */
 body{background:radial-gradient(1px 1px at 12% 18%,#fff8,transparent 60%),radial-gradient(1px 1px at 72% 12%,#fff9,transparent 60%),radial-gradient(1.5px 1.5px at 40% 30%,#fff6,transparent 60%),radial-gradient(1px 1px at 88% 40%,#fff7,transparent 60%),radial-gradient(1px 1px at 25% 65%,#fff5,transparent 60%),radial-gradient(1.5px 1.5px at 60% 80%,#fff5,transparent 60%),radial-gradient(ellipse at 80% -10%,#3b2f7a 0%,transparent 55%),linear-gradient(180deg,#0c0a1f 0%,#15112e 60%,#0e0b20 100%) #0c0a1f;background-attachment:fixed}
-body.dusk{background-color:#0d0b26;background-attachment:fixed;background-image:
-  radial-gradient(1.2px 1.2px at 10% 34%,#fffd,transparent 60%),radial-gradient(1px 1px at 18% 60%,#fffb,transparent 60%),radial-gradient(1.5px 1.5px at 6% 72%,#fffc,transparent 60%),
-  radial-gradient(1px 1px at 30% 82%,#fff9,transparent 60%),radial-gradient(1.2px 1.2px at 22% 44%,#fffa,transparent 60%),radial-gradient(1px 1px at 44% 92%,#fff8,transparent 60%),radial-gradient(1.2px 1.2px at 12% 90%,#fffb,transparent 60%),
-  radial-gradient(ellipse 40% 45% at 62% 60%,rgba(255,170,110,.3),transparent 70%),radial-gradient(circle at 86% 14%,rgba(255,247,200,.9) 0,rgba(255,247,200,.35) 7%,transparent 22%),
-  linear-gradient(to top right,#0d0b26 0%,#3a2d78 28%,#9467b5 42%,#f6a07c 50%,#ffe2a8 58%,#b5e1fa 72%,#74c3f0 100%)}
-body.dusk::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(180deg,rgba(16,12,40,.42),rgba(16,12,40,.52));backdrop-filter:blur(3px)}
+body.photo{background:#2a1d14}
+body.photo::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:url(/img/bg-login.webp) center/cover no-repeat}
+body.veiled::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(180deg,rgba(16,12,40,.42),rgba(16,12,40,.52));-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)} /* 選擇遊戲：同一張圖蓋一層深色薄紗 */
 .hero{display:block;width:100%;overflow:hidden;line-height:0}.hero svg{width:100%;height:140px;display:block}
 .v-login{min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:20px}
-.login-card{width:100%;max-width:380px;padding:0 26px 26px;border-radius:18px;overflow:hidden;border:1px solid rgba(255,220,160,.55);background:linear-gradient(to top right,rgba(26,21,52,.93) 0%,rgba(92,66,130,.88) 55%,rgba(64,86,148,.86) 100%);box-shadow:0 14px 40px rgba(10,8,30,.45),inset 0 0 0 1px rgba(255,255,255,.06);backdrop-filter:blur(6px)}
-.login-card .hero{width:auto;margin:0 -26px 14px;border-bottom:1px solid rgba(255,220,160,.4)}.login-card .hero svg{height:150px}
-.login-card h1{margin:6px 0;font-size:22px;text-align:center;background:linear-gradient(90deg,#c9b8ff,#ffc78a 55%,#fff1b8);-webkit-background-clip:text;background-clip:text;color:transparent}
-.login-card p{text-align:center;color:#e6ddf5;margin:15px 0}.login-card .tip{font-size:12.5px;margin:12.5px 0}
-.login-card label{display:block;margin:12px 0 6px;font-size:14px;color:#9b94b5}
-.login-card input{background:rgba(14,11,38,.55);border:1px solid rgba(255,220,160,.35);font-size:14px}.login-card input::placeholder{color:#a79fc2}
-.login-card .go{width:100%;padding:12px;font-size:17px;margin-top:12px}.login-card .err{color:#ffb4c0;margin:15px 0}
+/* 登入卡與選擇遊戲卡：像一張桌遊卡牌，配色取自背景圖（胡桃木框、奶油紙、燈光金） */
+body.photo{--wood:#5a3a22;--cream:#fbf2df;--cream2:#f1dfbd;--lamp:#e0a83e;--cocoa:#4a2c1a;--latte:#73573b}
+.login-card,.pick-card{border:5px solid var(--wood);border-radius:18px;overflow:hidden;background:linear-gradient(180deg,var(--cream),var(--cream2));color:var(--cocoa);box-shadow:0 0 0 1px var(--lamp),0 14px 36px rgba(40,22,10,.5)}
+.login-card{width:100%;max-width:380px;padding:0 22px 22px}
+.login-card .hero{width:auto;margin:0 -22px 14px}
+/* 兩張卡的寬高和狼人殺一樣（登入 380×563、選擇遊戲 370×237），圖片裁掉上面的牆、保留書櫃和桌上的桌遊 */
+.login-card .hero img{display:block;width:100%;height:144px;object-fit:cover;object-position:50% 100%}
+.pick-card .hero{flex:1 0 96px;position:relative}.pick-card .hero img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 100%}
+.login-card .hero,.pick-card .hero{border-bottom:3px solid var(--lamp);box-shadow:0 2px 0 var(--wood)}
+.login-card h1{margin:6px 0;font-size:22px;text-align:center;color:var(--cocoa)}
+.login-card p{text-align:center;color:var(--latte);margin:15px 0}.login-card .tip{font-size:12.5px;margin:12.5px 0}
+.login-card label{display:block;margin:12px 0 6px;font-size:14px;color:var(--latte)}
+.login-card input{background:#fffaf0;border-color:#c4a678;color:var(--cocoa);font-size:14px}.login-card input::placeholder{color:#8d7455}
+.login-card .go{width:100%;padding:12px;font-size:17px;margin-top:12px;background:linear-gradient(180deg,#6b4629,#4a2c1a);border-color:var(--lamp);box-shadow:0 2px 0 #2e1a0e;color:#ffe2a0}
+@media (hover:hover){.login-card .go:hover:not(:disabled){background:linear-gradient(180deg,#7d5433,#5a3a22);border-color:#ffd36b}}
+.login-card .err{color:#a62c1c;margin:15px 0}
 .topbar{position:sticky;top:0;z-index:20;height:48px;display:flex;align-items:center;gap:6px;padding:10px 14px;background:rgba(20,18,31,.95);border-bottom:1px solid #37314f;backdrop-filter:blur(6px)}
 .topbar h1{flex:1;min-width:0;font-size:17px;color:#e8c66a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .topbar .chip{background:#242038;border:1px solid #37314f;border-radius:999px;padding:3px 10px;font-size:13px;color:#ece9f5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .topbar button,.topbar button{flex:none;padding:4px 10px;font-size:13px;background:transparent;border-color:#37314f;color:#ece9f5;white-space:nowrap}
 @media (hover:hover){.topbar button:hover:not(:disabled){background:transparent;border-color:#a78bfa}}
+/* 選擇遊戲頁的標題列：和小卡同一套胡桃木、燈光金、奶油色 */
+.veiled .topbar{background:linear-gradient(180deg,#6b4629,#4a2c1a);border-bottom:2px solid var(--lamp);box-shadow:0 4px 14px rgba(40,22,10,.45)}
+.veiled .topbar h1{color:#ffe2a0}
+.veiled .topbar .chip{background:var(--cream);border-color:var(--lamp);color:var(--cocoa)}
+.veiled .topbar button{border-color:var(--lamp);color:var(--cream)}
+@media (hover:hover){.veiled .topbar button:hover:not(:disabled){background:rgba(255,226,160,.16);border-color:#ffe2a0}}
 .game-pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),370px));justify-content:center;gap:20px;max-width:788px;margin:54px auto;padding:0 14px}
-.pick-card{display:flex;flex-direction:column;align-items:center;gap:6px;padding:0 0 20px;border-radius:18px;overflow:hidden;border:1px solid var(--gold);background:linear-gradient(180deg,#2a2160,#15112e);box-shadow:inset 0 0 0 3px #15112e,inset 0 0 0 4px rgba(232,198,106,.35),0 8px 22px rgba(0,0,0,.4);transition:transform .15s,box-shadow .15s}
-@media (hover:hover){.pick-card:hover:not(:disabled){transform:translateY(-3px);background:linear-gradient(180deg,#2a2160,#15112e);border-color:#ffe2a0;box-shadow:0 14px 34px rgba(0,0,0,.5)}}
-.pick-card .hero{border-bottom:2px solid var(--gold);box-shadow:0 3px 0 -1px #3f8a63}
+.pick-card{display:flex;flex-direction:column;align-items:center;gap:4px;min-height:237px;padding:0 0 10px;transition:transform .15s,box-shadow .15s}
+@media (hover:hover){.pick-card:hover:not(:disabled){transform:translateY(-3px);border-color:var(--wood);box-shadow:0 0 0 2px #ffd36b,0 18px 40px rgba(40,22,10,.6)}}
 .pick-icon{font-size:34px;line-height:1;margin-top:-24px;filter:drop-shadow(0 3px 4px rgba(0,0,0,.35))}
-.pick-name{font:700 24px/normal var(--serif);letter-spacing:.06em;color:var(--gold)}.pick-desc{font-size:12.5px;color:#b5aecb;padding:0 14px}
+.pick-name{font:700 24px/normal var(--serif);letter-spacing:.06em;color:var(--cocoa)}.pick-desc{font-size:12.5px;color:var(--latte);padding:0 14px}
 @media (prefers-reduced-motion:reduce){.pick-card{transition:none}}
 
 /* 方框 */
@@ -193,5 +204,6 @@ body.ingame #toasts{bottom:110px} /* 遊戲中往上移，不蓋住黏在底下�
   .mapbody.whole{display:flex}.toast img{height:76px}
   /* iPhone 點進小於 16px 的輸入框會自動放大整頁，手機上固定 16px */
   input,.login-card input,.dlg input:not([type=checkbox]){font-size:16px}
+  .login-card .hero img{height:138px} /* 輸入框字變大，圖片少一點，卡片總高不變 */
 }
 @media (max-width:480px){.topbar{padding:10px}.topbar .ico{display:none}.topbar .chip{max-width:7em}}

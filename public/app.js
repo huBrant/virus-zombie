@@ -92,6 +92,7 @@ function entered(r) {
 function signedOut(msg) { U = null; S = null; gameSel = null; loginErr = msg || ''; wipe(); render(); }
 function wipe() { dlgKey = null; $('#layer').replaceChildren(); mode = sel = null; queue.length = 0; seen = { ...seen, game: '', over: '', pend: 0, turn: '', chat: 0 }; }
 const art = k => { const e = h('span.hero', { 'aria-hidden': 'true' }); e.innerHTML = SCENES[k] ? SCENES[k]() : ''; return e; };
+const tableArt = () => h('span.hero', { 'aria-hidden': 'true' }, img('card-table')); // 登入卡與選擇遊戲卡上半部的圖
 const SITE = '桌遊俱樂部'; // 網站名稱（登入、選擇遊戲）；各遊戲的名稱在 server.js 的 GAMES
 function loginView() {
   const nm = h('input', { id: 'nm', maxLength: 10, autocomplete: 'username', placeholder: '例如：小明', value: $('#nm') ? $('#nm').value : (saved() || {}).name || '' });
@@ -104,7 +105,7 @@ function loginView() {
     if (!sock.connected) sock.connect();
     send('login', { name: nm.value, password: pw.value }, (r, e2) => { if (r) entered(r); else err.textContent = e2; });
   };
-  $('#app').replaceChildren(h('main.v-login', {}, h('form.login-card', { onsubmit: go }, art('dusk'), h('h1', {}, SITE), h('p', {}, '請輸入您的暱稱與密碼'),
+  $('#app').replaceChildren(h('main.v-login', {}, h('form.login-card', { onsubmit: go }, tableArt(), h('h1', {}, SITE), h('p', {}, '請輸入您的暱稱與密碼'),
     h('label', { htmlFor: 'nm' }, '暱稱'), nm, h('label', { htmlFor: 'pw' }, '斷線重連密碼'), pw, h('button.go', { type: 'submit' }, '進入遊戲'), err,
     h('p.tip', {}, '提示：玩家在遊戲中斷線或關閉網頁，使用相同的暱稱和密碼登入會自動接回遊戲。'))));
   document.title = SITE;
@@ -118,7 +119,7 @@ const logout = () => confirmBox('要登出嗎？', '登出後暱稱會釋放，�
 function pickView() {
   $('#app').replaceChildren(topbar('🎲 選擇遊戲', btn('登出', logout)), h('main.game-pick', {}, D.games.map(g => {
     const busyR = rooms.filter(r => r.game === g.id && r.count), mine = busyR.some(r => r.players.includes(U.name));
-    return btn([art(g.id), h('span.pick-icon', { 'aria-hidden': 'true' }, g.icon), h('span.pick-name', {}, g.name), h('span.pick-desc', {}, g.desc), h('span.pick-desc', {}, mine ? '你還有一局在進行，點進去重新加入' : `${g.min}～${g.max} 人${busyR.length ? `・${busyR.length} 個房間使用中` : ''}`)], () => { gameSel = g.id; render(); }, 'pick-card');
+    return btn([tableArt(), h('span.pick-icon', { 'aria-hidden': 'true' }, g.icon), h('span.pick-name', {}, g.name), h('span.pick-desc', {}, g.desc), h('span.pick-desc', {}, mine ? '你還有一局在進行，點進去重新加入' : `${g.min}～${g.max} 人${busyR.length ? `・${busyR.length} 個房間使用中` : ''}`)], () => { gameSel = g.id; render(); }, 'pick-card');
   })));
   document.title = '選擇遊戲 - ' + SITE;
 }
@@ -612,7 +613,9 @@ setInterval(clock, 500);
 function render() {
   const inGame = U && seeGame() && !(G().over && backAt === gid());
   document.body.classList.toggle('ingame', !!inGame); // 遊戲中：通知往上移，不蓋住按鈕列
-  document.body.classList.toggle('dusk', !U || (!S && !gameSel)); // 登入與選擇遊戲：背景換成晝夜交界
+  const pick = !!U && !S && !gameSel;
+  document.body.classList.toggle('photo', !U || pick); // 登入與選擇遊戲：背景換成桌遊聚會的圖
+  document.body.classList.toggle('veiled', pick); // 選擇遊戲：圖上再蓋一層紗
   if (!U) loginView();
   else if (S) { if (inGame) game(); else roomView(); } else if (!gameSel) pickView(); else lobbyView();
 }
