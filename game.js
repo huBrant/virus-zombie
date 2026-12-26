@@ -761,7 +761,7 @@ class Game {
       case 'detective': return this.peek(p, t);
       case 'priest': if (z) t.next.curse = true; else { t.skipNext = true; t.trapped++; } return;
       case 'mage': this.take(p, this.has(p, 'medkit').id); p.poison = null; return;
-      case 'locksmith': if (!z) { p.extra = 2; return; } { const path = this.pullPath(p, t); return this.enter(t, path.find(c => this.traps.has(c)) ?? path.pop(), false); } // 中間有狗便便就停在那裡
+      case 'locksmith': if (!z) { p.extra = 1; return; } { const path = this.pullPath(p, t); return this.enter(t, path.find(c => this.traps.has(c)) ?? path.pop(), false); } // 中間有狗便便就停在那裡
     }
   }
 

@@ -242,22 +242,22 @@ test('撿到運動鞋馬上多 2 步', () => {
 test('能力次數：人類能力整場 1 次（富商的談生意除外），喪屍能力整場 1 次或一直有效', () => {
   for (const [k, r] of Object.entries(ROLES)) { assert.equal(r.h[1], k === 'merchant' ? 0 : 1, r.name); assert.ok(r.z[1] <= 1, r.name); }
 });
-test('明星的粉絲應援：拿 1 個標誌抽 3 張，用掉 1 次行動；旁邊沒有標誌時不能用', () => {
+test('明星的粉絲應援：拿 1 個標誌抽 2 張，用掉 1 次行動；旁邊沒有標誌時不能用', () => {
   const g = setup(), a = g.P.a; a.role = 'locksmith'; a.hUses = 1; g.markers.clear(); assert.equal(g.legal(a).ability, null);
   const near = M.neighbors(a.pos); g.markers.set(near[0], 'func'); g.markers.set(near[1], 'item');
   g.act('a', { type: 'ability' }); assert.equal(a.hUses, 0); g.act('a', { type: 'undo' }); assert.equal(a.hUses, 1); g.act('a', { type: 'ability' }); assert.equal(g.legal(a).ability, null);
-  g.act('a', { type: 'take', cell: near[0] }); assert.equal(a.hand.length, 3); assert.ok(a.hand.every(c => CARDS[c.k][2] === 'func')); assert.equal(g.funcDeck.length, 5);
+  g.act('a', { type: 'take', cell: near[0] }); assert.equal(a.hand.length, 2); assert.ok(a.hand.every(c => CARDS[c.k][2] === 'func')); assert.equal(g.funcDeck.length, 6);
   assert.equal(a.acted, true); assert.deepEqual(g.legal(a).takes, []); assert.throws(() => g.act('a', { type: 'take', cell: near[1] }));
 });
 test('粉絲應援：那種牌抽完改抽另一種，全部抽完就移除剩下的標誌', () => {
   const g = setup(), a = g.P.a; a.role = 'locksmith'; g.markers.clear(); const near = M.neighbors(a.pos); for (const c of near) g.markers.set(c, 'func');
-  g.funcDeck.length = 1; g.itemDeck = [{ id: 701, k: 'rope' }, { id: 702, k: 'hook' }]; assert.ok(near.length > 1);
-  g.act('a', { type: 'ability' }); g.act('a', { type: 'take', cell: near[0] }); assert.equal(a.hand.length, 3); assert.equal(g.markers.size, 0);
-  assert.ok(g.logs.some(l => l.text.includes('抽了 1 張功能卡、2 張物品卡')));
+  g.funcDeck.length = 1; g.itemDeck = [{ id: 701, k: 'rope' }]; assert.ok(near.length > 1);
+  g.act('a', { type: 'ability' }); g.act('a', { type: 'take', cell: near[0] }); assert.equal(a.hand.length, 2); assert.equal(g.markers.size, 0);
+  assert.ok(g.logs.some(l => l.text.includes('抽了 1 張功能卡、1 張物品卡')));
 });
 test('粉絲應援同時抽到病毒和病毒血清：可以當場抵銷；抽到 2 張病毒會一張一張處理', () => {
-  for (const [deck, use, zombie] of [[['antidote', 'rope', 'virus'], [true], false], [['antidote', 'virus', 'virus'], [true], true], [['rope', 'hook', 'virus'], [], true]]) {
-    const g = setup(), a = g.P.a; a.role = 'locksmith'; g.markers.clear(); g.markers.set(a.pos, 'item'); g.itemDeck = [{ id: 700, k: 'knife' }, ...deck.map((k, i) => ({ id: 710 + i, k }))];
+  for (const [deck, use, zombie, own] of [[['antidote', 'virus'], [true], false], [['virus', 'antidote'], [true], false], [['virus', 'virus'], [true], true, 'antidote'], [['rope', 'virus'], [], true]]) {
+    const g = setup(), a = g.P.a; a.role = 'locksmith'; if (own) g.give('a', own); g.markers.clear(); g.markers.set(a.pos, 'item'); g.itemDeck = [{ id: 700, k: 'knife' }, ...deck.map((k, i) => ({ id: 710 + i, k }))];
     g.act('a', { type: 'ability' }); g.act('a', { type: 'take', cell: a.pos }); for (const u of use) { assert.equal(g.pending.kind, 'antidote'); g.ans({ use: u }); }
     assert.equal(g.pending, null); assert.equal(a.zombie, zombie); assert.equal(g.itemDeck.length, 1);
   }

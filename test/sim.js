@@ -10,9 +10,9 @@ function check(g, total, spare) {
   const all = [...g.players.flatMap(p => p.hand), ...g.itemDeck, ...g.funcDeck, ...[...g.piles.values()].flat(), ...g.circles.map(c => c.card), ...g.ropeCards];
   assert.equal(new Set(all.map(c => c.id)).size, all.length, '牌不可以重複');
   assert.ok(all.length <= total);
-  // 開局標誌就比牌多 spare 個，明星的粉絲應援會再多抽 2 張；牌都抽完時標誌也要清空
+  // 開局標誌就比牌多 spare 個，明星的粉絲應援會再多抽 1 張；牌都抽完時標誌也要清空
   const more = g.markers.size - g.itemDeck.length - g.funcDeck.length - spare;
-  assert.ok(more === 0 || (more === 2 && g.players.some(p => p.role === 'locksmith' && !p.hUses)) || !g.markers.size, `標誌比牌多 ${more + spare} 個`);
+  assert.ok(more === 0 || (more === 1 && g.players.some(p => p.role === 'locksmith' && !p.hUses)) || !g.markers.size, `標誌比牌多 ${more + spare} 個`);
   const pos = g.players.filter(p => !p.out).map(p => p.pos);
   assert.equal(new Set(pos).size, pos.length, '兩人不能同格');
   for (const p of g.players) {
