@@ -67,16 +67,18 @@ const mine = (v, me, foe, goals) => (v.me.zombie ? v.players.filter(p => !p.out 
 // 鐵鍊封門：先走到（或已經站在）門邊，封住後對方要繞遠路。封門不算行動，封完還能繼續走
 function seal(v, me, chain, goals, foe, last) {
   const L = v.me.legal, z = v.me.zombie, near = chasers(v, me, foe, last ? 30 : z ? 12 : 8);
-  if (!near.length || v.roped !== null) return null;
-  const own = mine(v, me, foe, goals), was = own.length ? steps(walk(own, null, v.traps), me.pos) : 0;
+  if (!near.length || v.roped.length > 1) return null;
+  const own = mine(v, me, foe, goals), was = own.length ? steps(walk(own, v.roped, v.traps), me.pos) : 0;
   let best = null;
   for (const d of M.doors) {
+    if (v.roped.includes(d.id)) continue;
+    const shut = [...v.roped, d.id];
     const spots = [...new Set(d.edges.flat())].filter(c => c === me.pos || (!last && L.moves.includes(c)));
     if (!spots.length) continue;
-    const back = own.length ? walk(own, d.id, v.traps) : null, far = z ? Math.max(...near.map(([p, to, n]) => steps(walk(to, d.id, v.traps), p.pos) - n)) : 0;
+    const back = own.length ? walk(own, shut, v.traps) : null, far = z ? Math.max(...near.map(([p, to, n]) => steps(walk(to, shut, v.traps), p.pos) - n)) : 0;
     for (const c of spots) {
       if (back && steps(back, c) > was + 2) continue;
-      const D = z ? null : walk([c], d.id, v.traps); // 人類：封住後，追來的喪屍下一回合都咬不到自己
+      const D = z ? null : walk([c], shut, v.traps); // 人類：封住後，追來的喪屍下一回合都咬不到自己
       const n = z ? far : Math.min(...near.map(([p]) => steps(D, p.pos)));
       if (n < (last ? 3 : z ? 6 : 9)) continue;
       const cost = c === me.pos ? 0 : L.dist[c];
@@ -90,7 +92,7 @@ function snare(v, me, trap, goals, foe, last) {
   const L = v.me.legal, z = v.me.zombie, near = chasers(v, me, foe, last ? 30 : z ? 12 : 8).filter(j => j[2] > 1), own = mine(v, me, foe, goals);
   if (!near.length) return null;
   const now = L.cards[trap.id] ? L.cards[trap.id].cells : [], taken = new Set([...v.traps, ...v.players.filter(p => !p.out).map(p => p.pos)]);
-  const doors = z && !last ? M.doors.filter(d => d.edges.length === 1 && d.id !== v.roped).flatMap(d => d.edges[0]).filter(c => !now.includes(c) && !taken.has(c) && !M.stairTo.has(c)) : [];
+  const doors = z && !last ? M.doors.filter(d => d.edges.length === 1 && !v.roped.includes(d.id)).flatMap(d => d.edges[0]).filter(c => !now.includes(c) && !taken.has(c) && !M.stairTo.has(c)) : [];
   let best = null;
   for (const c of [...now, ...doors]) {
     const walkTo = now.includes(c) ? null : M.neighbors(c, v.roped).filter(x => L.moves.includes(x)).sort((a, b) => L.dist[a] - L.dist[b])[0];
@@ -208,10 +210,12 @@ function decide(v) {
   if (!goals.length && spare && !v.me.acted) goals = people.filter(p => !foe(p.id) && !p.revealed).flatMap(p => adj(p.pos));
   if (!goals.length) goals = [pick(M.starts)];
   // 路被鐵鍊封住、要繞很遠：走到那扇門旁邊拆掉
-  if (v.roped !== null) {
-    const stuck = steps(walk(goals, v.roped), me.pos) > steps(walk(goals, null), me.pos) + 6;
-    if (L.unrope && stuck) return { type: 'unrope' };
-    if (stuck && !v.me.acted) goals = M.doors[v.roped].edges.flat();
+  if (v.roped.length && steps(walk(goals, v.roped), me.pos) > steps(walk(goals, null), me.pos) + 6) {
+    // 2 扇都封住時，先拆拆掉後路最短的那扇；一樣短就拆比較近的
+    const cost = v.roped.map(d => [steps(walk(goals, v.roped.filter(x => x !== d)), me.pos), steps(walk(M.doors[d].edges.flat(), v.roped), me.pos), d]).sort((a, b) => (a[0] === b[0] ? 0 : a[0] - b[0]) || (a[1] === b[1] ? 0 : a[1] - b[1]));
+    const door = cost[0][2];
+    if (L.unrope && L.unrope.includes(door)) return { type: 'unrope', door };
+    if (!v.me.acted) goals = M.doors[door].edges.flat();
   }
   const scroll = card('scroll');
   if (scroll && sure && v.round >= 4) { const a = lift(v, me, scroll, goals); if (a) return a; }

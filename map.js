@@ -70,11 +70,11 @@ const exits = {
 
 const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 const step = (a, d) => { const x = cells[a]; return at(x.f, x.c + DIRS[d][0], x.r + DIRS[d][1]); };
-// 兩個同樓層相鄰格是否相通（牆擋住、被鐵鍊封住的門也擋住）
+// 兩個同樓層相鄰格是否相通（牆擋住、被鐵鍊封住的門也擋住）。roped：被封住的門，可以有好幾扇
 function open(a, b, roped) {
   if (cells[a].room === cells[b].room) return true;
   const d = doorOf.get(a + '-' + b);
-  return d !== undefined && d !== roped;
+  return d !== undefined && !(roped && roped.includes(d));
 }
 function neighbors(a, roped) {
   const out = [];

@@ -233,7 +233,7 @@ const LINKS = [...D.doors.flatMap(d => d.edges.map(e => [...e, false])), ...D.st
 // 走路：相鄰的格子（同房間、沒被封住的門、樓梯），用來畫走過去的路線和找最近的站位
 const NB = D.cells.map((q, c) => D.cells.flatMap((o, d) => (o.room === q.room && Math.abs(o.c - q.c) + Math.abs(o.r - q.r) === 1 ? [d] : [])));
 const GATES = D.doors.flatMap(d => d.edges.flatMap(([a, b]) => [[a, b, d.id], [b, a, d.id]]));
-const beside = c => [...NB[c], ...GATES.filter(([a, , id]) => a === c && id !== G().roped).map(x => x[1])];
+const beside = c => [...NB[c], ...GATES.filter(([a, , id]) => a === c && !G().roped.includes(id)).map(x => x[1])];
 function route(from, to) {
   const prev = new Map([[from, null]]);
   for (const c of prev.keys()) { if (c === to) break; for (const n of [...beside(c), ...(STAIR.has(c) ? [STAIR.get(c)] : [])]) if (!prev.has(n)) prev.set(n, c); }
@@ -284,7 +284,7 @@ function mapView() {
   for (const c of g.traps) { const [x, y] = xy(c); svg.append(s('image', { href: pic('card-trap'), x: x + 8, y: y + 8, width: 56, height: 56, preserveAspectRatio: 'xMidYMin slice' }), label(x + C / 2, y + 46, '便', 30, { fill: '#9b3820' })); }
   for (const c of g.circles) { const [x, y] = xy(c); svg.append(s('circle', { cx: x + C / 2, cy: y + C / 2, r: 33, fill: 'none', stroke: '#1f6b55', 'stroke-width': 7, 'stroke-dasharray': '9 5' })); }
   const doorMark = (id, cls, on) => { for (const [a, b] of D.doors[id].edges) { const [x, y] = xy(a), [X, Y] = xy(b), w = X > x; const r = { x: w ? X - 13 : X + 5, y: w ? Y + 5 : Y - 13, width: w ? 26 : C - 10, height: w ? C - 10 : 26 }; svg.append(s('rect', { ...r, fill: cls, stroke: '#1f2623', 'stroke-width': 3, onclick: on, style: on && 'cursor:pointer' })); } };
-  if (g.roped !== null) doorMark(g.roped, '#aeb6b8');
+  for (const d of g.roped) doorMark(d, '#aeb6b8');
   if (lv === 'all') for (const r of ROOMS) svg.append(label(r.x + r.w / 2, r.y + r.h / 2 + px(5), r.name, Math.min(px(12, 40), r.w / r.name.length), { 'stroke-width': px(3) }));
   if (lv !== 'room') for (const [a, b] of STAIR) { const [x, y] = xy(a), q = D.cells[a], z = lv === 'all' ? px(9, 24) : px(11, 22), r = q.c > D.floors[q.f].w / 2, low = !NB[a].some(n => D.cells[n].r > q.r), t = up(a) + (lv === 'all' ? D.floors[D.cells[b].f].short : D.cells[b].room); svg.append(label(r ? x + C - 4 : x + 4, low ? y - 4 : y + C + z - 4, t, z, { style: `text-anchor:${r ? 'end' : 'start'}`, fill: '#14608f' })); }
   // 棋子：全部地圖時畫大一點；先畫別人，自己和目前行動的人在最上面
@@ -529,7 +529,7 @@ function actions() {
   if (l.bite.length) a.push(btn(m.bites ? '再咬一次' : '咬人', () => { const go = t => act({ type: 'bite', target: t }); pickPlayers(me().revealed ? '咬誰？' : '咬誰？（咬了就會現身）', l.bite, go); }, 'bad'));
   if (l.kingFlip.length) a.push(btn('翻牌感染', () => pickPlayers('翻牌感染：你也會現身，整場只能用 1 次', l.kingFlip, t => act({ type: 'kingFlip', target: t })), 'bad'));
   if (l.ability) { const r = D.roles[me().role][m.zombie ? 'z' : 'h']; a.push(btn(`能力：${r[0]}`, () => useIt(l.ability, r[0], { type: 'ability' }), '', { title: r[2] })); }
-  if (l.unrope) a.push(btn('拆除鐵鍊', () => act({ type: 'unrope' })));
+  for (const d of l.unrope || []) a.push(btn(l.unrope.length > 1 ? `拆除鐵鍊（${D.doors[d].name}）` : '拆除鐵鍊', () => act({ type: 'unrope', door: d })));
   if (l.flip) a.push(btn('現身', () => confirmBox('要現身嗎？', '大家都會知道你是喪屍。之後不能拿取和交易，手上的牌只剩能量飲料能用，也不能翻回來，但可以用喪屍能力。', '現身', () => act({ type: 'reveal' }))));
   return [no || h('span.steps', {}, h('b', {}, l.halt === 'trap' ? '踩到狗便便，這回合不能再走' : l.halt ? '移動：走過之後攻擊或執行任務，不能再走' : l.max ? `移動：還剩 ${l.max} 步${l.used ? `（已走 ${l.used} 步）` : ''}` : l.used ? `移動：${l.used} 步都走完了` : '移動：這回合不能移動'), l.moves.length ? h('span', {}, '點綠色格子走') : l.max > 0 && !l.wait && h('span', {}, '旁邊沒有空格可以走'), h('span', {}, `行動：${m.acted ? '這回合用過了' : '還能做 1 次'}${l.extra ? '，開鎖還能多拿 1 次' : ''}`)), lastStep, ...a,
     back, end];

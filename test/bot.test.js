@@ -35,14 +35,21 @@ test('鐵鍊：被喪屍追時走過門再封住，也不會自己拆掉', () =>
   const did = play(g); assert.ok(used(did, 'chain'), JSON.stringify(did)); assert.ok(!did.some(a => a.type === 'unrope'));
   assert.ok(M.distances([g.P.a.pos], g.roped).get(g.P.c.pos) >= 9 || !M.distances([g.P.a.pos], g.roped).has(g.P.c.pos), '封住後追不上');
 });
+test('鐵鍊：已經封了 1 扇還能再封第 2 扇；封了 2 扇就不再封', () => {
+  for (const n of [1, 2]) {
+    const g = setup(4); g.give('a', 'chain'); g.P.a.pos = M.at(1, 1, 2); g.P.c.pos = M.at(1, 6, 2);
+    const far = M.doors.filter(d => M.cells[d.edges[0][0]].f >= 3).slice(0, n); g.roped = far.map(d => d.id); g.ropeCards = far.map((d, i) => ({ id: 800 + i, k: 'chain', got: 1 }));
+    assert.equal(!!used(play(g), 'chain'), n === 1);
+  }
+});
 test('鐵鍊：沒有喪屍追就不封；繩索不會拿來封門', () => {
   let g = setup(4, 1); g.give('a', 'rope'); g.P.a.pos = M.at(1, 1, 2); g.P.c.pos = M.at(1, 6, 2); assert.ok(!used(play(g), 'rope'));
   g = setup(4); g.give('a', 'chain'); g.P.a.pos = M.at(1, 1, 2); assert.ok(!used(play(g), 'chain'));
 });
 test('鐵鍊：路被封死時會走到門邊拆掉', () => {
   const g = setup(5, 8); g.give('a', 'gloves', 'hammer'); g.P.a.pos = M.at(2, 3, 2); // 要去玄關的大門，玄關只有 1 扇門
-  g.roped = door('大廳、玄關').id; g.ropeCard = { id: 800, k: 'chain', got: 1 };
-  assert.ok(play(g).some(a => a.type === 'unrope')); assert.equal(g.roped, null);
+  g.roped = [door('大廳、玄關').id]; g.ropeCards = [{ id: 800, k: 'chain', got: 1 }];
+  assert.ok(play(g).some(a => a.type === 'unrope')); assert.deepEqual(g.roped, []);
 });
 test('狗便便：喪屍從唯一的門追來時，擋在門口', () => {
   const g = setup(4, 1); g.give('a', 'trap'); g.P.a.now.stun = true; // 這回合走不了，只能擋

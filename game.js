@@ -8,7 +8,7 @@ const LAST_ROUND = 10;
 const isTask = k => CARDS[k][2] === 'task';
 // 可以收回的動作：結果完全公開、沒有擲骰也沒有看到新資訊。抽牌、攻擊、交易、查看之後就不能收回之前的動作
 const UNDO_CARDS = ['energy', 'medkit', 'antidote', 'scroll', 'trap', 'chain', 'web', 'needle', 'circle'];
-const UNDO_STATE = ['traps', 'piles', 'circles', 'roped', 'ropeCard'];
+const UNDO_STATE = ['traps', 'piles', 'circles', 'roped', 'ropeCards'];
 
 class Game {
   constructor(players, rng = Math.random) {
@@ -20,7 +20,8 @@ class Game {
     this.logs = []; this.undos = []; this.trails = []; this.pending = null; this.over = null;
     this.round = 1; this.turnNo = 0;
     this.traps = new Set(); this.piles = new Map(); this.circles = [];
-    this.roped = null; this.ropeCard = null; this.kingOut = false;
+    this.roped = []; this.ropeCards = []; // roped 被封住的門（最多 2 扇），ropeCards 是同順序的鐵鍊
+    this.kingOut = false;
     this.removedVirus = 0;
 
     const mk = k => ({ id: this.nextCard++, k });
@@ -318,7 +319,7 @@ class Game {
     }
     if (p.zombie && (act || p.bites > 0) && !(p.king && this.round < 3))
       L.bite = this.within(p, p.revealed && p.role === 'hunter' ? 2 : 1, o => !o.revealed);
-    if (act && this.roped !== null) L.unrope = M.doors[this.roped].edges.some(e => e.includes(p.pos));
+    if (act) { const near = this.roped.filter(d => M.doors[d].edges.some(e => e.includes(p.pos))); if (near.length) L.unrope = near; }
     for (const c of p.hand) { const u = this.cardUse(p, c.k); if (u) L.cards[c.id] = u; }
     L.ability = this.abilityUse(p);
     L.eyes = p.role === 'robber' && this.human(p) && p.hUses > 0;
@@ -343,8 +344,8 @@ class Game {
         return c.length ? { cells: c } : null;
       }
       case 'chain': {
-        const d = M.doors.filter(d => d.edges.some(e => e.includes(p.pos))).map(d => d.id);
-        return this.roped === null && d.length ? { doors: d } : null;
+        const d = M.doors.filter(d => !this.roped.includes(d.id) && d.edges.some(e => e.includes(p.pos))).map(d => d.id);
+        return this.roped.length < 2 && d.length ? { doors: d } : null;
       }
     }
     return null;
@@ -496,10 +497,10 @@ class Game {
       }
       case 'unrope': {
         if (!L.unrope) fail('這裡沒有可以拆除的封鎖');
+        const door = a.door ?? L.unrope[0]; inside(L.unrope, door, '這扇門不能拆');
         spend();
-        const name = M.doors[this.roped].name;
-        if (p.revealed) this.drop(p.pos, [this.ropeCard]); else p.hand.push(this.ropeCard);
-        this.roped = this.ropeCard = null;
+        const i = this.roped.indexOf(door), name = M.doors[door].name, [card] = this.ropeCards.splice(i, 1); this.roped.splice(i, 1);
+        if (p.revealed) this.drop(p.pos, [card]); else p.hand.push(card);
         this.log(`${p.name} 拆除了${name}的鐵鍊${p.revealed ? '，鐵鍊掉在門旁' : '並收走'}`);
         return;
       }
@@ -705,7 +706,7 @@ class Game {
       case 'antidote': p.poison = null; return;
       case 'scroll': p.pos = a.cell; return;
       case 'trap': this.traps.add(a.cell); return;
-      case 'chain': this.roped = a.door; this.ropeCard = card; this.log(`${p.name} 用鐵鍊封住${M.doors[a.door].name}`); return;
+      case 'chain': this.roped.push(a.door); this.ropeCards.push(card); this.log(`${p.name} 用鐵鍊封住${M.doors[a.door].name}`); return;
       case 'web': t.next.web = true; return;
       case 'needle': t.next.stun = true; return;
       case 'circle':
@@ -793,7 +794,7 @@ class Game {
       trading: deal || null, // 正在交易的 2 個人；放了什麼、確認了沒有，別人都看不到
       pending: mineQ ? { id: q.id, kind: q.kind, data: deal ? this.tradeView(q, me) : q.data } : null,
       markers: [...this.markers.keys()], piles: [...this.piles].map(([c, a]) => [c, a.length]),
-      traps: [...this.traps], circles: this.circles.map(c => c.cell), roped: this.roped,
+      traps: [...this.traps], circles: this.circles.map(c => c.cell), roped: [...this.roped],
       decks: [this.itemDeck.length, this.funcDeck.length],
       players: this.players.map(p => ({
         id: p.id, name: p.name, seat: p.seat, role: p.role, revealed: p.revealed, out: p.out, hp: p.hp, maxHp: p.maxHp,

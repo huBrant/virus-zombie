@@ -7,7 +7,7 @@ const bot = require('../bot');
 
 const N = Number(process.env.SIM || 300);
 function check(g, total) {
-  const all = [...g.players.flatMap(p => p.hand), ...g.itemDeck, ...g.funcDeck, ...[...g.piles.values()].flat(), ...g.circles.map(c => c.card), ...(g.ropeCard ? [g.ropeCard] : [])];
+  const all = [...g.players.flatMap(p => p.hand), ...g.itemDeck, ...g.funcDeck, ...[...g.piles.values()].flat(), ...g.circles.map(c => c.card), ...g.ropeCards];
   assert.equal(new Set(all.map(c => c.id)).size, all.length, '牌不可以重複');
   assert.ok(all.length <= total);
   const items = [...g.markers.values()].filter(k => k === 'item').length;
@@ -39,7 +39,7 @@ function randomAct(g, v) {
   for (const [c, u] of Object.entries(L.cards)) o.push({ type: 'use', card: +c, target: u.players && r(u.players), cell: u.cells && r(u.cells), door: u.doors && r(u.doors) });
   if (L.ability) o.push({ type: 'ability', target: L.ability.players && r(L.ability.players) });
   if (L.mission && !L.mission.no) o.push({ type: 'mission' });
-  if (L.unrope) o.push({ type: 'unrope' });
+  if (L.unrope) o.push({ type: 'unrope', door: r(L.unrope) });
   if (L.flip && Math.random() < 0.2) o.push({ type: 'reveal' });
   return r(o);
 }

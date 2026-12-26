@@ -32,8 +32,8 @@ test('地圖：距離、門、牆、樓梯', () => {
   assert.equal(M.lineDist(a(1, 2, 2), a(1, 3, 2)), 1);
   assert.equal(M.lineDist(a(1, 2, 0), a(1, 3, 0)), Infinity);
   assert.equal(M.lineDist(a(2, 0, 2), a(2, 11, 2)), 11);
-  assert.equal(M.lineDist(a(2, 1, 4), a(2, 1, 5), 10), Infinity);
-  assert.equal(M.lineDist(a(2, 2, 4), a(2, 2, 5), 10), Infinity, '並排兩扇算同一扇');
+  assert.equal(M.lineDist(a(2, 1, 4), a(2, 1, 5), [10]), Infinity);
+  assert.equal(M.lineDist(a(2, 2, 4), a(2, 2, 5), [10]), Infinity, '並排兩扇算同一扇');
   assert.equal(M.reach(a(2, 0, 4), 1).has(a(1, 0, 4)), true);
   assert.equal(M.adjacent(a(2, 0, 4), a(1, 0, 4)), false);
 });
@@ -398,8 +398,20 @@ test('任務物品、鐵鍊、運動鞋、防彈衣和功能卡都是 2 張，�
     for (const p of g.players) { assert.equal(p.hand.length, SETUP[n].deal); assert.ok(p.hand.every(c => CARDS[c.k][2] === 'tool' || ['knife', 'pistol'].includes(c.k))); }
   }
 });
-test('鐵鍊：拆掉後收到手上，可以再封；同時只能封 1 扇；2 雙運動鞋只加 2；2 張防彈衣只減 2，手套不減', () => {
+test('鐵鍊：全場同時最多封 2 扇；封過的門不能再封；拆的時候選哪扇就拆哪扇，也能收回', () => {
+  const g = setup(), a = g.P.a, by = c => M.doors.filter(d => d.edges.some(e => e.includes(c))).map(d => d.id);
+  const cell = M.doors.flatMap(d => d.edges.flat()).find(c => by(c).length > 1); let x, y;
+  if (cell !== undefined) { [x, y] = by(cell); a.pos = cell; } else { x = 0; y = 1; a.pos = M.doors[0].edges[0][0]; }
+  const [r1, r2, r3] = g.give('a', 'chain', 'chain', 'chain'); g.act('a', { type: 'use', card: r1, door: x });
+  assert.ok(!(g.cardUse(a, 'chain') || { doors: [] }).doors.includes(x), '同一扇不能封 2 次'); assert.throws(() => g.act('a', { type: 'use', card: r2, door: x }));
+  a.pos = M.doors[y].edges[0][0]; g.act('a', { type: 'use', card: r2, door: y }); assert.deepEqual(g.view('b').roped, [x, y]);
+  for (const d of [x, y]) for (const [p, q] of M.doors[d].edges) assert.ok(!M.adjacent(p, q, g.roped) && M.adjacent(p, q, []), '2 扇都不能通過');
+  g.act('a', { type: 'undo' }); assert.deepEqual(g.roped, [x]); g.act('a', { type: 'use', card: r2, door: y });
+  a.pos = M.doors.find(d => d.id !== x && d.id !== y).edges[0][0]; assert.equal(g.cardUse(a, 'chain'), null, '第 3 扇不能封'); assert.ok(a.hand.some(c => c.id === r3));
+  g.turn('a'); a.pos = M.doors[x].edges[0][0]; assert.ok(g.legal(a).unrope.includes(x)); g.act('a', { type: 'unrope', door: x }); assert.deepEqual(g.roped, [y]); assert.ok(a.hand.some(c => c.id === r1) && !a.hand.some(c => c.id === r2));
+});
+test('鐵鍊：拆掉後收到手上，可以再封；2 雙運動鞋只加 2；2 張防彈衣只減 2，手套不減', () => {
   const g = setup(); const [r1] = g.give('a', 'chain'); g.P.a.pos = M.doors[0].edges[0][0];
-  g.act('a', { type: 'use', card: r1, door: 0 }); assert.equal(g.P.a.hand.length, 0); const [r2] = g.give('a', 'chain'); g.turn('a'); assert.ok(!g.legal(g.P.a).cards[r2], '已經封了 1 扇'); g.P.a.hand = []; { const n = g.legal(g.P.a).max; g.give('a', 'shoes', 'shoes'); assert.equal(g.legal(g.P.a).max, n + 2); g.P.a.hand = []; } g.turn('a'); g.act('a', { type: 'unrope' }); assert.ok(g.legal(g.P.a).cards[r1]);
+  g.act('a', { type: 'use', card: r1, door: 0 }); assert.equal(g.P.a.hand.length, 0); { const n = g.legal(g.P.a).max; g.give('a', 'shoes', 'shoes'); assert.equal(g.legal(g.P.a).max, n + 2); g.P.a.hand = []; } g.turn('a'); g.act('a', { type: 'unrope' }); assert.ok(g.legal(g.P.a).cards[r1]);
   const h = setup(); const [k] = h.give('a', 'knife'); h.give('b', 'gloves', 'vest', 'vest'); at(h, 'a', 3, 2); at(h, 'b', 4, 2); h.dice = [3]; h.act('a', { type: 'attack', card: k, target: 'b' }); if (h.pending) h.ans({}); assert.equal(h.P.b.hp, 5);
 });
