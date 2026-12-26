@@ -108,6 +108,15 @@ test('交易傳病毒：不能退回、隔 1 輪才能再傳、2 分', () => {
   assert.equal(g.P.c.hand.length, 1); assert.equal(g.P.c.know.d, 'zombie'); assert.ok(!g.view('a').logs.some(l => /病毒/.test(l.text)));
   g.turn('d'); assert.throws(() => g.act('d', { type: 'trade', target: 'c', cards: [v] }), /第 7 輪/);
 });
+test('交易結果的通知：只有交出牌的人看得到，拒絕交易也會通知', () => {
+  const g = setup(); g.turn('b'); const [k, w] = g.give('b', 'knife', 'web'), [m] = g.give('a', 'medkit');
+  const tips = id => g.view(id).logs.filter(l => l.tip).map(l => l.tip);
+  g.act('b', { type: 'trade', target: 'a', cards: [k, w] }); g.ans({ accept: [k], give: [m] }); g.ans({ accept: [m] });
+  assert.deepEqual([tips('b'), tips('a'), tips('d')], [['A 收下 1 張，退回 1 張'], ['B 收下了你給的 1 張牌'], []]);
+  assert.ok(!JSON.stringify(g.view('d').logs).includes('"to"'));
+  g.turn('b'); g.P.a.know.b = 'zombie'; g.act('b', { type: 'trade', target: 'a', cards: [w] }); g.ans({ refuse: true });
+  assert.equal(tips('b').at(-1), 'A 拒絕和你交易');
+});
 test('解毒劑抵銷病毒，任務 5 不用帶物品就能從大門逃出', () => {
   const g = setup(6); g.turn('c'); const [v] = g.give('c', 'virus'); g.give('d', 'antidote'); g.P.d.mission = 5;
   g.act('c', { type: 'trade', target: 'd', cards: [v] }); g.ans({ antidote: true, accept: [], give: [] });

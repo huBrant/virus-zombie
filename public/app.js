@@ -26,8 +26,17 @@ const btn = (t, f, c = '', o = {}) => h('button', { onclick: f, class: c, type: 
 
 function toast(t, bad, card) {
   const e = h('div.toast', { class: bad ? 'bad' : '' }, card && img(card), h('span', {}, t));
-  $('#toasts').append(e); setTimeout(() => e.remove(), 4000);
+  $('#toasts').append(e); seatToasts(); setTimeout(() => e.remove(), 4000);
 }
+// 遊戲中的通知不能蓋住按鈕列：平常的位置會蓋到時，改放在按鈕列上面，上面放不下就放下面
+function seatToasts() {
+  const t = $('#toasts'), a = $('.acts'); t.style.bottom = '';
+  if (!a || !t.firstChild) return;
+  const r = a.getBoundingClientRect(), n = t.getBoundingClientRect(), low = $('.bar').getBoundingClientRect().bottom;
+  if (n.top >= r.bottom || n.bottom <= r.top) return;
+  t.style.bottom = innerHeight - (r.top - n.height - 8 > low ? r.top - 8 : r.bottom + 8 + n.height) + 'px';
+}
+addEventListener('scroll', seatToasts, { passive: true }); addEventListener('resize', seatToasts);
 function send(ev, data, ok) {
   if (busy) return;
   const wait = on => { busy = on; document.body.classList.toggle('wait', on); };
@@ -159,7 +168,7 @@ function eye(on) {
 }
 function lobbyView() {
   const g = D.games.find(x => x.id === gameSel), list = rooms.filter(r => r.game === g.id), at = list.find(r => r.players.includes(U.name));
-  $('#app').replaceChildren(topbar([h('span.ico', {}, g.icon + ' '), g.name + '遊戲大廳'], btn('切換遊戲', () => { gameSel = null; render(); }), btn('登出', logout)), h('main.wrap', {},
+  $('#app').replaceChildren(topbar([h('span.ico', {}, g.icon + ' '), g.name, h('span.long', {}, '遊戲'), '大廳'], btn('切換遊戲', () => { gameSel = null; render(); }), btn('登出', logout)), h('main.wrap', {},
     h('div.banner', {}, cardArt(g.id), h('div.hero-text', {}, h('h2', {}, '城市已經淪陷', h('br'), '有人已經不是人類'), h('p', {}, '選擇建立房間或加入，房主可以設定密碼及房間名稱'))),
     h('div.rooms', {}, list.map(r => {
       const mine = r === at, no = !mine && (at || (r.stage === 'game' && !r.watch));
@@ -583,7 +592,7 @@ function game() {
     acts.style.minHeight = ''; if (k !== actsKey) { actsKey = k; actsH = 0; }
     actsH = Math.max(actsH, acts.offsetHeight); acts.style.minHeight = actsH + 'px';
   } else acts.style.minHeight = '';
-  Voice.bar(); showMap(); clock();
+  Voice.bar(); showMap(); clock(); seatToasts();
   document.title = mine ? '● 輪到你了 - 喪屍病毒' : '喪屍病毒';
 }
 
@@ -624,11 +633,11 @@ function showIntro() {
 function showOver() {
   const g = G(), o = g.over, host = S.host === S.you;
   const rows = [...o.rows].sort((a, b) => b.score - a.score);
-  dialog('over', [h('h2', {}, o.winner === 'human' ? '人類隊獲勝' : '喪屍族獲勝'), h('p', { style: 'margin:0' }, o.reason), h('div.scroll', {}, h('table.score', {}, h('tr', {}, ['名次', '玩家', '身分與任務', '得分', '累計'].map(t => h('th', {}, t))), rows.map(r => {
+  dialog('over', [h('h2', {}, o.winner === 'human' ? '人類隊獲勝' : '喪屍族獲勝'), h('p', { style: 'margin:0' }, o.reason), h('div.scroll', {}, h('table.score', {}, h('tr', {}, [['名次'], ['玩家'], ['身分與任務', 'role'], ['得分', 'got-h'], ['累計', 'sum-h']].map(([t, c]) => h('th', { class: c || '' }, t))), rows.map(r => {
     const p = P(r.id), by = p.infectedBy, m = S.members.find(x => x.id === r.id);
     return h('tr', {}, h('td.n', {}, r.rank), h('td', {}, h('b', {}, p.name), h('div', {}, r.titles.map(t => h('span.tag.g', { style: 'margin-right:4px' }, t)))),
-      h('td', {}, p.king ? '喪屍王' : p.zombie ? `喪屍（${by.by ? `被 ${P(by.by).name} ${by.how === 'bite' ? '咬' : '感染'}` : '自己拿到病毒'}）` : '人類', p.out && '，出局', h('div.muted', {}, `任務：${D.missions[p.mission]}`)),
-      h('td', {}, h('span.n', {}, r.score), h('div.muted', {}, r.items.map(([t, n]) => h('div', {}, `${t} +${n}`)))), h('td.n', {}, m ? m.total : ''));
+      h('td.role', {}, p.king ? '喪屍王' : p.zombie ? `喪屍（${by.by ? `被 ${P(by.by).name} ${by.how === 'bite' ? '咬' : '感染'}` : '自己拿到病毒'}）` : '人類', p.out && '，出局', h('div.muted', {}, `任務：${D.missions[p.mission]}`)),
+      h('td.got', {}, h('span.n', {}, r.score), h('div.muted.items', {}, r.items.map(([t, n]) => h('div', {}, `${t} +${n}`)))), h('td.n.sum', {}, m ? m.total : ''));
   }))), h('p.muted', { style: 'margin:0' }, `這個房間已經玩了 ${S.gameNo} 場。建議連玩 3 場比總分。`), foot(btn('看地圖', close), btn('回到房間', () => { backAt = gid(); close(); render(); }), S.watchers.length > 0 && h('span.muted', {}, `觀戰 ${S.watchers.length} 人`), host ? btn('再玩一場', () => send('start'), 'go') : h('span.muted', {}, '等房主開下一場'))], { wide: 'result' });
 }
 const queue = [];
@@ -651,6 +660,7 @@ function news() {
   }
   for (const x of g.logs) if (x.id > seen.log) {
     if (x.quiet) continue;
+    if (x.tip) toast(x.tip); // 交易結果：只通知交出牌的人
     if (x.peek) queue.push(() => showPeek(x.peek)); else if (x.alert) queue.push(() => dialog('alert', [h('h2', {}, '你變成喪屍了'), h('p', { style: 'margin:0' }, x.text + '。別露出破綻，你現在跟喪屍族一起贏。'), foot(btn('知道了', close, 'go'))]));
     else if (x.card) toast(x.text, 0, 'card-' + x.card); else if (x.kind === 'private') toast(x.text); else if (x.kind === 'zombie') toast(x.text, 1);
   }

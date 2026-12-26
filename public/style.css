@@ -89,7 +89,7 @@ body.photo,.dlg.wood{--wood:#5a3a22;--cream:#fbf2df;--cream2:#f1dfbd;--lamp:#e0a
 .start{min-height:132px;display:flex;flex-direction:column;justify-content:center}
 /* 等待房間最上面的按鈕：照狼人殺，手機上房主的三個按鈕排成一排、等寬 */
 .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.host-tools{display:contents}.start p{margin:15px 0}.start button.sel{background:linear-gradient(180deg,#fcd34d,#e8b23a);border-color:#fbbf24;color:#222}
-.big{width:100%;padding:12px;font-size:17px}.wait{margin:0;text-align:center}
+.big{width:100%;padding:12px;font-size:17px}
 .set{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:28px;margin-bottom:10px;color:#9b94b5}.set select{width:auto;height:25px;padding:2px 6px;border-radius:6px;font-size:13px}
 .count{display:inline-flex;align-items:center;gap:6px}.count b{min-width:18px;text-align:center;font-size:16px;color:#ece9f5}.count button{width:28px;height:28px;padding:0;border-radius:8px}
 .members{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
@@ -214,6 +214,12 @@ svg .turnring{fill:none;stroke:#f0a020;stroke-width:8;animation:pulse 1.4s infin
 .dlg label{display:flex;gap:8px;align-items:center;font-size:14px}.dlg label{color:var(--muted)}.dlg label b{font-weight:400}.dlg input[type=checkbox]{width:18px;height:18px;flex:none}.dlg input:not([type=checkbox]){font-size:14px}
 .score{border-collapse:collapse;width:100%}.score td,.score th{border-bottom:1px solid var(--line);padding:6px 5px;text-align:left;vertical-align:top}
 .score .n{font:700 20px/normal var(--serif)}.scroll{overflow-x:auto}
+/* 手機的結算表：每人排成一塊，身分與得分說明各自用整行寬度 */
+@media (max-width:600px){
+  .score,.score tbody{display:block}.score tr{display:grid;grid-template-columns:34px minmax(0,1fr) 40px 40px;gap:2px 6px;padding:8px 0;border-bottom:1px solid var(--line)}.score td,.score th{border:0;padding:0}
+  .score .role,.score .items{grid-column:2/-1}.score th.role{display:none}.score .got{display:contents}.score .got .n,.score .sum{grid-row:1;text-align:right}.score .got .n{grid-column:3}.score .sum{grid-column:4}.score .got-h,.score .sum-h{text-align:right}
+  .score .items{display:flex;flex-wrap:wrap;gap:0 12px}
+}
 #toasts{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;flex-direction:column;gap:8px;z-index:300;pointer-events:none;width:min(92vw,420px)}
 body.ingame #toasts{bottom:110px} /* 遊戲中往上移，不蓋住黏在底下的按鈕列 */
 .toast{background:#312e81;color:#fff;padding:10px 14px;display:flex;gap:11px;align-items:center;border:1px solid #a78bfa;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.4);animation:in .2s ease-out}
@@ -238,7 +244,7 @@ body.ingame #toasts{bottom:110px} /* 遊戲中往上移，不蓋住黏在底下�
   .banner .hero{height:200px}.banner::after{background:linear-gradient(180deg,transparent 40%,rgba(var(--shade),.6) 62%)}
   .banner .hero img{width:100%;height:132px;-webkit-mask-image:linear-gradient(180deg,#000 60%,transparent);mask-image:linear-gradient(180deg,#000 60%,transparent)}
 }
-@media (max-width:480px){.topbar{padding:10px}.topbar .ico{display:none}.topbar .chip{max-width:7em}}
+@media (max-width:480px){.topbar{padding:10px}.topbar .ico,.topbar .long{display:none}.topbar .chip{max-width:7em}}
 
 /* ---------- 喪屍病毒的配色（選擇遊戲的小卡、大廳、房間與遊戲中） ----------
    取自喪屍海報：柏油夜色、骨白、路障的黃黑警示條、火光橘、紅綠燈。地圖和卡牌圖片維持原本的顏色 */

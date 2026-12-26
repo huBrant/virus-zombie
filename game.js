@@ -67,7 +67,7 @@ class Game {
   // ---------- 工具 ----------
   d6() { return 1 + Math.floor(this.rng() * 6); }
   shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(this.rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
-  log(text, kind = '') { this.logs.push({ id: this.nextLog++, text, kind }); }
+  log(text, kind = '', tip) { this.logs.push({ id: this.nextLog++, text, kind, ...(tip && { tip }) }); } // tip：{ to, text } 只有這個人會另外看到通知
   tell(p, text, extra) { if (extra && extra.peek) extra.peek.round = this.round; this.logs.push({ id: this.nextLog++, text, kind: 'private', to: p.id, ...extra }); }
   get cur() { return this.players[(this.first + this.turnIdx) % this.n]; }
   byId(id) { return this.players.find(p => p.id === id); }
@@ -648,7 +648,7 @@ class Game {
     };
     if (!t.know[p.id]) return go();
     this.ask(t, 'refuse', { from: p.name }, { refuse: true }, r => {
-      if (r.refuse) this.log(`${t.name} 握有證據，拒絕和 ${p.name} 交易`); else go();
+      if (r.refuse) this.log(`${t.name} 握有證據，拒絕和 ${p.name} 交易`, '', { to: p.id, text: `${t.name} 拒絕和你交易` }); else go();
     });
   }
   offer(from, to, ids, canGive, next) {
@@ -664,7 +664,7 @@ class Game {
           if (c.k !== 'virus') to.hand.push(c);
         }
         const back = cards.length - kept;
-        this.log(`${to.name} ${back ? (kept ? `收下 ${kept} 張、退回 ${back} 張` : '全部退回') : '全部收下'}`);
+        this.log(`${to.name} ${back ? (kept ? `收下 ${kept} 張、退回 ${back} 張` : '全部退回') : '全部收下'}`, '', { to: from.id, text: `${to.name} ${back ? (kept ? `收下 ${kept} 張，退回 ${back} 張` : `退回了你給的 ${back} 張牌`) : `收下了你給的 ${kept} 張牌`}` });
         for (const c of cards) if (c.k === 'virus') this.gainVirus(to, c, from, !!r.antidote);
         next(give.filter(id => to.hand.some(c => c.id === id)));
       });
@@ -781,7 +781,7 @@ class Game {
         kingOut: this.kingOut, legal: this.legal(me),
         undo: me === this.cur && !q && !end && this.undos.length ? this.undos[this.undos.length - 1].label : null,
       },
-      logs: this.logs.filter(l => !l.to || l.to === pid).slice(-200).map(({ to, ...l }) => l),
+      logs: this.logs.filter(l => !l.to || l.to === pid).slice(-200).map(({ to, tip, ...l }) => (tip && tip.to === pid ? { ...l, tip: tip.text } : l)),
       over: this.over,
     };
   }
