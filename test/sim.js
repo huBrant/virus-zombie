@@ -7,12 +7,12 @@ const bot = require('../bot');
 
 const N = Number(process.env.SIM || 300);
 function check(g, total) {
-  const all = [...g.players.flatMap(p => p.hand), ...g.itemDeck, ...g.weaponDeck, ...[...g.piles.values()].flat(), ...g.circles.map(c => c.card), ...(g.ropeCard ? [g.ropeCard] : [])];
+  const all = [...g.players.flatMap(p => p.hand), ...g.itemDeck, ...g.funcDeck, ...[...g.piles.values()].flat(), ...g.circles.map(c => c.card), ...(g.ropeCard ? [g.ropeCard] : [])];
   assert.equal(new Set(all.map(c => c.id)).size, all.length, '牌不可以重複');
   assert.ok(all.length <= total);
   const items = [...g.markers.values()].filter(k => k === 'item').length;
   if (!(g.pending && g.pending.kind === 'eyes')) assert.equal(items, g.itemDeck.length);
-  assert.equal(g.markers.size - items, g.weaponDeck.length);
+  assert.equal(g.markers.size - items, g.funcDeck.length);
   const pos = g.players.filter(p => !p.out).map(p => p.pos);
   assert.equal(new Set(pos).size, pos.length, '兩人不能同格');
   for (const p of g.players) {
@@ -56,8 +56,8 @@ module.exports = n => { for (const mode of ['bot', 'random']) test(`${mode} ${n}
   for (let i = 0; i < N; i++) {
     const g = new Game(Array.from({ length: n }, (_, k) => ({ id: 'p' + k, name: 'P' + k })));
     const S = SETUP[n];
-    assert.equal(g.itemDeck.length, S.items); assert.equal(g.weaponDeck.length, S.weapons);
-    const total = S.items + S.weapons + n * (S.deal + 1);
+    assert.equal(g.itemDeck.length, S.items); assert.equal(g.funcDeck.length, S.funcs);
+    const total = S.items + S.funcs + n * S.deal;
     let steps = 0;
     while (!g.over) {
       assert.ok(++steps < 6000, '遊戲卡住');

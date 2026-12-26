@@ -7,7 +7,7 @@ const fail = msg => { throw new RuleError(msg); };
 const LAST_ROUND = 10;
 const isTask = k => CARDS[k][2] === 'task';
 // 可以收回的動作：結果完全公開、沒有擲骰也沒有看到新資訊。抽牌、攻擊、交易、查看之後就不能收回之前的動作
-const UNDO_CARDS = ['energy', 'medkit', 'antidote', 'scroll', 'trap', 'rope', 'web', 'needle', 'circle'];
+const UNDO_CARDS = ['energy', 'medkit', 'antidote', 'scroll', 'trap', 'chain', 'web', 'needle', 'circle'];
 const UNDO_STATE = ['traps', 'piles', 'circles', 'roped', 'ropeCard'];
 
 class Game {
@@ -25,11 +25,11 @@ class Game {
 
     const mk = k => ({ id: this.nextCard++, k });
     const many = (k, n) => Array.from({ length: n }, () => mk(k));
-    const basic = this.shuffle([...many('knife', 4), ...many('pistol', 4)]);
-    const tools = [], rest = [];
+    const tools = [...many('knife', 4), ...many('pistol', 4)], rest = [], funcs = []; // tools 開局會發的牌：刀子、手槍和其他物品混在一起
     for (const [k, [, n, type]] of Object.entries(CARDS)) {
-      if (type === 'tool') tools.push(...many(k, k === 'antidote' ? cfg.antidote : n));
+      if (type === 'tool') tools.push(...many(k, cfg[k] ?? n));
       if (type === 'task') rest.push(...many(k, n));
+      if (type === 'func') funcs.push(...many(k, n)); // 功能卡開局不發，全部放在屋裡
     }
     rest.push(...many('virus', cfg.virus));
     this.shuffle(tools);
@@ -40,15 +40,15 @@ class Game {
     this.players = players.map((p, i) => ({
       id: p.id, name: p.name, seat: i, role: roles[i], mission: missions[i], king: missions[i] === 2,
       zombie: missions[i] === 2, revealed: false, out: false, hp: 7, maxHp: 7, pos: cellsAt[i],
-      hand: [basic.pop(), ...tools.splice(0, cfg.deal)], poison: null, infectedBy: null,
+      hand: tools.splice(0, cfg.deal), poison: null, infectedBy: null,
       hUses: ROLES[roles[i]].h[1], zUses: ROLES[roles[i]].z[1], mageRound: 0,
       now: fx(), next: fx(), skipNext: false, trapped: 0, shieldTurn: -1,
       kills: 0, kingKills: 0, killedZombie: false, vaccine: false, slayer: false, cages: 0, lab: 0, flipUsed: false,
-      moved: false, steps: 0, halt: '', acted: false, extra: 0, // steps 這回合走了幾步；halt 不能再走的原因（trap 踩到夾子、act 走過之後攻擊）；extra 鎖匠開鎖多出來的拿取次數
+      moved: false, steps: 0, halt: '', acted: false, extra: 0, // steps 這回合走了幾步；halt 不能再走的原因（trap 踩到狗便便、act 走過之後攻擊）；extra 鎖匠開鎖多出來的拿取次數
       bites: 0, know: {},
     }));
-    this.itemDeck = this.shuffle([...tools, ...rest]);
-    this.weaponDeck = this.shuffle([...basic, mk('sniper'), mk('shotgun')]);
+    this.itemDeck = this.shuffle([...tools, ...rest, mk('sniper'), mk('shotgun')]);
+    this.funcDeck = this.shuffle(funcs);
     this.markers = this.placeMarkers(cfg);
 
     // 擲骰最大的人先開始，同點重擲
@@ -73,7 +73,7 @@ class Game {
   byId(id) { return this.players.find(p => p.id === id); }
   has(p, k) { return p.hand.find(c => c.k === k); }
   human(p) { return !p.zombie && !p.out; }
-  // 道具是否有作用：現身後只剩能量飲料能用
+  // 手牌是否有作用：現身後只剩能量飲料能用
   holds(p, k) { return !p.revealed && !!this.has(p, k); }
   dist(a, b) { return M.lineDist(a.pos, b.pos, this.roped); }
   adj(a, b) { return this.dist(a, b) === 1; }
@@ -90,20 +90,20 @@ class Game {
   ask(p, kind, data, def, cb) { this.pending = { id: this.nextPending++, pid: p.id, kind, data, def, cb }; }
 
   placeMarkers(cfg) {
-    const total = cfg.items + cfg.weapons;
+    const total = cfg.items + cfg.funcs;
     const rooms = {};
     for (const s of this.shuffle([...M.spots])) (rooms[M.cells[s].room] ||= []).push(s);
     // 空圓圈平均留在標誌最多的房間
     let extra = M.spots.length - total;
     const names = this.shuffle(Object.keys(rooms));
     while (extra-- > 0) names.sort((a, b) => rooms[b].length - rooms[a].length) && rooms[names[0]].pop();
-    const kinds = this.shuffle([...Array(cfg.items).fill('item'), ...Array(cfg.weapons).fill('weapon')]);
+    const kinds = this.shuffle([...Array(cfg.items).fill('item'), ...Array(cfg.funcs).fill('func')]);
     return new Map(Object.values(rooms).flat().map((c, i) => [c, kinds[i]]));
   }
 
   // ---------- 回合 ----------
   startRoundLog() {
-    this.log(`第 ${this.round} 輪開始${{ 3: '：喪屍王可以咬人了，身分查驗也能使用了', 5: '：出口開啟，可以逃出了', 10: '：最後一輪，結束時實驗室自爆' }[this.round] || ''}`, 'round');
+    this.log(`第 ${this.round} 輪開始${{ 3: '：喪屍王可以咬人了，情報交流也能使用了', 5: '：出口開啟，可以逃出了', 10: '：最後一輪，結束時實驗室自爆' }[this.round] || ''}`, 'round');
   }
   startTurn() {
     const p = this.cur;
@@ -120,7 +120,7 @@ class Game {
     }
     this.instantEscape(p);
   }
-  // 任務 10 打死 1 隻喪屍、任務 11 用鐵籠關住喪屍 2 次，算是做到了
+  // 任務 10 打死 1 隻喪屍、任務 11 用捕獸夾困住喪屍 2 次，算是做到了
   hunted(p) { return this.human(p) && ((p.mission === 10 && p.slayer) || (p.mission === 11 && p.cages >= 2)); }
   labReady(p) { return p.mission === 12 && this.human(p) && !!this.has(p, 'antidote') && M.cells[p.pos].room === '實驗室'; }
   // 離開實驗室或失去解毒劑，停留的回合就重新算
@@ -283,7 +283,7 @@ class Game {
   enter(p, cell, ownTurn) {
     p.pos = cell;
     if (this.traps.delete(cell)) {
-      this.log(`${p.name} 踩中捕獸夾！`, 'hit');
+      this.log(`${p.name} 踩到狗便便！`, 'hit');
       if (ownTurn) p.halt = 'trap'; else p.next.stun = true;
     }
   }
@@ -342,7 +342,7 @@ class Game {
         const c = M.neighbors(p.pos, this.roped).filter(c => !this.occupied(c) && !M.stairTo.has(c) && !this.traps.has(c));
         return c.length ? { cells: c } : null;
       }
-      case 'rope': {
+      case 'chain': {
         const d = M.doors.filter(d => d.edges.some(e => e.includes(p.pos))).map(d => d.id);
         return this.roped === null && d.length ? { doors: d } : null;
       }
@@ -410,7 +410,7 @@ class Game {
   }
   undoLabel(p, a) {
     if (a.type === 'move') return '移動';
-    if (a.type === 'unrope') return '拆除繩索';
+    if (a.type === 'unrope') return '拆除鐵鍊';
     if (a.type === 'use') { const c = p.hand.find(c => c.id === a.card); return c && UNDO_CARDS.includes(c.k) ? CARDS[c.k][0] : ''; }
     if (a.type === 'ability' && p.role !== 'detective') return ROLES[p.role][p.zombie ? 'z' : 'h'][0];
     return '';
@@ -453,8 +453,8 @@ class Game {
         const kind = this.markers.get(a.cell);
         const eyes = !!a.eyes && kind === 'item' && L.eyes && this.itemDeck.length > 1;
         this.markers.delete(a.cell); grab();
-        this.log(`${p.name} 拿取標誌，抽了 1 張${kind === 'item' ? '物品' : '武器'}牌${eyes ? '（使用眼光）' : ''}`);
-        if (kind === 'weapon') { const c = this.weaponDeck.pop(); p.hand.push(c); this.tell(p, `你拿到「${CARDS[c.k][0]}」`, { card: c.k }); return; }
+        this.log(`${p.name} 拿取標誌，抽了 1 張${kind === 'item' ? '物品' : '功能'}卡${eyes ? '（使用眼光）' : ''}`);
+        if (kind === 'func') { const c = this.funcDeck.pop(); p.hand.push(c); this.tell(p, `你拿到「${CARDS[c.k][0]}」`, { card: c.k }); return; }
         if (!eyes) return this.drawn(p, this.itemDeck.pop());
         p.hUses--;
         const two = [this.itemDeck.pop(), this.itemDeck.pop()];
@@ -465,7 +465,7 @@ class Game {
         return;
       }
       case 'pickup': {
-        inside(L.piles, a.cell, '撿不到那裡的物品');
+        inside(L.piles, a.cell, '撿不到那裡的牌');
         const cards = this.piles.get(a.cell);
         this.piles.delete(a.cell); grab(); p.hand.push(...cards);
         this.log(`${p.name} 撿起 ${cards.length} 張掉落的牌`);
@@ -500,7 +500,7 @@ class Game {
         const name = M.doors[this.roped].name;
         if (p.revealed) this.drop(p.pos, [this.ropeCard]); else p.hand.push(this.ropeCard);
         this.roped = this.ropeCard = null;
-        this.log(`${p.name} 拆除了${name}的繩索${p.revealed ? '，繩索掉在門旁' : '並收走'}`);
+        this.log(`${p.name} 拆除了${name}的鐵鍊${p.revealed ? '，鐵鍊掉在門旁' : '並收走'}`);
         return;
       }
       case 'reveal': if (!L.flip) fail('不能現身'); this.reveal(p); return;
@@ -540,14 +540,13 @@ class Game {
       });
     };
     const hit = roll => {
-      const base = { knife: 4, pistol: roll, shotgun: 8 - d, sniper: 99 }[w.k];
+      const base = { knife: 4, hammer: 2, pistol: roll, shotgun: 8 - d, sniper: 99 }[w.k];
       this.defend(t, { by: p.name, text: w.k === 'sniper' ? '狙擊槍：一擊斃命（喪屍王扣 10 滴）' : `${CARDS[w.k][0]}：基本傷害 ${base}` }, false, def => {
         if (def === 'shield') return;
         let dmg = base;
         if (w.k === 'sniper') dmg = t.king ? 10 : t.hp;
         else {
-          if (this.holds(p, 'hammer')) dmg++;
-          if (this.holds(t, 'gloves')) dmg = Math.max(0, dmg - 2);
+          if (this.holds(t, 'vest')) dmg = Math.max(0, dmg - 2);
           if (t.revealed && t.role === 'guard') dmg = Math.max(1, dmg - 1);
         }
         this.weaponDamage(p, t, dmg);
@@ -587,14 +586,14 @@ class Game {
   }
   // 被攻擊者決定是否防禦。沒有防禦手段也會詢問，避免洩漏手牌
   defend(t, info, blockable, cb) {
-    if (t.shieldTurn === this.turnNo) { this.log(`${t.name} 的防暴盾牌擋下了傷害`); return cb('shield'); }
+    if (t.shieldTurn === this.turnNo) { this.log(`${t.name} 的「毫髮無傷」擋下了傷害`); return cb('shield'); }
     if (t.revealed) return cb('');
     const block = blockable && t.role === 'guard' && this.human(t) && t.hUses > 0;
     this.ask(t, 'defend', { ...info, shield: !!this.has(t, 'shield'), block }, {}, r => {
       const s = this.has(t, 'shield');
       if (r.use === 'shield' && s) {
         this.take(t, s.id); t.shieldTurn = this.turnNo;
-        this.log(`${t.name} 打出防暴盾牌，擋下全部傷害`, 'good');
+        this.log(`${t.name} 打出「毫髮無傷」，擋下全部傷害`, 'good');
         return cb('shield');
       }
       if (r.use === 'block' && block) { t.hUses--; this.log(`${t.name} 使用格擋`, 'good'); return cb('block'); }
@@ -615,7 +614,7 @@ class Game {
         if (c.k !== 'virus') { this.drop(t.pos, [this.take(t, c.id)]); this.log(`搜刮：${t.name} 掉了 1 張手牌在腳下`); }
       }
       if (direct) return this.turnByBite(t, p, '被咬');
-      const dmg = Math.max(0, base - (def === 'block' ? 3 : 0) - (this.holds(t, 'gloves') ? 2 : 0));
+      const dmg = Math.max(0, base - (def === 'block' ? 3 : 0) - (this.holds(t, 'vest') ? 2 : 0));
       this.log(`${t.name} 扣 ${dmg} 滴血`, 'hit');
       if (!dmg) return;
       t.hp -= dmg;
@@ -691,7 +690,7 @@ class Game {
       antidote: this.human(me) && theirs.some(c => c.k === 'virus') && (theirs.some(c => c.k === 'antidote') || me.hand.some(c => c.k === 'antidote' && !s.cards.includes(c.id))) };
   }
 
-  // ---------- 道具與能力 ----------
+  // ---------- 用牌與能力 ----------
   useCard(p, a, u) {
     const card = p.hand.find(c => c.id === a.card), k = card.k, t = u.players && this.byId(a.target);
     if (u.players && !u.players.includes(a.target)) fail('不能選這個人');
@@ -699,14 +698,14 @@ class Game {
     if (u.doors && !u.doors.includes(a.door)) fail('不能選這扇門');
     this.take(p, card.id);
     const name = CARDS[k][0];
-    if (t) this.log(`${p.name} 對 ${t.name} 使用${name}`); else if (k !== 'rope') this.log(`${p.name} 使用${name}`);
+    if (t) this.log(`${p.name} 對 ${t.name} 使用${name}`); else if (k !== 'chain') this.log(`${p.name} 使用${name}`);
     switch (k) {
       case 'energy': p.now.bonus += 5; p.next.bonus += 5; return;
       case 'medkit': p.hp = Math.min(p.maxHp, p.hp + 2); return;
       case 'antidote': p.poison = null; return;
       case 'scroll': p.pos = a.cell; return;
       case 'trap': this.traps.add(a.cell); return;
-      case 'rope': this.roped = a.door; this.ropeCard = card; this.log(`${p.name} 用繩索封住${M.doors[a.door].name}`); return;
+      case 'chain': this.roped = a.door; this.ropeCard = card; this.log(`${p.name} 用鐵鍊封住${M.doors[a.door].name}`); return;
       case 'web': t.next.web = true; return;
       case 'needle': t.next.stun = true; return;
       case 'circle':
@@ -744,7 +743,7 @@ class Game {
     this.ask(t, 'inspected', { from: p.name, zombie: p.zombie, mission: p.mission, infected: inf, antidote: inf && !!this.has(t, 'antidote') }, { use: true }, r => {
       if (!inf) return;
       const anti = this.has(t, 'antidote');
-      if (r.use && anti) { this.take(t, anti.id); this.log(`${t.name} 公開打出解毒劑，抵銷了查驗感染`, 'good'); }
+      if (r.use && anti) { this.take(t, anti.id); this.log(`${t.name} 公開打出解毒劑，抵銷了交流感染`, 'good'); }
       else this.infect(t, p);
     });
   }
@@ -795,7 +794,7 @@ class Game {
       pending: mineQ ? { id: q.id, kind: q.kind, data: deal ? this.tradeView(q, me) : q.data } : null,
       markers: [...this.markers.keys()], piles: [...this.piles].map(([c, a]) => [c, a.length]),
       traps: [...this.traps], circles: this.circles.map(c => c.cell), roped: this.roped,
-      decks: [this.itemDeck.length, this.weaponDeck.length],
+      decks: [this.itemDeck.length, this.funcDeck.length],
       players: this.players.map(p => ({
         id: p.id, name: p.name, seat: p.seat, role: p.role, revealed: p.revealed, out: p.out, hp: p.hp, maxHp: p.maxHp,
         pos: p.out ? null : p.pos, cards: p.hand.length + (q && q.kind === 'antidote' && q.pid === p.id ? 1 : 0), poison: p.poison ? (p.poison.toxic ? 3 : 2) : 0,

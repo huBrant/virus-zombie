@@ -70,7 +70,7 @@ const exits = {
 
 const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 const step = (a, d) => { const x = cells[a]; return at(x.f, x.c + DIRS[d][0], x.r + DIRS[d][1]); };
-// 兩個同樓層相鄰格是否相通（牆擋住、被繩索封住的門也擋住）
+// 兩個同樓層相鄰格是否相通（牆擋住、被鐵鍊封住的門也擋住）
 function open(a, b, roped) {
   if (cells[a].room === cells[b].room) return true;
   const d = doorOf.get(a + '-' + b);
@@ -92,7 +92,7 @@ function lineDist(a, b, roped) {
   while (x !== b) { const y = step(x, d); if (!open(x, y, roped)) return Infinity; x = y; n++; }
   return n;
 }
-// 走路可達範圍。stop：走進去就要停下的格子（捕獸夾）；walls：可穿牆次數（0 或 1）
+// 走路可達範圍。stop：走進去就要停下的格子（狗便便）；walls：可穿牆次數（0 或 1）
 function reach(from, max, { roped, stop, walls = 0 } = {}) {
   const dist = new Map(); // key = cell*2+已穿牆
   const best = new Map([[from, { d: 0, wall: 0 }]]);

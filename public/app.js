@@ -281,10 +281,10 @@ function mapView() {
   if (mode && mode.cells) for (const c of mode.cells) svg.append(sq(c, 'pickc'));
   else if (l && !mode) { for (const c of l.moves) svg.append(sq(c, 'mv')); for (const c of l.wallMoves) svg.append(sq(c, 'mvw')); }
   for (const [c, n] of g.piles) { const [x, y] = xy(c); svg.append(s('rect', { x: x + 6, y: y + 40, width: 26, height: 28, fill: '#e5dabc', stroke: '#1f2623', 'stroke-width': 3 }), s('text', { x: x + 19, y: y + 63, 'text-anchor': 'middle', 'font-size': 23, 'font-weight': 700 }, String(n))); }
-  for (const c of g.traps) { const [x, y] = xy(c); svg.append(s('image', { href: pic('card-trap'), x: x + 8, y: y + 8, width: 56, height: 56, preserveAspectRatio: 'xMidYMin slice' }), label(x + C / 2, y + 46, '夾', 30, { fill: '#9b3820' })); }
+  for (const c of g.traps) { const [x, y] = xy(c); svg.append(s('image', { href: pic('card-trap'), x: x + 8, y: y + 8, width: 56, height: 56, preserveAspectRatio: 'xMidYMin slice' }), label(x + C / 2, y + 46, '便', 30, { fill: '#9b3820' })); }
   for (const c of g.circles) { const [x, y] = xy(c); svg.append(s('circle', { cx: x + C / 2, cy: y + C / 2, r: 33, fill: 'none', stroke: '#1f6b55', 'stroke-width': 7, 'stroke-dasharray': '9 5' })); }
   const doorMark = (id, cls, on) => { for (const [a, b] of D.doors[id].edges) { const [x, y] = xy(a), [X, Y] = xy(b), w = X > x; const r = { x: w ? X - 13 : X + 5, y: w ? Y + 5 : Y - 13, width: w ? 26 : C - 10, height: w ? C - 10 : 26 }; svg.append(s('rect', { ...r, fill: cls, stroke: '#1f2623', 'stroke-width': 3, onclick: on, style: on && 'cursor:pointer' })); } };
-  if (g.roped !== null) doorMark(g.roped, '#d9b25a');
+  if (g.roped !== null) doorMark(g.roped, '#aeb6b8');
   if (lv === 'all') for (const r of ROOMS) svg.append(label(r.x + r.w / 2, r.y + r.h / 2 + px(5), r.name, Math.min(px(12, 40), r.w / r.name.length), { 'stroke-width': px(3) }));
   if (lv !== 'room') for (const [a, b] of STAIR) { const [x, y] = xy(a), q = D.cells[a], z = lv === 'all' ? px(9, 24) : px(11, 22), r = q.c > D.floors[q.f].w / 2, low = !NB[a].some(n => D.cells[n].r > q.r), t = up(a) + (lv === 'all' ? D.floors[D.cells[b].f].short : D.cells[b].room); svg.append(label(r ? x + C - 4 : x + 4, low ? y - 4 : y + C + z - 4, t, z, { style: `text-anchor:${r ? 'end' : 'start'}`, fill: '#14608f' })); }
   // 棋子：全部地圖時畫大一點；先畫別人，自己和目前行動的人在最上面
@@ -401,11 +401,11 @@ function whyNot(c) {
   if (who) return `${who.name} 站在那裡，不能停在同一格`;
   const n = route(from, c).length - 1;
   if (n === 1 && !beside(from).includes(c) && STAIR.get(from) !== c) return '路被封住，走不到';
-  return n > l.max ? `走不到，要走 ${n} 步，你還剩 ${l.max} 步` : '被捕獸夾擋住，走不到';
+  return n > l.max ? `走不到，要走 ${n} 步，你還剩 ${l.max} 步` : '被狗便便擋住，走不到';
 }
 const status = p => [
   p.out && ['出局', ''], p.revealed && !p.out && [p.king ? '喪屍王' : '喪屍', 'r'], p.poison && [`中毒 −${p.poison}`, 'r'], p.skip && ['下一回合跳過', 'y'],
-  ...['now', 'next'].filter(k => k === 'next' || p.id === G().current).flatMap(k => { const e = p[k], t = k === 'next' ? '下一回合' : ''; return [e.web && [t + '粗繩網', 'y'], e.stun && [t + '不能移動', 'y'], e.curse && [t + '最多 3 步', 'y'], e.slow && [`${t}移動 −${e.slow}`, 'y'], e.lock && ['鎖死：不能交易、帶頭逃出', 'y'], e.bonus && [`${t}移動 +${e.bonus}`, 'g']]; }),
+  ...['now', 'next'].filter(k => k === 'next' || p.id === G().current).flatMap(k => { const e = p[k], t = k === 'next' ? '下一回合' : ''; return [e.web && [t + '最多 2 步', 'y'], e.stun && [t + '不能移動', 'y'], e.curse && [t + '最多 3 步', 'y'], e.slow && [`${t}移動 −${e.slow}`, 'y'], e.lock && ['鎖死：不能交易、帶頭逃出', 'y'], e.bonus && [`${t}移動 +${e.bonus}`, 'g']]; }),
 ].filter(Boolean);
 function players() {
   const g = G(), my = g.me && me() && !me().out && !g.over;
@@ -476,7 +476,7 @@ function doTrade(t) {
 }
 const chooseTarget = (title, ids, f) => (ids.length === 1 ? f(ids[0]) : pickPlayers(title, ids, f));
 function takeAt(c) {
-  if (L().eyes) return dialog('pick', [h('h2', {}, '拿取標誌'), h('p', { style: 'margin:0' }, '要用「眼光」多抽 1 張物品牌再選嗎？整場只能用 1 次，翻到武器標誌就不會用掉。'), foot(btn('一般拿取', () => { close(); act({ type: 'take', cell: c }); }), btn('使用眼光', () => { close(); act({ type: 'take', cell: c, eyes: true }); }, 'go'))]);
+  if (L().eyes) return dialog('pick', [h('h2', {}, '拿取標誌'), h('p', { style: 'margin:0' }, '要用「眼光」多抽 1 張物品卡再選嗎？整場只能用 1 次，翻到功能標誌就不會用掉。'), foot(btn('一般拿取', () => { close(); act({ type: 'take', cell: c }); }), btn('使用眼光', () => { close(); act({ type: 'take', cell: c, eyes: true }); }, 'go'))]);
   act({ type: 'take', cell: c });
 }
 function onMap(cells, text, f) { if (cells.length === 1) return f(cells[0]); setMode({ cells, text, cb: f }); }
@@ -500,12 +500,12 @@ function actions() {
   if (!l) return [h('span.hint', {}, g.current === S.you ? `等 ${P(g.waiting).name} 回應…` : `現在是 ${P(g.current).name} 的回合${g.trading ? `，${dealing()}` : g.waiting !== g.current ? `，等 ${P(g.waiting).name} 回應` : ''}`)];
   const a = [], z = [], end = btn('結束回合', () => (!m.moved && !m.acted ? confirmBox('直接結束回合？', '你還沒有移動，也沒有行動。', '結束回合', () => act({ type: 'end' }), 'go') : act({ type: 'end' })), m.acted && !l.moves.length && !l.wait && !l.takes.length ? 'go' : '');
   const lastStep = m.moved && l.max > 0 && ((l.mission && !l.mission.no) || l.bite.length > 0 || Object.keys(l.weapons).length > 0) && h('span.warn', {}, `⚠ 你已經走過了，攻擊、咬人或執行任務後，剩下的 ${l.max} 步不能再走`);
-  // 走到旁邊再接著做：選最近、沒有捕獸夾的格子
+  // 走到旁邊再接著做：選最近、沒有狗便便的格子
   const goThen = (label, cells, then, c = 'go') => { const to = cells.filter(x => l.moves.includes(x) && !g.traps.includes(x)).sort((x, y) => l.dist[x] - l.dist[y])[0]; if (to !== undefined) z.push(btn(`${label}（走 ${l.dist[to]} 步，走完剩 ${l.max - l.dist[to]} 步）`, () => act({ type: 'move', cell: to }, then), c)); };
   const hid = !me().revealed, grab = hid && (!m.acted || l.extra);
   if (sel !== null) {
     const who = g.players.find(p => p.pos === sel), wall = l.wallMoves.includes(sel);
-    if (l.moves.includes(sel) || wall) z.push(btn(`${wall ? '穿牆移動到這裡' : '移動到這裡'}（走 ${l.dist[sel]} 步，${g.traps.includes(sel) ? '會踩到捕獸夾停下' : `走完剩 ${l.max - l.dist[sel]} 步`}）`, () => act({ type: 'move', cell: +sel }), 'go'));
+    if (l.moves.includes(sel) || wall) z.push(btn(`${wall ? '穿牆移動到這裡' : '移動到這裡'}（走 ${l.dist[sel]} 步，${g.traps.includes(sel) ? '會踩到狗便便停下' : `走完剩 ${l.max - l.dist[sel]} 步`}）`, () => act({ type: 'move', cell: +sel }), 'go'));
     if (STAIR.has(sel)) stairBtn(sel, z);
     const c = sel, isPile = g.piles.some(x => x[0] === c);
     if (l.takes.includes(c)) z.push(btn('拿這個標誌', () => takeAt(c), 'go')); else if (grab && g.markers.includes(c)) goThen('走過去拿標誌', [c, ...beside(c)], () => L() && L().takes.includes(c) && takeAt(c));
@@ -529,9 +529,9 @@ function actions() {
   if (l.bite.length) a.push(btn(m.bites ? '再咬一次' : '咬人', () => { const go = t => act({ type: 'bite', target: t }); pickPlayers(me().revealed ? '咬誰？' : '咬誰？（咬了就會現身）', l.bite, go); }, 'bad'));
   if (l.kingFlip.length) a.push(btn('翻牌感染', () => pickPlayers('翻牌感染：你也會現身，整場只能用 1 次', l.kingFlip, t => act({ type: 'kingFlip', target: t })), 'bad'));
   if (l.ability) { const r = D.roles[me().role][m.zombie ? 'z' : 'h']; a.push(btn(`能力：${r[0]}`, () => useIt(l.ability, r[0], { type: 'ability' }), '', { title: r[2] })); }
-  if (l.unrope) a.push(btn('拆除繩索', () => act({ type: 'unrope' })));
-  if (l.flip) a.push(btn('現身', () => confirmBox('要現身嗎？', '大家都會知道你是喪屍。之後不能拿取、交易、用武器和大部分道具，也不能翻回來，但可以用喪屍能力。', '現身', () => act({ type: 'reveal' }))));
-  return [no || h('span.steps', {}, h('b', {}, l.halt === 'trap' ? '踩到捕獸夾，這回合不能再走' : l.halt ? '移動：走過之後攻擊或執行任務，不能再走' : l.max ? `移動：還剩 ${l.max} 步${l.used ? `（已走 ${l.used} 步）` : ''}` : l.used ? `移動：${l.used} 步都走完了` : '移動：這回合不能移動'), l.moves.length ? h('span', {}, '點綠色格子走') : l.max > 0 && !l.wait && h('span', {}, '旁邊沒有空格可以走'), h('span', {}, `行動：${m.acted ? '這回合用過了' : '還能做 1 次'}${l.extra ? '，開鎖還能多拿 1 次' : ''}`)), lastStep, ...a,
+  if (l.unrope) a.push(btn('拆除鐵鍊', () => act({ type: 'unrope' })));
+  if (l.flip) a.push(btn('現身', () => confirmBox('要現身嗎？', '大家都會知道你是喪屍。之後不能拿取和交易，手上的牌只剩能量飲料能用，也不能翻回來，但可以用喪屍能力。', '現身', () => act({ type: 'reveal' }))));
+  return [no || h('span.steps', {}, h('b', {}, l.halt === 'trap' ? '踩到狗便便，這回合不能再走' : l.halt ? '移動：走過之後攻擊或執行任務，不能再走' : l.max ? `移動：還剩 ${l.max} 步${l.used ? `（已走 ${l.used} 步）` : ''}` : l.used ? `移動：${l.used} 步都走完了` : '移動：這回合不能移動'), l.moves.length ? h('span', {}, '點綠色格子走') : l.max > 0 && !l.wait && h('span', {}, '旁邊沒有空格可以走'), h('span', {}, `行動：${m.acted ? '這回合用過了' : '還能做 1 次'}${l.extra ? '，開鎖還能多拿 1 次' : ''}`)), lastStep, ...a,
     back, end];
 }
 // 自己的角色牌、任務牌、身分和手牌（觀戰者沒有）
@@ -592,12 +592,12 @@ function prompt2(q) {
   const box = (t, body, ...b) => dialog(key, [h('h2', {}, t), body, foot(b)], { must: 1, wide: q.kind === 'eyes' });
   const p = t => h('p', { style: 'margin:0' }, t);
   switch (q.kind) {
-    case 'defend': return box(`${d.by} 攻擊命中你！`, p(d.text + '。手套等效果會自動計算。'), btn('承受', () => go({})), d.block && btn('用格擋（少扣 3 滴）', () => go({ use: 'block' }), 'go'), d.shield && btn('打出防暴盾牌，全部擋下', () => go({ use: 'shield' }), 'go'));
+    case 'defend': return box(`${d.by} 攻擊命中你！`, p(d.text + '。防彈衣的效果會自動計算。'), btn('承受', () => go({})), d.block && btn('用格擋（少扣 3 滴）', () => go({ use: 'block' }), 'go'), d.shield && btn('打出「毫髮無傷」，全部擋下', () => go({ use: 'shield' }), 'go'));
     case 'reroll': return box('攻擊失敗', p(d.can ? '要用「瞄準」重擲一次嗎？' : '你已經是喪屍，不能用「瞄準」。這個視窗只是讓別人看不出來。'), btn('不重擲', () => go({ use: false })), d.can && btn('重擲', () => go({ use: true }), 'go'));
     case 'antidote': return box('你抽到了病毒！', p('要公開打出解毒劑抵銷嗎？不用的話，你會偷偷變成喪屍。'), btn('不用', () => go({ use: false }), 'bad'), btn('打出解毒劑', () => go({ use: true }), 'go'));
     case 'tradeAsk': return box(`${d.from} 想和你交易`, p('同意後雙方才開始放牌，放上去的牌對方才看得到。小心：對方放上病毒後，這次交易就不能取消。'), btn('不同意', () => go({ agree: false })), btn('同意交易', () => go({ agree: true }), 'go'));
     case 'eyes': { let c = d.cards[0].id; const w = h('div.choice'), dr = () => w.replaceChildren(...d.cards.map(x => btn(cardImg(x.k), () => { c = x.id; dr(); }, 'cardb' + (x.id === c ? ' sel' : '')))); dr(); return box('眼光：選 1 張留下', w, btn('留下這張', () => go({ card: c }), 'go')); }
-    case 'inspected': return box(`${d.from} 對你使用身分查驗`, h('div', {}, h('div.verdict', { class: d.zombie ? 'z' : 'h' }, `${d.from} 是${d.mission === 2 ? '喪屍王' : d.zombie ? '喪屍' : '人類'}`), h('div.cards', {}, img('mission-' + d.mission)), d.infected ? p(d.antidote ? '你被感染了！可以公開打出解毒劑抵銷。' : '你被感染了，現在是未現身的喪屍。') : null),
+    case 'inspected': return box(`${d.from} 對你使用情報交流`, h('div', {}, h('div.verdict', { class: d.zombie ? 'z' : 'h' }, `${d.from} 是${d.mission === 2 ? '喪屍王' : d.zombie ? '喪屍' : '人類'}`), h('div.cards', {}, img('mission-' + d.mission)), d.infected ? p(d.antidote ? '你被感染了！可以公開打出解毒劑抵銷。' : '你被感染了，現在是未現身的喪屍。') : null),
       d.infected && d.antidote ? [btn('接受感染', () => go({ use: false }), 'bad'), btn('打出解毒劑', () => go({ use: true }), 'go')] : btn('知道了', () => go({}), 'go'));
   }
 }
