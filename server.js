@@ -242,7 +242,8 @@ io.on('connection', sock => {
   const on = (ev, fn) => sock.on(ev, (data, ack) => {
     const reply = typeof ack === 'function' ? ack : () => {};
     const now = Date.now(); tokens = Math.min(20, tokens + (now - last) / 150); last = now;
-    if (--tokens < 0) return reply({ error: '操作太快了' });
+    if (tokens < 1) return reply({ error: '操作太快了' }); // 被擋的不扣額度，不然一直按會越鎖越久
+    tokens--;
     try { reply({ ok: fn(data && typeof data === 'object' ? data : {}) || true }); } catch (e) {
       if (!(e instanceof RuleError)) console.error(ev, e);
       reply({ error: e instanceof RuleError ? e.message : '發生錯誤，請再試一次' });

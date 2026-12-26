@@ -171,7 +171,7 @@ class Game {
     this.log(`${p.name} 現身了！${p.king ? '他就是喪屍王，血量 +7' : '他是喪屍'}`, 'zombie');
     const gone = p.hand.filter(c => isTask(c.k)), virus = p.hand.filter(c => c.k === 'virus');
     p.hand = p.hand.filter(c => !gone.includes(c) && !virus.includes(c));
-    if (gone.length) { this.drop(p.pos, gone); this.log(`${p.name} 腳下掉落 ${gone.length} 件逃脫用的物品`); }
+    if (gone.length) { this.drop(p.pos, gone); this.log(`${p.name} 腳下掉落 ${gone.length} 張任務物品`); }
     this.discardVirus(virus.length);
   }
   discardVirus(n) { if (n) { this.removedVirus += n; this.log(`${n} 張病毒牌公開移到地圖旁邊，不再使用`); } }
@@ -635,7 +635,7 @@ class Game {
     }
     return u;
   }
-  // 先問對方要不要交易（看不到牌）。同意後兩邊各有物品格，放上去的牌對方才看得到；兩邊都確認才交換
+  // 先問對方要不要交易（看不到牌）。同意後雙方各有物品格，放上去的牌對方才看得到；雙方都確認才交換
   trade(p, t) {
     this.log(`${p.name} 想和 ${t.name} 交易`);
     this.ask(t, 'tradeAsk', { from: p.name, by: p.id }, { agree: false }, r => {
@@ -649,7 +649,7 @@ class Game {
   tradeLocked(q) { return q.pids.some(id => this.byId(id).hand.some(c => c.k === 'virus' && q.sides[id].cards.includes(c.id))); }
   tradeStep(q, pid, r) {
     const me = this.byId(pid), other = this.byId(q.pids.find(id => id !== pid)), s = q.sides[pid], locked = this.tradeLocked(q);
-    const changed = last => { s.last = last; q.v++; for (const id of q.pids) q.sides[id].ok = false; }; // 有人換牌，兩邊都要重新確認
+    const changed = last => { s.last = last; q.v++; for (const id of q.pids) q.sides[id].ok = false; }; // 有人換牌，雙方都要重新確認
     if (r.put !== undefined) {
       const [id] = this.checkGive(me, [r.put]);
       if (s.cards.includes(id)) fail('這張牌已經放上去了');

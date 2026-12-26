@@ -110,7 +110,7 @@ test('AI 交易：知道對方是喪屍才拒絕；對方先放牌才給；有�
   assert.deepEqual(ai('b'), { agree: true }); g.P.b.know.a = 'zombie'; assert.deepEqual(ai('b'), { agree: false }); g.P.b.know = {};
   say('b', { agree: true }); assert.equal(ai('b'), null, '等對方先放'); say('a', { put: web });
   try { Math.random = () => 0; assert.deepEqual(ai('b'), { put: g.P.b.hand[0].id }); } finally { Math.random = rnd; }
-  say('b', ai('b').put ? ai('b') : { put: g.P.b.hand[0].id }); assert.equal(ai('b').ok, true);
+  say('b', { put: g.P.b.hand[0].id }); assert.equal(ai('b').ok, true);
   say('a', { back: web }); assert.deepEqual(ai('b'), { back: g.P.b.hand[0].id }); say('b', ai('b'));
   g.P.b.zombie = true; g.give('b', 'virus'); assert.deepEqual(ai('b'), { put: g.P.b.hand[1].id }, '有病毒就馬上放');
 });

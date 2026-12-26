@@ -7,7 +7,8 @@ const { server, rooms, users } = require('../server');
 const bot = require('../bot');
 
 test('4 位真人＋1 位電腦連線玩完一場，含斷線重連', { timeout: 90000 }, async () => {
-  await new Promise(r => server.listen(0, r));
+  // 系統給的連接埠剛好是 fetch 禁用的（例如 6000）就換一個
+  for (;;) { await new Promise(r => server.listen(0, r)); if (await fetch(`http://localhost:${server.address().port}/health`).catch(() => 0)) break; await new Promise(r => server.close(r)); }
   const url = `http://localhost:${server.address().port}`;
   assert.equal(await (await fetch(url + '/health')).text(), 'ok');
   assert.ok(server.keepAliveTimeout >= 60000 && server.headersTimeout > server.keepAliveTimeout, '閒置連線不能太快關閉，否則主機商會回 502');
@@ -15,6 +16,11 @@ test('4 位真人＋1 位電腦連線玩完一場，含斷線重連', { timeout:
   for (const f of ['/server.js', '/game.js', '/../package.json']) assert.equal((await fetch(url + f)).status, 404, f);
   const make = () => { const s = io(url, { forceNew: true }); s.on('state', x => { s.state = x; }); return s; };
   const ask = (s, ev, d) => new Promise(r => s.emit(ev, d, r));
+  const until = async (f, t = 3000) => { const e = Date.now() + t; while (!f() && Date.now() < e) await new Promise(r => setTimeout(r, 10)); }; // 等畫面更新到，不固定等幾毫秒，電腦忙的時候才不會誤判
+  // 連按太快會被擋，但被擋的不扣額度，停一下就能再操作
+  const Z = make(), burst = await Promise.all(Array.from({ length: 60 }, () => ask(Z, 'act', {})));
+  assert.ok(burst.some(x => /太快/.test(x.error))); await new Promise(r => setTimeout(r, 400));
+  assert.match((await ask(Z, 'act', {})).error, /登入/); Z.disconnect();
   const S = [make(), make(), make(), make()];
   for (const s of S) s.on('rooms', x => { s.rooms = x; });
   const R = 'zombie1', N = ['甲', '乙', '丙', '丁'], tok = [];
@@ -39,14 +45,14 @@ test('4 位真人＋1 位電腦連線玩完一場，含斷線重連', { timeout:
   assert.match((await ask(S[1], 'opts', { password: '' })).error, /房主/);
   await ask(S[0], 'opts', { password: '' });
   for (const i of [2, 3]) assert.ok((await ask(S[i], 'join', { room: R })).ok);
-  await new Promise(r => setTimeout(r, 60));
+  await until(() => S[0].rooms[0].count === 4);
   const sum = S[0].rooms[0];
   assert.deepEqual([sum.name, sum.stage, sum.count, sum.locked, sum.host], ['測試房', 'waiting', 4, false, '甲']);
   assert.ok(!JSON.stringify(S[0].rooms).includes(tok[0]));
   assert.match((await ask(S[0], 'opts', { capacity: 3 })).error, /上限/);
   // 踢人、轉移房主
-  await ask(S[0], 'kick', { id: S[3].state.you }); await new Promise(r => setTimeout(r, 30)); assert.equal(S[3].state, null);
-  await ask(S[3], 'join', { room: R }); await new Promise(r => setTimeout(r, 30));
+  await until(() => S[3].state); await ask(S[0], 'kick', { id: S[3].state.you }); await until(() => !S[3].state); assert.equal(S[3].state, null);
+  await ask(S[3], 'join', { room: R }); await until(() => S[3].state);
   await ask(S[0], 'transfer', { id: S[1].state.you }); assert.match((await ask(S[0], 'start', {})).error, /房主/);
   await ask(S[1], 'transfer', { id: rooms.get(R).members[0].id });
   assert.match((await ask(S[1], 'start', {})).error, /房主/);
@@ -56,7 +62,7 @@ test('4 位真人＋1 位電腦連線玩完一場，含斷線重連', { timeout:
   await ask(S[0], 'bots', { count: 1 }); assert.deepEqual(rooms.get(R).members.map(m => m.bot), [false, false, false, false, true]);
   assert.match((await ask(S[0], 'proxy', { on: true })).error, /進行中/);
   assert.equal((await ask(S[0], 'start', {})).ok, true);
-  await new Promise(r => setTimeout(r, 50));
+  await until(() => S.every(s => s.state && s.state.game));
   assert.match((await ask(S.find(s => s.state.game.current !== s.state.you), 'act', { type: 'end' })).error, /輪到你|等待/);
   assert.ok((await ask(S[0], 'act', null)).error); assert.ok((await ask(S[0], 'respond', { id: 'x' })).error);
   const leak = JSON.stringify(S[1].state.game.players);
@@ -83,7 +89,7 @@ test('4 位真人＋1 位電腦連線玩完一場，含斷線重連', { timeout:
     await new Promise(r => setTimeout(r, did ? 15 : 40));
   }
   assert.ok(rooms.get(R).game.over);
-  await new Promise(r => setTimeout(r, 100));
+  await until(() => S[0].state.game.over);
   assert.equal(S[0].state.game.over.rows.length, 5); assert.ok('mission' in S[0].state.game.players[0]);
   assert.equal((await ask(S[0], 'start', {})).ok, true, '可以再玩一場');
   // 電腦代打：開啟後不能自己操作，別人看得到；離線或離開也會代打；回來就接回

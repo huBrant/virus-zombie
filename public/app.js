@@ -595,13 +595,13 @@ function prompt2(q) {
     case 'defend': return box(`${d.by} 攻擊命中你！`, p(d.text + '。手套等效果會自動計算。'), btn('承受', () => go({})), d.block && btn('用格擋（少扣 3 滴）', () => go({ use: 'block' }), 'go'), d.shield && btn('打出防暴盾牌，全部擋下', () => go({ use: 'shield' }), 'go'));
     case 'reroll': return box('攻擊失敗', p(d.can ? '要用「瞄準」重擲一次嗎？' : '你已經是喪屍，不能用「瞄準」。這個視窗只是讓別人看不出來。'), btn('不重擲', () => go({ use: false })), d.can && btn('重擲', () => go({ use: true }), 'go'));
     case 'antidote': return box('你抽到了病毒！', p('要公開打出解毒劑抵銷嗎？不用的話，你會偷偷變成喪屍。'), btn('不用', () => go({ use: false }), 'bad'), btn('打出解毒劑', () => go({ use: true }), 'go'));
-    case 'tradeAsk': return box(`${d.from} 想和你交易`, p('同意後兩邊才開始放牌，放上去的牌對方才看得到。小心：對方放上病毒後，這次交易就不能取消。'), btn('不同意', () => go({ agree: false })), btn('同意交易', () => go({ agree: true }), 'go'));
+    case 'tradeAsk': return box(`${d.from} 想和你交易`, p('同意後雙方才開始放牌，放上去的牌對方才看得到。小心：對方放上病毒後，這次交易就不能取消。'), btn('不同意', () => go({ agree: false })), btn('同意交易', () => go({ agree: true }), 'go'));
     case 'eyes': { let c = d.cards[0].id; const w = h('div.choice'), dr = () => w.replaceChildren(...d.cards.map(x => btn(cardImg(x.k), () => { c = x.id; dr(); }, 'cardb' + (x.id === c ? ' sel' : '')))); dr(); return box('眼光：選 1 張留下', w, btn('留下這張', () => go({ card: c }), 'go')); }
     case 'inspected': return box(`${d.from} 對你使用身分查驗`, h('div', {}, h('div.verdict', { class: d.zombie ? 'z' : 'h' }, `${d.from} 是${d.mission === 2 ? '喪屍王' : d.zombie ? '喪屍' : '人類'}`), h('div.cards', {}, img('mission-' + d.mission)), d.infected ? p(d.antidote ? '你被感染了！可以公開打出解毒劑抵銷。' : '你被感染了，現在是未現身的喪屍。') : null),
       d.infected && d.antidote ? [btn('接受感染', () => go({ use: false }), 'bad'), btn('打出解毒劑', () => go({ use: true }), 'go')] : btn('知道了', () => go({}), 'go'));
   }
 }
-// 交易視窗：兩邊各有物品格，點自己的牌放上去或收回。對方有動作時只更新內容，不重開視窗
+// 交易視窗：雙方各有物品格，點自己的牌放上去或收回。對方有動作時只更新內容，不重開視窗
 let deal = {};
 function tradeBox(q) {
   const d = q.data, g = G(), key = 'must' + q.id, isV = c => c.k === 'virus';
@@ -615,7 +615,7 @@ function tradeBox(q) {
   const need = d.first && !d.mine.length && !d.locked ? '你提出交易，至少要放 1 張牌' : '';
   const body = [h('h2', {}, `和 ${d.name} 交易`, h('span.tleft')),
     h('div.deal', {}, side('你給', d.ok, mine.map(c => card(c, !isV(c) && (() => tell({ back: c.id })), isV(c) ? '病毒不能收回' : '點一下收回'))), side(`${d.name} 給`, d.okOther, d.theirs.map(c => card(c)))),
-    h('p.muted', { style: 'margin:0' }, need || (d.ok ? `等 ${d.name} 確認…` : '有人換牌時，兩邊都要重新確認。')),
+    h('p.muted', { style: 'margin:0' }, need || (d.ok ? `等 ${d.name} 確認…` : '有人換牌時，雙方都要重新確認。')),
     d.locked && h('p.lockmsg', {}, d.theirs.some(isV) ? '☣ 對方放上了病毒，這次交易不能取消。' : '☣ 你放上了病毒，這次交易不能取消。', d.theirs.some(isV) && !g.me.zombie && !d.antidote && '完成後你會變成喪屍。'),
     d.antidote && h('label', {}, h('input', { type: 'checkbox', checked: deal.anti, onchange: e => { deal.anti = e.target.checked; } }), ' 公開打出解毒劑抵銷病毒'),
     deal.virus ? h('div.lockmsg', {}, h('p', {}, '確定放上病毒？對方會馬上看到。病毒不能收回，這次交易也不能取消。'), h('div.row', {}, btn('先不要', () => { deal.virus = null; redo(); }), btn('放上病毒', () => { const id = deal.virus; deal.virus = null; tell({ put: id }); }, 'bad')))

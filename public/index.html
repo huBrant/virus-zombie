@@ -5,9 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>桌遊俱樂部</title>
 <link rel="icon" href="data:,"> <!-- 分頁不放圖示 -->
+<link rel="preload" as="image" href="/img/bg-login.webp">
 <link rel="stylesheet" href="/style.css">
 </head>
-<body>
+<body class="photo"> <!-- 載入時就用木桌背景，連上伺服器後由 app.js 的 render 切換 -->
 <div id="app"></div>
 <div id="layer"></div>
 <div id="toasts" aria-live="polite"></div>
