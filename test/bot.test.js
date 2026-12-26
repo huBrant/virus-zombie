@@ -100,9 +100,10 @@ test('躲著的喪屍：第 4 輪起會走到門邊，用狗便便擋住唯一�
   const [g, did] = place(4), t = used(did, 'trap'); assert.ok(t, JSON.stringify(did)); assert.ok(door('實驗室、下水道').edges[0].includes(t.cell)); assert.ok(!g.P.a.revealed);
   assert.ok(!used(place(2)[1], 'trap'));
 });
-test('任務 11：拿著捕獸夾去困喪屍，困滿 2 次的不再追，困住後守在旁邊等著撿回來', () => {
+test('任務 11：拿著捕獸夾去困喪屍，困滿 2 次的不再追，困住 1 次後就去大門逃出', () => {
   let g = setup(5, 11); g.give('a', 'circle'); g.P.a.pos = M.at(2, 2, 2); g.P.c.pos = M.at(2, 6, 2);
-  assert.ok(used(play(g), 'circle')); assert.equal(g.P.a.cages, 1); assert.ok(M.lineDist(g.P.a.pos, g.P.c.pos) <= 2);
+  assert.ok(used(play(g), 'circle')); assert.equal(g.P.a.cages, 1);
+  g = setup(5, 11); g.P.a.cages = 1; g.P.a.pos = M.at(2, 2, 6); play(g); assert.equal(g.over && g.over.winner, 'human', '走到大門逃出');
   g = setup(5, 11); g.give('a', 'circle'); g.P.c.trapped = 2; g.P.a.pos = M.at(2, 2, 2); g.P.c.pos = M.at(2, 6, 2); assert.ok(!used(play(g), 'circle'));
   g = setup(5, 11); g.P.a.role = 'priest'; g.P.a.hUses = 1; g.P.a.pos = M.at(2, 2, 2); g.P.c.pos = M.at(2, 3, 2); assert.ok(!play(g).some(a => a.type === 'ability'));
 });

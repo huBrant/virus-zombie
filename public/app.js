@@ -268,7 +268,7 @@ const goRoom = n => { place = n; zoomLv = 'room'; render(); };
 const reachable = () => { const l = L(); return new Set(l && !mode ? l.moves.map(c => D.cells[c].room) : []); };
 
 function mapView() {
-  const g = G(), l = L(), { lv, room } = look(), can = reachable();
+  const g = G(), l = L(), { lv, room } = look(), can = reachable(), gold = seek();
   const box = lv === 'all' ? ALL : lv === 'floor' ? FBOX[room.f] : [room.x - C * 0.8, room.y - C * 0.8, room.w + C * 1.6, room.h + C * 1.6];
   // 地圖實際顯示的大小，數字和 style.css 的 .roomv、.ctrl、--maph 一致
   const small = innerWidth <= 860, W = Math.min(innerWidth, 1280) - 28, col = W - 14 - Math.max(380, Math.min(W * 0.42, 540)) - 30;
@@ -280,6 +280,8 @@ function mapView() {
   for (const c of g.markers) { const [x, y] = xy(c); svg.append(s('circle', { cx: x + C / 2, cy: y + C / 2, r: 27, fill: '#9b3820', stroke: '#1f2623', 'stroke-width': 4 }), s('text', { x: x + C / 2, y: y + C / 2 + 12, 'text-anchor': 'middle', 'font-size': 34, 'font-weight': 700, fill: '#fff' }, '?')); }
   if (mode && mode.cells) for (const c of mode.cells) svg.append(sq(c, 'pickc'));
   else if (l && !mode) { for (const c of l.moves) svg.append(sq(c, 'mv')); }
+  // 金框：自己要找的物品可能在這個房間，只有自己看得到
+  for (const r of ROOMS) if (gold.has(r.name)) for (const [cls, w] of [['seek0', px(6, 13)], ['seek', px(3, 7)]]) svg.append(s('rect', { x: r.x + 8, y: r.y + 8, width: r.w - 16, height: r.h - 16, rx: 6, class: cls, 'stroke-width': w }));
   for (const [c, n] of g.piles) { const [x, y] = xy(c); svg.append(s('rect', { x: x + 6, y: y + 40, width: 26, height: 28, fill: '#e5dabc', stroke: '#1f2623', 'stroke-width': 3 }), s('text', { x: x + 19, y: y + 63, 'text-anchor': 'middle', 'font-size': 23, 'font-weight': 700 }, String(n))); }
   for (const c of g.traps) { const [x, y] = xy(c); svg.append(s('image', { href: pic('card-trap'), x: x + 8, y: y + 8, width: 56, height: 56, preserveAspectRatio: 'xMidYMin slice' }), label(x + C / 2, y + 46, '便', 30, { fill: '#9b3820' })); }
   for (const c of g.circles) { const [x, y] = xy(c); svg.append(s('circle', { cx: x + C / 2, cy: y + C / 2, r: 33, fill: 'none', stroke: '#1f6b55', 'stroke-width': 7, 'stroke-dasharray': '9 5' })); }
@@ -334,10 +336,11 @@ function mapView() {
   const home = roomOf(follow());
   return h('div.mapwrap', {}, h('div.gp-title', {}, h('h2', {}, '遊戲地圖'), h('div.floors', {}, seg('all', '小 全部'), seg('floor', '中 樓層'), seg('room', '大 房間'))), h('div.mapbody', { class: lv === 'all' ? 'whole' : '' }, h('div.ctrl', {}, nowPanel(),
     lv === 'floor' && h('div.floors', {}, D.floors.map((F, f) => btn(F.short, () => { place = f === home.f ? null : ROOMS.find(r => r.f === f).name; render(); }, f === room.f ? 'sel' : ROOMS.some(r => r.f === f && can.has(r.name)) ? 'can' : '', { 'aria-pressed': f === room.f, 'aria-label': F.name, title: F.name }))),
-    h('div.where', {}, lv !== 'all' && mini(room, lv, can), h('div.wtext', {},
+    h('div.where', {}, lv !== 'all' && mini(room, lv, can, gold), h('div.wtext', {},
       h('div', {}, '目前看：', h('b', {}, lv === 'all' ? '全部房間' : lv === 'floor' ? D.floors[room.f].name : `${room.name}（${D.floors[room.f].name}）`)),
       mine && mine.pos !== null && h('div.w-me', {}, '你在：', h('b', {}, at(mine.pos))),
       sel !== null && h('div.w-sel', {}, '你點了：', h('b', {}, at(sel)), STAIR.has(sel) ? `，樓梯通往${at(STAIR.get(sel))}` : D.lifts.flat().includes(sel) ? '，這是電梯，用電梯磁扣才能搭' : EXIT.some(e => e.cells.includes(sel)) ? `，${EXIT.find(e => e.cells.includes(sel)).name}只能逃出，不通往別的樓層` : ''),
+      gold.size > 0 && h('div.w-seek', {}, lv === 'room' ? gold.has(room.name) && ['這裡可能有：', h('b', {}, gold.get(room.name).join('、'))] : ['金框可能有：', h('b', {}, g.me.mission === 9 ? '任務物品' : [...new Set([...gold.values()].flat())].join('、'))]),
       lv === 'all' ? h('div', {}, '點 1 個房間可以放大看') : (lv === 'floor' ? home.f !== room.f : home !== room) && btn(cam === 'me' && canCam() ? '回到我的位置' : '回到輪到的人', () => { place = null; render(); }))),
     chips.length > 0 && h('div.chips', {}, h('span', {}, can.size ? '綠色走得到：' : '相通的房間：'), chips.map(r => btn(r.name, () => goRoom(r.name), can.has(r.name) ? 'can' : '')))),
     svg));
@@ -366,9 +369,10 @@ function nowPanel() {
     canCam() && h('div.floors', {}, [['me', '看我的位置'], ['cur', '看輪到的人']].map(([c, t]) => btn(t, () => { cam = c; place = null; render(); }, cam === c ? 'sel' : '', { 'aria-pressed': cam === c }))));
 }
 // 小地圖：現在看的房間、走得到的房間、所有人的位置。點一下切換
-function mini(room, lv, can) {
+function mini(room, lv, can, gold) {
   const g = G(), v = s('svg', { class: 'mini', viewBox: ALL.join(' '), role: 'img', 'aria-label': '小地圖，點房間切換' });
   for (const r of ROOMS) v.append(s('rect', { x: r.x, y: r.y, width: r.w, height: r.h, class: 'mr' + (can.has(r.name) ? ' can' : '') + ((lv === 'floor' ? r.f === room.f : r === room) ? ' on' : ''), onclick: () => { if (mode) return; place = r.name; render(); } }, s('title', {}, r.name)));
+  for (const r of ROOMS) if (gold.has(r.name)) v.append(s('rect', { x: r.x + 22, y: r.y + 22, width: r.w - 44, height: r.h - 44, class: 'mseek' }));
   const dot = (c, cls, r) => { const [x, y] = xy(c); v.append(s('circle', { cx: x + C / 2, cy: y + C / 2, r, class: cls })); };
   for (const p of g.players) if (p.pos !== null && p.id !== S.you) dot(p.pos, 'd-o', 42);
   drawTrail(v, 4);
@@ -538,15 +542,27 @@ function actions() {
 // 固定物品在哪些房間：where 是一句話，homesTable 是全部的表，自己任務要找的排在最上面、標成金色
 const homeName = o => (o.cards[0] === 'map1' ? '地圖殘頁' : o.cards.map(k => D.cards[k]).join('、')), homeRooms = o => (o.cards.length > 1 ? o.rooms.join('、') + '各 1 張' : o.rooms.join('或'));
 const wanted = () => (G().me.zombie ? [] : D.homes.filter(o => D.needs[G().me.mission].some(k => o.cards.includes(k))));
-const where = () => wanted().map(o => `${homeName(o)}在${homeRooms(o)}`).join('；');
+const where = () => G().me.mission === 9 ? '任何任務物品都可以，集滿 3 樣就好' : wanted().map(o => `${homeName(o)}在${homeRooms(o)}`).join('；');
 const homesTable = () => { const w = wanted(); return h('table.homes', {}, h('tr', {}, h('th', {}, '物品'), h('th', {}, '在哪個房間')), [...w, ...D.homes.filter(o => !w.includes(o))].map(o => h('tr', { class: w.includes(o) ? 'on' : '' }, h('td', {}, homeName(o)), h('td', {}, homeRooms(o))))); };
+// 還沒拿到的任務物品可能在哪些房間：房名 → 物品名稱。只用自己知道的事判斷，標誌都被拿光的房間不算
+function seek() {
+  const m = G().me, out = new Map(); if (!m || m.zombie || G().over) return out;
+  const has = k => m.hand.some(c => c.k === k), num = l => l.filter(has).length, full = new Set(G().markers.map(c => D.cells[c].room));
+  if ((m.mission === 9 && num(D.homes.flatMap(o => o.cards).filter(k => D.types[k] === 'task')) >= 3) || (m.mission === 10 && m.slayer) || (m.mission === 11 && m.cages)) return out;
+  for (const o of wanted()) {
+    const got = m.found.filter(([k]) => o.cards.includes(k)), maps = o.cards[0] === 'map1';
+    if (maps ? num(o.cards) >= (m.mission === 4 ? 2 : 3) : num(o.cards) || (o.cards.length === 1 && got.length)) continue;
+    for (const r of o.rooms) if (full.has(r) && !got.some(([, at]) => at === r)) out.set(r, [...(out.get(r) || []), homeName(o)]);
+  }
+  return out;
+}
 function meCard() {
   const g = G(), m = g.me; if (!m) return null;
   const l = L(), p = me(), r = D.roles[p.role], n = m.zombie ? m.zUses : m.hUses, lim = r[m.zombie ? 'z' : 'h'][1];
   return h('div.panel.mecard', {}, h('div.minec', {},
     btn(img(`role-${p.role}${p.revealed ? '-z' : ''}`, r.name), () => zoom([`role-${p.role}`, `role-${p.role}-z`]), '', { title: '你的角色' }), btn(img(`mission-${m.mission}`, D.missions[m.mission]), () => zoom([`mission-${m.mission}`], m.zombie && !m.king && h('p', { style: 'margin:0' }, '你已經是喪屍，這個任務作廢了。'), homesTable()), '', { title: '你的任務' })),
   h('div.meinfo', {}, h('div.me', { class: m.zombie ? 'zz' : 'hh' }, m.king ? '你是喪屍王' : m.zombie ? '你是喪屍' : '你是人類'), h('div.small', {}, r.name),
-    lim > 0 && lim < 9 && (!m.zombie || p.revealed) && h('div.small', {}, `${r[m.zombie ? 'z' : 'h'][0]}剩 ${n} 次`), m.vaccine && !m.zombie && h('span.tag.g', {}, '已抵銷過病毒'), m.slayer && !m.zombie && h('span.tag.g', {}, '已殺過喪屍'), m.cages > 0 && !m.zombie && h('span.tag.g', {}, `已關住喪屍 ${m.cages}／2 次`), m.lab > 0 && !m.zombie && h('span.tag.g', {}, `實驗室停留 ${m.lab}／5 回合`)),
+    lim > 0 && lim < 9 && (!m.zombie || p.revealed) && h('div.small', {}, `${r[m.zombie ? 'z' : 'h'][0]}剩 ${n} 次`), m.vaccine && !m.zombie && h('span.tag.g', {}, '已抵銷過病毒'), m.slayer && !m.zombie && h('span.tag.g', {}, '已殺過喪屍'), m.cages > 0 && !m.zombie && h('span.tag.g', {}, '已用捕獸夾困住過喪屍'), m.lab > 0 && !m.zombie && h('span.tag.g', {}, `實驗室停留 ${m.lab}／5 回合`)),
   h('div.hand', {}, m.hand.map(c => btn(cardImg(c.k), () => showCard(c), l && l.cards[c.id] ? 'can' : '')), !m.hand.length && h('span.muted', {}, '沒有手牌')));
 }
 // 輪到你、走動、行動或切換地圖後，自動捲到整張地圖都看得到，不會被下方按鈕列蓋住
@@ -636,7 +652,7 @@ function showPeek(k) {
 function showIntro() {
   const m = G().me; if (!m) return;
   dialog('intro', [h('h2', {}, m.king ? '你是喪屍王，別說出來' : '你是人類，想辦法逃出去'), h('div.cards.big', {}, img('role-' + me().role), img('mission-' + m.mission)),
-    h('p', { style: 'margin:0' }, m.king ? '混在人群裡，第 3 輪起可以咬人，第 5 輪起可以轉化別人。讓所有人都逃不出去。' : '找到任務要的東西，第 5 輪起走到出口逃出。多跟人交易，但有人是喪屍王。', ' 紅色的「?」是可以拿的標誌。'), where() && h('p', { style: 'margin:0' }, h('b', {}, where() + '。')), h('p.muted', { style: 'margin:0' }, '點自己的任務牌，可以看每樣物品在哪個房間。'), foot(btn('開始', close, 'go'))], { wide: 1 });
+    h('p', { style: 'margin:0' }, m.king ? '混在人群裡，第 3 輪起可以咬人，第 5 輪起可以轉化別人。讓所有人都逃不出去。' : '找到任務要的東西，第 5 輪起走到出口逃出。多跟人交易，但有人是喪屍王。', ' 紅色的「?」是可以拿的標誌。'), where() && h('p', { style: 'margin:0' }, h('b', {}, where() + '。')), h('p.muted', { style: 'margin:0' }, where() ? '地圖上有金框的房間就是要找的地方，只有你看得到。' : '', '點自己的任務牌，可以看每樣物品在哪個房間。'), foot(btn('開始', close, 'go'))], { wide: 1 });
 }
 function showOver() {
   const g = G(), o = g.over, host = S.host === S.you;

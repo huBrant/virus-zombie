@@ -48,7 +48,7 @@ const MISSIONS = {
   6: { name: '啟動直升機', need: ['gold'], exits: ['heli'], ride: '啟動直升機載人逃出' },
   7: { name: '垂降下水道', need: ['rope', 'hook'], exits: ['sewer'] },
   8: { name: '砸開大門', need: ['gloves', 'hammer'], exits: ['gate'] },
-  9: { name: '物資收藏家' },
+  9: { name: '物資收藏家', look: ['silver', 'gold', 'rope', 'hook', 'gloves', 'hammer', 'circle', 'map1'] },
   10: { name: '喪屍殺手', look: ['sniper'] },
   11: { name: '喪屍捕手', look: ['circle'] },
   12: { name: '終結病毒', stay: 5 }, // stay：要在實驗室連續停留幾回合

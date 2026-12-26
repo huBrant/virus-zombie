@@ -11,7 +11,7 @@ function wants(v) { // 自己任務需要的物品
   if (MISSIONS[m].need) return MISSIONS[m].need;
   if (m === 4) return ['map1', 'map2', 'map3'];
   if (m === 5 || m === 12) return ['antidote'];
-  if (m === 11) return ['circle'];
+  if (m === 11) return v.me.cages ? [] : ['circle'];
   if (m === 9) return Object.keys(CARDS).filter(isTask);
   return [];
 }
@@ -25,7 +25,7 @@ function exitGoals(v) { // 現在可以前往的出口
   if (m === 4 && maps.length > 1) { const s = maps.flatMap(k => MAP_SPOTS[k]); return { exits: s.filter((x, i) => s.indexOf(x) !== i) }; }
   if (m === 5 && (v.me.kingOut || v.me.vaccine)) return { exits: ['gate'] };
   if (m === 9 && new Set(v.me.hand.filter(c => isTask(c.k)).map(c => c.k)).size >= 3) return { exits: ['duct'] };
-  if (m === 10 && v.me.slayer) return { exits: ['gate'] };
+  if ((m === 10 && v.me.slayer) || (m === 11 && v.me.cages)) return { exits: ['gate'] };
   return null;
 }
 // 走到最近目標的步數；avoid 是要繞開的格子（狗便便）
@@ -159,9 +159,9 @@ function decide(v) {
     if (me.poison && me.role === 'mage' && L.ability) return { type: 'ability' };
     if (me.hp <= 5 && card('medkit')) return { type: 'use', card: card('medkit').id };
     if (me.role === 'doctor' && L.ability && L.ability.players.includes(me.id) && me.hp <= 3) return { type: 'ability', target: me.id };
-    if (v.me.mission === 11 && card('circle')) { const t = L.cards[card('circle').id].players; if (t.length) return { type: 'use', card: card('circle').id, target: pick(t) }; }
+    if (v.me.mission === 11 && !v.me.cages && card('circle')) { const t = L.cards[card('circle').id].players; if (t.length) return { type: 'use', card: card('circle').id, target: pick(t) }; }
     // 警察的拘留和捕獸夾共用次數，要用捕獸夾困喪屍的人就不拘留
-    if (['priest', 'alchemist', 'detective'].includes(me.role) && L.ability && !(me.role === 'priest' && v.me.mission === 11)) {
+    if (['priest', 'alchemist', 'detective'].includes(me.role) && L.ability && !(me.role === 'priest' && v.me.mission === 11 && !v.me.cages)) {
       const t = L.ability.players.filter(id => (me.role === 'detective' ? !foe(id) : foe(id)));
       if (t.length) return { type: 'ability', target: pick(t) };
     }
@@ -195,11 +195,8 @@ function decide(v) {
   if (!goals.length && g && v.round >= 3) goals = g.exits.flatMap(e => M.exits[e].cells);
   // 任務 12：有病毒血清就去實驗室，到了就待著
   if (!goals.length && !z && v.me.mission === 12 && v.me.hand.some(c => c.k === 'antidote')) goals = LAB;
-  // 任務 11：拿著捕獸夾就去找還能困的喪屍；困住後守在旁邊，等他跳過回合把捕獸夾撿回來
-  if (!goals.length && !z && v.me.mission === 11 && v.me.cages < 2) {
-    if (v.me.hand.some(c => c.k === 'circle')) goals = people.filter(p => p.revealed && !p.skip && p.trapped < 2).flatMap(p => adj(p.pos));
-    else if (v.me.cages && v.circles.length) goals = v.circles.flatMap(adj);
-  }
+  // 任務 11：拿著捕獸夾就去找還能困的喪屍，困住 1 次後就去大門
+  if (!goals.length && !z && v.me.mission === 11 && v.me.hand.some(c => c.k === 'circle')) goals = people.filter(p => p.revealed && !p.skip && p.trapped < 2).flatMap(p => adj(p.pos));
   // 有人守在出口旁邊，多半是東西找齊了在等人：自己逃不出去的人類，後半場跟過去一起走
   if (!goals.length && !z && v.round >= 6) {
     const wait = people.filter(p => !p.revealed && !foe(p.id) && Object.keys(M.exits).some(e => M.nearExit(p.pos, e, v.roped)));

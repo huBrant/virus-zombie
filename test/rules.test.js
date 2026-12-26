@@ -267,6 +267,7 @@ test('固定物品的標誌：直接拿到那張牌；粉絲應援多抽的那�
     const g = setup(), a = g.P.a; a.role = 'locksmith'; g.markers.clear(); g.markers.set(a.pos, { id: 700, k: 'rope' }); g.funcDeck = []; g.itemDeck = left ? [{ id: 701, k: 'medkit' }] : [];
     if (use) g.act('a', { type: 'ability' }); g.act('a', { type: 'take', cell: a.pos }); assert.deepEqual(a.hand.map(c => c.k), want); assert.ok(a.acted); assert.equal(g.markers.size, 0);
     const pub = g.view('b').logs.map(l => l.text).join(); assert.ok(pub.includes('找到 1 張固定物品') && !pub.includes('繩索'), '別人不知道是哪一樣');
+    assert.deepEqual(g.view('a').me.found, [['rope', M.cells[a.pos].room]]); assert.ok(!JSON.stringify(g.view('b')).includes('"rope"'), '在哪裡找到只有自己知道');
   }
 });
 test('粉絲應援同時抽到病毒和病毒血清：可以當場抵銷；抽到 2 張病毒會一張一張處理', () => {
@@ -434,26 +435,25 @@ test('查看結果：之後可以再看，只有自己看得到', () => {
   assert.equal(g.view('b').me.peeks[0].id, 'a'); assert.ok(g.view('b').logs.some(l => l.quiet)); assert.equal(g.pending.kind, 'inspected');
 });
 
-// a 用捕獸夾困住 c，等 c 跳過回合後撿回來，再關 1 次（who）
-function cage(n, round, who = 'c') {
-  const g = setup(n, round); g.P.a.mission = 11; for (const p of ['c', 'd']) Object.assign(g.P[p], { zombie: true, revealed: true, king: p === 'c' });
-  at(g, 'a', 3, 2); at(g, 'c', 4, 2); at(g, 'd', 3, 3); const [k] = g.give('a', 'circle');
-  g.act('a', { type: 'use', card: k, target: 'c' }); assert.equal(g.P.a.cages, 1); assert.ok(!g.over, '只關 1 次還不算'); assert.ok(!(g.legal(g.P.a).cards[k] || {}).players?.includes('c'));
-  g.give('a', 'circle'); g.turn('a'); assert.deepEqual(g.legal(g.P.a).cards[g.P.a.hand[0].id].players, ['d'], '正被困住的不能再關'); g.P.a.hand = [];
-  g.P.c.skipNext = false; g.releaseCircles(g.P.c); assert.deepEqual(g.piles.get(g.P.c.pos).map(c => c.id), [k]); g.piles.clear(); g.P.a.hand.push({ id: k, k: 'circle', got: round }); g.turn('a');
-  assert.deepEqual(g.legal(g.P.a).cards[k].players.sort(), ['c', 'd'], '同一隻可以再關 1 次');
-  return { g, again: () => g.act('a', { type: 'use', card: k, target: who }) };
-}
-test('喪屍捕手 4 人局：用捕獸夾困住第 2 次就立刻逃出，同一隻也算；前 4 輪完成要等第 5 輪', () => {
-  let { g, again } = cage(4, 5); again(); assert.equal(g.over.winner, 'human'); assert.ok(g.over.rows.find(r => r.id === 'a').titles.includes('逃脫王'));
-  ({ g, again } = cage(4, 4, 'd')); again(); assert.ok(!g.over); g.round = 5; g.turn('a'); g.startTurn(); assert.equal(g.over.winner, 'human');
+test('捕獸夾：正被困住的不能再困；跳過回合後可以撿回來，同一隻最多 2 次', () => {
+  const g = setup(6, 4); g.P.a.mission = 8; for (const p of ['c', 'd']) Object.assign(g.P[p], { zombie: true, revealed: true, king: p === 'c' });
+  at(g, 'a', 3, 2); at(g, 'c', 4, 2); at(g, 'd', 3, 3); const [k] = g.give('a', 'circle'), who = () => { const [x] = g.give('a', 'circle'), r = g.legal(g.P.a).cards[x].players.sort(); g.P.a.hand = []; return r; };
+  g.act('a', { type: 'use', card: k, target: 'c' }); g.turn('a'); assert.deepEqual(who(), ['d']);
+  g.P.c.skipNext = false; g.releaseCircles(g.P.c); assert.deepEqual(g.piles.get(g.P.c.pos).map(c => c.id), [k]); assert.deepEqual(who(), ['c', 'd']);
+  g.P.a.hand = [{ id: k, k: 'circle', got: 4 }]; g.act('a', { type: 'use', card: k, target: 'c' }); g.P.c.skipNext = false; g.turn('a'); assert.deepEqual(who(), ['d'], '同一隻最多 2 次');
 });
-test('喪屍捕手 6～7 人局也立刻逃出，不用走到大門；同一隻最多 2 次，變成喪屍就作廢，警察的拘留不算', () => {
-  let g, again;
-  for (const n of [6, 7]) { ({ g, again } = cage(n, 5)); again(); assert.equal(g.over.winner, 'human'); }
-  ({ g, again } = cage(6, 4)); again(); assert.ok(!g.over); g.P.c.skipNext = false; g.turn('a'); g.give('a', 'circle'); assert.deepEqual(g.legal(g.P.a).cards[g.P.a.hand[0].id].players, ['d'], '同一隻最多 2 次');
-  g.round = 5; g.P.a.zombie = true; g.startTurn(); assert.ok(!g.over); g.P.a.zombie = false; g.turn('a'); g.startTurn(); assert.equal(g.over.winner, 'human');
-  g = setup(4, 5); Object.assign(g.P.a, { mission: 11, role: 'priest' }); g.reveal(g.P.c); at(g, 'a', 3, 2); at(g, 'c', 4, 2); g.act('a', { type: 'ability', target: 'c' }); assert.equal(g.P.c.trapped, 1); assert.equal(g.P.a.cages, 0); g.P.c.skipNext = false; g.turn('a'); assert.equal(g.legal(g.P.a).ability, null, '被困過的，拘留無效');
+test('喪屍捕手：用捕獸夾困住 1 次，第 5 輪起到大門用行動逃出；不會當場逃出，前 4 輪困住也算，變成喪屍就作廢，警察的拘留不算', () => {
+  const gate = M.exits.gate.cells[0], go = g => { g.turn('a'); g.P.a.pos = gate; return g.legal(g.P.a).mission; };
+  for (const n of [4, 6, 7]) for (const round of [3, 5]) {
+    const g = setup(n, round), a = g.P.a; a.mission = 11; g.reveal(g.P.c); at(g, 'a', 3, 2); at(g, 'c', 4, 2);
+    a.pos = gate; assert.ok(!g.legal(a).mission, '還沒困住過，到大門也不能逃'); at(g, 'a', 3, 2);
+    const [k] = g.give('a', 'circle'); g.act('a', { type: 'use', card: k, target: 'c' }); assert.equal(a.cages, 1); assert.ok(!g.over, '不會當場逃出'); assert.ok(!g.legal(a).mission, '要走到大門');
+    if (round < 5) { assert.ok(!go(g), '第 5 輪起才能逃'); g.round = 5; g.startTurn(); assert.ok(!g.over); }
+    a.zombie = true; assert.ok(!go(g)); a.zombie = false; assert.ok(go(g)); g.act('a', { type: 'mission' });
+    assert.equal(g.over.winner, 'human'); assert.ok(g.over.rows.find(r => r.id === 'a').titles.includes('逃脫王'));
+  }
+  const g = setup(4, 5); Object.assign(g.P.a, { mission: 11, role: 'priest' }); g.reveal(g.P.c); at(g, 'a', 3, 2); at(g, 'c', 4, 2); g.act('a', { type: 'ability', target: 'c' }); assert.equal(g.P.c.trapped, 1); assert.equal(g.P.a.cages, 0); assert.ok(!go(g));
+  g.P.c.skipNext = false; at(g, 'a', 3, 2); assert.equal(g.legal(g.P.a).ability, null, '被困過的，拘留無效');
 });
 test('終結病毒：帶病毒血清在實驗室連續停留 5 回合就逃出；離開、失去病毒血清重新算；4～5 人局不發', () => {
   const start = () => { const g = setup(6, 5); g.P.a.mission = 12; g.give('a', 'antidote'); at(g, 'a', 3, 3, 4); return g; };
