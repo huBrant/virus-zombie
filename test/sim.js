@@ -7,12 +7,12 @@ const bot = require('../bot');
 
 const N = Number(process.env.SIM || 300);
 function check(g, total, spare) {
-  const all = [...g.players.flatMap(p => p.hand), ...g.itemDeck, ...g.funcDeck, ...[...g.piles.values()].flat(), ...g.circles.map(c => c.card), ...g.ropeCards];
+  const all = [...g.players.flatMap(p => p.hand), ...g.itemDeck, ...g.funcDeck, ...[...g.piles.values()].flat(), ...g.circles.map(c => c.card), ...g.ropeCards, ...[...g.markers.values()].filter(k => k.k)];
   assert.equal(new Set(all.map(c => c.id)).size, all.length, '牌不可以重複');
   assert.ok(all.length <= total);
-  // 開局標誌就比牌多 spare 個，明星的粉絲應援會再多抽 1 張；牌都抽完時標誌也要清空
-  const more = g.markers.size - g.itemDeck.length - g.funcDeck.length - spare;
-  assert.ok(more === 0 || (more === 1 && g.players.some(p => p.role === 'locksmith' && !p.hUses)) || !g.markers.size, `標誌比牌多 ${more + spare} 個`);
+  // 開局一般標誌就比牌多 spare 個，明星的粉絲應援會再多抽 1 張；牌抽完後，剩下的一般標誌是空的
+  const left = g.itemDeck.length + g.funcDeck.length, more = [...g.markers.values()].filter(k => !k.k).length - left - spare;
+  assert.ok(more === 0 || (more === 1 && g.players.some(p => p.role === 'locksmith' && !p.hUses)) || !left, `標誌比牌多 ${more + spare} 個`);
   const pos = g.players.filter(p => !p.out).map(p => p.pos);
   assert.equal(new Set(pos).size, pos.length, '兩人不能同格');
   for (const p of g.players) {
@@ -57,7 +57,7 @@ module.exports = n => { for (const mode of ['bot', 'random']) test(`${mode} ${n}
     const g = new Game(Array.from({ length: n }, (_, k) => ({ id: 'p' + k, name: 'P' + k })));
     const S = SETUP[n];
     assert.equal(g.funcDeck.length, S.funcs);
-    const total = g.itemDeck.length + S.funcs + n * S.deal, spare = S.items - g.itemDeck.length;
+    const total = g.itemDeck.length + S.funcs + n * S.deal + 12, spare = S.items - g.itemDeck.length;
     assert.ok(spare >= 0, '標誌不能比牌少');
     let steps = 0;
     while (!g.over) {

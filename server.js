@@ -26,6 +26,7 @@ const VERSION = crypto.createHash('sha1').update(['app.js', 'words.js', 'voice.j
 app.get('/data.js', (_, res) => res.type('js').send(`window.DATA=${JSON.stringify({
   v: VERSION,
   floors: M.FLOORS, cells: M.cells, doors: M.doors, stairs: M.stairs, lifts: M.lifts, spots: M.spots, exits: M.exits, roles: D.ROLES,
+  homes: D.HOMES, needs: Object.fromEntries(Object.entries(D.MISSIONS).map(([k, v]) => [k, v.look || v.need || []])),
   cards: Object.fromEntries(Object.entries(D.CARDS).map(([k, v]) => [k, v[0]])),
   types: Object.fromEntries(Object.entries(D.CARDS).map(([k, v]) => [k, v[2]])),
   games: GAMES, missions: Object.fromEntries(Object.entries(D.MISSIONS).map(([k, v]) => [k, v.name])),

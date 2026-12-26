@@ -535,11 +535,16 @@ function actions() {
     back, end];
 }
 // 自己的角色牌、任務牌、身分和手牌（觀戰者沒有）
+// 固定物品在哪些房間：where 是一句話，homesTable 是全部的表，自己任務要找的排在最上面、標成金色
+const homeName = o => (o.cards[0] === 'map1' ? '地圖殘頁' : o.cards.map(k => D.cards[k]).join('、')), homeRooms = o => (o.cards.length > 1 ? o.rooms.join('、') + '各 1 張' : o.rooms.join('或'));
+const wanted = () => (G().me.zombie ? [] : D.homes.filter(o => D.needs[G().me.mission].some(k => o.cards.includes(k))));
+const where = () => wanted().map(o => `${homeName(o)}在${homeRooms(o)}`).join('；');
+const homesTable = () => { const w = wanted(); return h('table.homes', {}, h('tr', {}, h('th', {}, '物品'), h('th', {}, '在哪個房間')), [...w, ...D.homes.filter(o => !w.includes(o))].map(o => h('tr', { class: w.includes(o) ? 'on' : '' }, h('td', {}, homeName(o)), h('td', {}, homeRooms(o))))); };
 function meCard() {
   const g = G(), m = g.me; if (!m) return null;
   const l = L(), p = me(), r = D.roles[p.role], n = m.zombie ? m.zUses : m.hUses, lim = r[m.zombie ? 'z' : 'h'][1];
   return h('div.panel.mecard', {}, h('div.minec', {},
-    btn(img(`role-${p.role}${p.revealed ? '-z' : ''}`, r.name), () => zoom([`role-${p.role}`, `role-${p.role}-z`]), '', { title: '你的角色' }), btn(img(`mission-${m.mission}`, D.missions[m.mission]), () => zoom([`mission-${m.mission}`], m.zombie && !m.king && h('p', { style: 'margin:0' }, '你已經是喪屍，這個任務作廢了。')), '', { title: '你的任務' })),
+    btn(img(`role-${p.role}${p.revealed ? '-z' : ''}`, r.name), () => zoom([`role-${p.role}`, `role-${p.role}-z`]), '', { title: '你的角色' }), btn(img(`mission-${m.mission}`, D.missions[m.mission]), () => zoom([`mission-${m.mission}`], m.zombie && !m.king && h('p', { style: 'margin:0' }, '你已經是喪屍，這個任務作廢了。'), homesTable()), '', { title: '你的任務' })),
   h('div.meinfo', {}, h('div.me', { class: m.zombie ? 'zz' : 'hh' }, m.king ? '你是喪屍王' : m.zombie ? '你是喪屍' : '你是人類'), h('div.small', {}, r.name),
     lim > 0 && lim < 9 && (!m.zombie || p.revealed) && h('div.small', {}, `${r[m.zombie ? 'z' : 'h'][0]}剩 ${n} 次`), m.vaccine && !m.zombie && h('span.tag.g', {}, '已抵銷過病毒'), m.slayer && !m.zombie && h('span.tag.g', {}, '已殺過喪屍'), m.cages > 0 && !m.zombie && h('span.tag.g', {}, `已關住喪屍 ${m.cages}／2 次`), m.lab > 0 && !m.zombie && h('span.tag.g', {}, `實驗室停留 ${m.lab}／5 回合`)),
   h('div.hand', {}, m.hand.map(c => btn(cardImg(c.k), () => showCard(c), l && l.cards[c.id] ? 'can' : '')), !m.hand.length && h('span.muted', {}, '沒有手牌')));
@@ -631,7 +636,7 @@ function showPeek(k) {
 function showIntro() {
   const m = G().me; if (!m) return;
   dialog('intro', [h('h2', {}, m.king ? '你是喪屍王，別說出來' : '你是人類，想辦法逃出去'), h('div.cards.big', {}, img('role-' + me().role), img('mission-' + m.mission)),
-    h('p', { style: 'margin:0' }, m.king ? '混在人群裡，第 3 輪起可以咬人，第 5 輪起可以轉化別人。讓所有人都逃不出去。' : '找到任務要的東西，第 5 輪起走到出口逃出。多跟人交易，但有人是喪屍王。', ' 紅色的「?」是可以拿的標誌。'), foot(btn('開始', close, 'go'))], { wide: 1 });
+    h('p', { style: 'margin:0' }, m.king ? '混在人群裡，第 3 輪起可以咬人，第 5 輪起可以轉化別人。讓所有人都逃不出去。' : '找到任務要的東西，第 5 輪起走到出口逃出。多跟人交易，但有人是喪屍王。', ' 紅色的「?」是可以拿的標誌。'), where() && h('p', { style: 'margin:0' }, h('b', {}, where() + '。')), h('p.muted', { style: 'margin:0' }, '點自己的任務牌，可以看每樣物品在哪個房間。'), foot(btn('開始', close, 'go'))], { wide: 1 });
 }
 function showOver() {
   const g = G(), o = g.over, host = S.host === S.you;

@@ -1,7 +1,7 @@
 'use strict';
 // 電腦玩家：只看 game.view(自己) 給的資訊，不偷看別人的牌
 const M = require('./map');
-const { CARDS, MISSIONS, MAP_SPOTS, RANGE } = require('./data');
+const { HOMES, CARDS, MISSIONS, MAP_SPOTS, RANGE } = require('./data');
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const isTask = k => CARDS[k][2] === 'task';
 
@@ -15,8 +15,9 @@ function wants(v) { // 自己任務需要的物品
   if (m === 9) return Object.keys(CARDS).filter(isTask);
   return [];
 }
-// 可以拿去交易的任務物品：自己用不到的，或同樣的第 2 張（任務 11 的捕獸夾 2 張都有用）
-function useless(v, c, w) { return isTask(c.k) && (!w.includes(c.k) || (v.me.mission !== 11 && v.me.hand.find(o => o.k === c.k) !== c)); }
+const homeOf = k => HOMES.find(h => h.cards.includes(k)).rooms;
+// 可以拿去交易的任務物品：自己用不到的
+function useless(v, c, w) { return isTask(c.k) && !w.includes(c.k); }
 function exitGoals(v) { // 現在可以前往的出口
   const m = v.me.mission, has = k => v.me.hand.some(c => c.k === k), D = MISSIONS[m];
   if (D.need) { const n = D.need.filter(has).length; return n === D.need.length ? { exits: D.exits } : null; }
@@ -205,6 +206,14 @@ function decide(v) {
     goals = wait.flatMap(p => [...M.reach(p.pos, 3, { roped: v.roped }).keys()]).filter(c => c !== me.pos || !v.markers.length);
   }
   sure = goals.length > 0;
+  // 缺任務物品就去找得到的房間；中控室和槍械室有好槍，前 4 輪最近的 2 個人會先去拿，喪屍殺手拿到槍為止都想去
+  const inside = rooms => v.markers.filter(c => rooms.includes(M.cells[c].room)), has = k => v.me.hand.some(c => c.k === k);
+  let aim = z || g || me.revealed ? [] : inside(wants(v).filter(k => isTask(k) && !has(k)).flatMap(homeOf));
+  if (!aim.length && !me.revealed) {
+    const guns = inside(homeOf('sniper')), D = walk(guns, v.roped);
+    if (v.me.mission === 10 && !z ? !has('sniper') && !has('shotgun') : v.round <= 4 && people.filter(p => !p.revealed && steps(D, p.pos) < steps(D, me.pos)).length < 2) aim = guns;
+  }
+  if (!goals.length) goals = aim;
   if (!goals.length && !me.revealed) goals = [...v.markers, ...v.piles.map(p => p[0])];
   if (!goals.length && v.me.mission === 10 && !z) goals = people.filter(p => foe(p.id)).map(p => p.pos);
   if (!goals.length && spare && !v.me.acted) goals = people.filter(p => !foe(p.id) && !p.revealed).flatMap(p => adj(p.pos));
@@ -221,7 +230,7 @@ function decide(v) {
   if (scroll && sure && v.round >= 4) { const a = lift(v, me, scroll, goals); if (a) return a; }
   if (L.piles.length) return { type: 'pickup', cell: L.piles[0] };
   if (!z && me.role === 'locksmith' && L.ability) return { type: 'ability' };
-  if (L.takes.length) return { type: 'take', cell: L.takes[0] };
+  if (L.takes.length) return { type: 'take', cell: L.takes.find(c => aim.includes(c)) ?? L.takes[0] };
   // 湊不齊物品時找人交換：給出自己用不到的任務物品
   if (spare && L.trade.length) { const t = L.trade.filter(id => !foe(id)); if (t.length) return { type: 'trade', target: pick(t) }; }
 

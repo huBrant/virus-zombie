@@ -1,6 +1,6 @@
 'use strict';
 const M = require('./map');
-const { ROLES, CARDS, SETUP, MISSIONS, MAP_SPOTS, RANGE } = require('./data');
+const { HOMES, ROLES, CARDS, SETUP, MISSIONS, MAP_SPOTS, RANGE } = require('./data');
 
 class RuleError extends Error {}
 const fail = msg => { throw new RuleError(msg); };
@@ -26,10 +26,10 @@ class Game {
 
     const mk = k => ({ id: this.nextCard++, k });
     const many = (k, n) => Array.from({ length: n }, () => mk(k));
-    const tools = [...many('knife', 4), ...many('pistol', 4)], rest = [], funcs = []; // tools 開局會發的牌：刀子、手槍和其他物品混在一起
+    const tools = [...many('knife', 4), ...many('pistol', 4)], rest = [], funcs = [], fixed = { sniper: mk('sniper'), shotgun: mk('shotgun') }; // tools 開局會發的牌：刀子、手槍和其他物品混在一起
     for (const [k, [, n, type]] of Object.entries(CARDS)) {
       if (type === 'tool') tools.push(...many(k, n));
-      if (type === 'task') rest.push(...many(k, n));
+      if (type === 'task') fixed[k] = mk(k); // 任務物品各只有 1 張
       if (type === 'func') funcs.push(...many(k, n)); // 功能卡開局不發，全部放在屋裡
     }
     rest.push(...many('virus', cfg.virus));
@@ -48,9 +48,9 @@ class Game {
       moved: false, steps: 0, halt: '', acted: false, extra: 0, // steps 這回合走了幾步；halt 不能再走的原因（trap 踩到狗便便、act 走過之後攻擊）；extra 粉絲應援：這回合拿取標誌時多抽幾張
       bites: 0, know: {},
     }));
-    this.itemDeck = this.shuffle([...tools, ...rest, mk('sniper'), mk('shotgun')]);
+    this.itemDeck = this.shuffle([...tools, ...rest]);
     this.funcDeck = this.shuffle(funcs);
-    this.markers = this.placeMarkers(cfg);
+    this.markers = this.placeMarkers(cfg, fixed);
 
     // 擲骰最大的人先開始，同點重擲
     let cand = [...this.players];
@@ -90,16 +90,16 @@ class Game {
   learn(a, b) { if (b.zombie && a !== b) a.know[b.id] = b.king ? 'king' : (a.know[b.id] || 'zombie'); }
   ask(p, kind, data, def, cb) { this.pending = { id: this.nextPending++, pid: p.id, kind, data, def, cb }; }
 
-  placeMarkers(cfg) {
-    const total = cfg.items + cfg.funcs;
-    const rooms = {};
-    for (const s of this.shuffle([...M.spots])) (rooms[M.cells[s].room] ||= []).push(s);
-    // 空圓圈平均留在標誌最多的房間
-    let extra = M.spots.length - total;
-    const names = this.shuffle(Object.keys(rooms));
-    while (extra-- > 0) names.sort((a, b) => rooms[b].length - rooms[a].length) && rooms[names[0]].pop();
+  // 標誌的內容：固定物品是那張牌本身，其他是 'item' 或 'func'（從牌堆抽）
+  placeMarkers(cfg, fixed) {
+    const free = this.shuffle([...M.spots]), out = new Map();
+    for (const { cards, rooms } of HOMES) {
+      const at = this.shuffle([...rooms]);
+      cards.forEach((k, i) => out.set(free.splice(free.findIndex(c => M.cells[c].room === at[i]), 1)[0], fixed[k]));
+    }
     const kinds = this.shuffle([...Array(cfg.items).fill('item'), ...Array(cfg.funcs).fill('func')]);
-    return new Map(Object.values(rooms).flat().map((c, i) => [c, kinds[i]]));
+    free.forEach((c, i) => out.set(c, kinds[i]));
+    return out;
   }
 
   // ---------- 回合 ----------
@@ -511,12 +511,17 @@ class Game {
     }
   }
   // 翻開標誌抽牌。那種牌抽完了就改抽另一種；兩種都抽完，剩下的標誌已經沒有牌，全部移除
+  // 拿取標誌：固定物品直接拿到那張牌，多抽的才從牌堆抽；牌堆都抽完後，剩下的標誌是空的
   draw(p, kind, n) {
+    if (kind.k) {
+      this.log(`${p.name} 拿取標誌，找到 1 張固定物品`);
+      this.drawn(p, kind); n--; kind = 'item';
+      if (!n || !(this.itemDeck.length + this.funcDeck.length)) return;
+    } else if (!this.itemDeck.length && !this.funcDeck.length) { this.log(`${p.name} 拿取標誌，裡面沒有牌`); return; }
     const decks = kind === 'item' ? [this.itemDeck, this.funcDeck] : [this.funcDeck, this.itemDeck], got = [[], []];
     while (n--) { const i = decks[0].length ? 0 : 1; if (decks[i].length) got[i].push(decks[i].pop()); }
     const name = kind === 'item' ? ['物品', '功能'] : ['功能', '物品'];
     this.log(`${p.name} 拿取標誌，抽了 ${got.map((g, i) => g.length && `${g.length} 張${name[i]}卡`).filter(Boolean).join('、')}`);
-    if (!this.itemDeck.length && !this.funcDeck.length && this.markers.size) { this.markers.clear(); this.log('物品卡和功能卡都抽完了，剩下的標誌全部移除'); }
     // 一起抽到的牌先收進手裡，最後才處理病毒，同時抽到的病毒血清也能用
     const all = got.flat(), virus = all.filter(c => c.k === 'virus');
     for (const c of all) if (c.k !== 'virus') this.drawn(p, c);

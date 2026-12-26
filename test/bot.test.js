@@ -121,9 +121,14 @@ test('AI 交易：知道對方是喪屍才拒絕；對方先放牌才給；有�
   say('a', { back: web }); assert.deepEqual(ai('b'), { back: g.P.b.hand[0].id }); say('b', ai('b'));
   g.P.b.zombie = true; g.give('b', 'virus'); assert.deepEqual(ai('b'), { put: g.P.b.hand[1].id }, '有病毒就馬上放');
 });
-test('同樣的物品有 2 張時，多的那張拿去交易，自己要用的留著', () => {
-  const g = setup(4, 7); g.give('a', 'rope', 'rope'); g.P.a.pos = M.at(2, 2, 2); g.P.b.pos = M.at(2, 3, 2);
+test('自己用不到的任務物品拿去交易，要用的留著', () => {
+  const g = setup(4, 7); g.give('a', 'rope', 'gloves'); g.P.a.pos = M.at(2, 2, 2); g.P.b.pos = M.at(2, 3, 2);
   const a = bot.decide(g.view('a')); assert.equal(a.type, 'trade');
   g.act('a', a); g.respond('b', g.pending.id, { agree: true }); assert.deepEqual(bot.answer(g.view('a')), { put: g.P.a.hand[1].id }); g.pending = null; g.P.a.acted = false;
   g.P.a.hand.pop(); assert.notEqual(bot.decide(g.view('a')).type, 'trade');
+});
+test('缺任務物品就去找得到的房間拿；已經有了就不專程去', () => {
+  const g = setup(5, 8), shed = M.spots.find(c => M.cells[c].room === '車庫'), far = M.spots.find(c => M.cells[c].room === '停機坪'); g.give('a', 'gloves');
+  g.players[2].pos = M.at(0, 0, 4); g.markers.set(shed, 'item'); g.markers.set(far, 'item'); g.P.a.pos = M.at(3, 2, 6);
+  const D = M.distances([shed], []), from = D.get(g.P.a.pos); play(g); assert.ok(g.markers.size < 2 || D.get(g.P.a.pos) < from, '往車庫或酒窖靠近');
 });

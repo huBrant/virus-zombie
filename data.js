@@ -13,9 +13,9 @@ const ROLES = {
 };
 // 第 3 項：func 是功能卡，其他都是物品卡（task 任務物品，鐵鎚也能當武器、weapon 武器、tool 其他、virus 病毒）
 const CARDS = {
-  hook: ['安全扣', 2, 'task'], rope: ['繩索', 2, 'task'], gold: ['直升機鑰匙', 1, 'task'], silver: ['汽車鑰匙', 1, 'task'],
+  hook: ['安全扣', 1, 'task'], rope: ['繩索', 1, 'task'], gold: ['直升機鑰匙', 1, 'task'], silver: ['汽車鑰匙', 1, 'task'],
   map1: ['地圖殘頁 1', 1, 'task'], map2: ['地圖殘頁 2', 1, 'task'], map3: ['地圖殘頁 3', 1, 'task'],
-  circle: ['捕獸夾', 2, 'task'], hammer: ['鐵鎚', 2, 'task'], gloves: ['手套', 2, 'task'],
+  circle: ['捕獸夾', 1, 'task'], hammer: ['鐵鎚', 1, 'task'], gloves: ['手套', 1, 'task'],
   medkit: ['急救箱', 3, 'tool'], shoes: ['運動鞋', 2, 'tool'], viewer: ['身分查驗', 2, 'func'], inspect: ['情報交流', 2, 'func'],
   antidote: ['病毒血清', 2, 'tool'], energy: ['能量飲料', 2, 'tool'], scroll: ['電梯磁扣', 2, 'tool'], shield: ['毫髮無傷', 2, 'func'],
   trap: ['狗便便', 2, 'tool'], web: ['麻醉槍', 2, 'tool'], needle: ['電擊槍', 1, 'tool'], steal: ['順手牽羊', 2, 'func'],
@@ -23,28 +23,36 @@ const CARDS = {
   virus: ['病毒', 1, 'virus'],
   knife: ['刀子', 4, 'weapon'], pistol: ['手槍', 4, 'weapon'], sniper: ['狙擊槍', 1, 'weapon'], shotgun: ['散彈槍', 1, 'weapon'],
 };
-// 病毒張數是人數減 4；能發的 28 張牌平均發，分不完的留在屋裡。標誌 31 個，剛好放滿圓圈，比牌多也沒關係，牌抽完就移除
+// 病毒張數是人數減 4；能發的牌有 28 張，4～5 人每人 5 張、6～7 人每人 4 張，沒發完的留在屋裡。標誌 31 個，剛好放滿圓圈：固定物品 12 個（見 HOMES），其他是 11 個物品、8 個功能
 const SETUP = {
-  4: { virus: 0, deal: 7, items: 23, funcs: 8 },
-  5: { virus: 1, deal: 5, items: 23, funcs: 8 },
-  6: { virus: 2, deal: 4, items: 23, funcs: 8 },
-  7: { virus: 3, deal: 4, items: 23, funcs: 8 },
+  4: { virus: 0, deal: 5, items: 11, funcs: 8 },
+  5: { virus: 1, deal: 5, items: 11, funcs: 8 },
+  6: { virus: 2, deal: 4, items: 11, funcs: 8 },
+  7: { virus: 3, deal: 4, items: 11, funcs: 8 },
 };
-// 任務編號和規則書、任務牌一致。ride：一定要載人，4 步內要有其他人類才逃得出去
+// 固定物品：任務物品和 2 把好槍一定在這些房間裡。cards 只有 1 張時隨機放其中 1 個房間，有好幾張時每個房間各放 1 張，哪張在哪裡是隨機的
+const HOMES = [
+  { cards: ['silver'], rooms: ['書房', '主臥室'] }, { cards: ['gold'], rooms: ['浴室', '閣樓'] },
+  { cards: ['rope'], rooms: ['儲藏室', '車庫'] }, { cards: ['hook'], rooms: ['閣樓', '中控室'] },
+  { cards: ['gloves'], rooms: ['廚房', '實驗室'] }, { cards: ['hammer'], rooms: ['車庫', '酒窖'] },
+  { cards: ['circle'], rooms: ['酒窖', '儲藏室'] }, { cards: ['map1', 'map2', 'map3'], rooms: ['停機坪', '會議室', '主臥室'] },
+  { cards: ['sniper', 'shotgun'], rooms: ['中控室', '槍械室'] },
+];
+// 任務編號和規則書、任務牌一致。need：要帶的物品；look：不在 need 裡、但也要找的固定物品；ride：一定要載人，4 步內要有其他人類才逃得出去
 const MISSIONS = {
   1: { name: '垂降逃生', need: ['rope', 'hook'], exits: ['heli'] },
   2: { name: '喪屍王' },
   3: { name: '啟動汽車', need: ['silver'], exits: ['garage'], ride: '開車載人逃出' },
-  4: { name: '密道' },
+  4: { name: '密道', look: ['map1'] },
   5: { name: '逃出生天' },
   6: { name: '啟動直升機', need: ['gold'], exits: ['heli'], ride: '啟動直升機載人逃出' },
   7: { name: '垂降下水道', need: ['rope', 'hook'], exits: ['sewer'] },
   8: { name: '砸開大門', need: ['gloves', 'hammer'], exits: ['gate'] },
   9: { name: '物資收藏家' },
-  10: { name: '喪屍殺手' },
-  11: { name: '喪屍捕手' },
+  10: { name: '喪屍殺手', look: ['sniper'] },
+  11: { name: '喪屍捕手', look: ['circle'] },
   12: { name: '終結病毒', stay: 5 }, // stay：要在實驗室連續停留幾回合
 };
 const MAP_SPOTS = { map1: ['sewer', 'attic'], map2: ['sewer', 'cellar'], map3: ['attic', 'cellar'] };
 const RANGE = { knife: 1, hammer: 1, pistol: 5, shotgun: 7, sniper: 10 };
-module.exports = { ROLES, CARDS, SETUP, MISSIONS, MAP_SPOTS, RANGE };
+module.exports = { HOMES, ROLES, CARDS, SETUP, MISSIONS, MAP_SPOTS, RANGE };
