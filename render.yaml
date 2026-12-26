@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: virus-zombie
+    name: zombie-virus
     runtime: node
     plan: free
     region: singapore
