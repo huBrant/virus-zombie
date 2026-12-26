@@ -29,7 +29,7 @@ const at = (g, p, c, r, f = 2) => { g.P[p].pos = M.at(f, c, r); };
 
 test('地圖：距離、門、牆、樓梯', () => {
   const a = M.at;
-  assert.equal(M.lineDist(a(1, 4, 1), a(1, 4, 2)), 1);
+  assert.equal(M.lineDist(a(1, 5, 1), a(1, 5, 2)), 1);
   assert.equal(M.lineDist(a(1, 3, 1), a(1, 3, 2)), Infinity);
   assert.equal(M.lineDist(a(2, 0, 2), a(2, 11, 2)), 11);
   assert.equal(M.lineDist(a(2, 2, 4), a(2, 2, 5), [10]), Infinity);
