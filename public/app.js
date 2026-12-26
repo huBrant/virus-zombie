@@ -405,7 +405,7 @@ function whyNot(c) {
   return n > l.max ? `走不到，要走 ${n} 步，你還剩 ${l.max} 步` : '被狗便便擋住，走不到';
 }
 const status = p => [
-  p.out && ['出局', ''], p.revealed && !p.out && [p.king ? '喪屍王' : '喪屍', 'r'], p.poison && [`中毒 −${p.poison}`, 'r'], p.skip && ['下一回合跳過', 'y'],
+  p.out && ['出局', ''], p.revealed && !p.out && [p.king ? '喪屍王' : '喪屍', 'r'], p.poison && [`感染 −${p.poison}`, 'r'], p.skip && ['下一回合跳過', 'y'],
   ...['now', 'next'].filter(k => k === 'next' || p.id === G().current).flatMap(k => { const e = p[k], t = k === 'next' ? '下一回合' : ''; return [e.web && [t + '最多 2 步', 'y'], e.stun && [t + '不能移動', 'y'], e.curse && [t + '最多 3 步', 'y'], e.slow && [`${t}移動 −${e.slow}`, 'y'], e.lock && ['封殺：不能交易、帶頭逃出', 'y'], e.bonus && [`${t}移動 +${e.bonus}`, 'g'], e.aim && ['瞄準：攻擊必中、傷害 +2', 'g']]; }),
 ].filter(Boolean);
 function players() {
@@ -527,7 +527,7 @@ function actions() {
   if (l.trade.length) a.push(btn('交易', () => chooseTarget('和誰交易？', l.trade, doTrade)));
   if (Object.keys(l.weapons).length) a.push(btn('攻擊', () => doAttack()));
   if (l.bite.length) a.push(btn(m.bites ? '再咬 1 次' : '咬人', () => { const go = t => act({ type: 'bite', target: t }); pickPlayers(me().revealed ? '咬誰？' : '咬誰？（咬了就會現身）', l.bite, go); }, 'bad'));
-  if (l.kingFlip.length) a.push(btn('翻牌感染', () => pickPlayers('翻牌感染：你也會現身，整場只能用 1 次', l.kingFlip, t => act({ type: 'kingFlip', target: t })), 'bad'));
+  if (l.kingFlip.length) a.push(btn('翻牌轉化', () => pickPlayers('翻牌轉化：你也會現身，整場只能用 1 次', l.kingFlip, t => act({ type: 'kingFlip', target: t })), 'bad'));
   if (l.ability) { const r = D.roles[me().role][m.zombie ? 'z' : 'h']; a.push(btn(`能力：${r[0]}`, () => useIt(l.ability, r[0], { type: 'ability' }), '', { title: r[2] })); }
   for (const d of l.unrope || []) a.push(btn(l.unrope.length > 1 ? `拆除鐵鍊（${D.doors[d].name}）` : '拆除鐵鍊', () => act({ type: 'unrope', door: d })));
   if (l.flip) a.push(btn('現身', () => confirmBox('要現身嗎？', '大家都會知道你是喪屍。之後不能拿取和交易，手上的牌只剩能量飲料能用，也不能翻回來，但可以用喪屍能力。', '現身', () => act({ type: 'reveal' }))));
@@ -593,10 +593,10 @@ function prompt2(q) {
   const p = t => h('p', { style: 'margin:0' }, t);
   switch (q.kind) {
     case 'defend': return box(`${d.by} 攻擊命中你！`, p(d.text + '。防彈衣的效果會自動計算。'), btn('承受', () => go({})), d.block && btn('用格擋，完全擋下', () => go({ use: 'block' }), 'go'), d.shield && btn('打出「毫髮無傷」，全部擋下', () => go({ use: 'shield' }), 'go'));
-    case 'antidote': return box('你抽到了病毒！', p('要公開打出解毒劑抵銷嗎？不用的話，你會偷偷變成喪屍。'), btn('不用', () => go({ use: false }), 'bad'), btn('打出解毒劑', () => go({ use: true }), 'go'));
+    case 'antidote': return box('你抽到了病毒！', p('要公開打出病毒血清抵銷嗎？不用的話，你會偷偷變成喪屍。'), btn('不用', () => go({ use: false }), 'bad'), btn('打出病毒血清', () => go({ use: true }), 'go'));
     case 'tradeAsk': return box(`${d.from} 想和你交易`, p('同意後雙方才開始放牌，放上去的牌對方才看得到。小心：對方放上病毒後，這次交易就不能取消。'), btn('不同意', () => go({ agree: false })), btn('同意交易', () => go({ agree: true }), 'go'));
-    case 'inspected': return box(`${d.from} 對你使用情報交流`, h('div', {}, h('div.verdict', { class: d.zombie ? 'z' : 'h' }, `${d.from} 是${d.mission === 2 ? '喪屍王' : d.zombie ? '喪屍' : '人類'}`), h('div.cards', {}, img('mission-' + d.mission)), d.infected ? p(d.antidote ? '你被感染了！可以公開打出解毒劑抵銷。' : '你被感染了，現在是未現身的喪屍。') : null),
-      d.infected && d.antidote ? [btn('接受感染', () => go({ use: false }), 'bad'), btn('打出解毒劑', () => go({ use: true }), 'go')] : btn('知道了', () => go({}), 'go'));
+    case 'inspected': return box(`${d.from} 對你使用情報交流`, h('div', {}, h('div.verdict', { class: d.zombie ? 'z' : 'h' }, `${d.from} 是${d.mission === 2 ? '喪屍王' : d.zombie ? '喪屍' : '人類'}`), h('div.cards', {}, img('mission-' + d.mission)), d.infected ? p(d.antidote ? '你被轉化了！可以公開打出病毒血清抵銷。' : '你被轉化了，現在是未現身的喪屍。') : null),
+      d.infected && d.antidote ? [btn('接受轉化', () => go({ use: false }), 'bad'), btn('打出病毒血清', () => go({ use: true }), 'go')] : btn('知道了', () => go({}), 'go'));
   }
 }
 // 交易視窗：雙方各有物品格，點自己的牌放上去或收回。對方有動作時只更新內容，不重開視窗
@@ -615,7 +615,7 @@ function tradeBox(q) {
     h('div.deal', {}, side('你給', d.ok, mine.map(c => card(c, !isV(c) && (() => tell({ back: c.id })), isV(c) ? '病毒不能收回' : '點一下收回'))), side(`${d.name} 給`, d.okOther, d.theirs.map(c => card(c)))),
     h('p.muted', { style: 'margin:0' }, need || (d.ok ? `等 ${d.name} 確認…` : '有人換牌時，雙方都要重新確認。')),
     d.locked && h('p.lockmsg', {}, d.theirs.some(isV) ? '☣ 對方放上了病毒，這次交易不能取消。' : '☣ 你放上了病毒，這次交易不能取消。', d.theirs.some(isV) && !g.me.zombie && !d.antidote && '完成後你會變成喪屍。'),
-    d.antidote && h('label', {}, h('input', { type: 'checkbox', checked: deal.anti, onchange: e => { deal.anti = e.target.checked; } }), ' 公開打出解毒劑抵銷病毒'),
+    d.antidote && h('label', {}, h('input', { type: 'checkbox', checked: deal.anti, onchange: e => { deal.anti = e.target.checked; } }), ' 公開打出病毒血清抵銷病毒'),
     deal.virus ? h('div.lockmsg', {}, h('p', {}, '確定放上病毒？對方會馬上看到。病毒不能收回，這次交易也不能取消。'), h('div.row', {}, btn('先不要', () => { deal.virus = null; redo(); }), btn('放上病毒', () => { const id = deal.virus; deal.virus = null; tell({ put: id }); }, 'bad')))
       : [h('h3', {}, '你的手牌', h('small', {}, hand.length ? '點一下放上去' : '沒有其他牌')), hand.length > 0 && h('div.slots.hand2', {}, hand.map(c => { const no = isV(c) && g.round < c.got + 2 && `第 ${c.got + 2} 輪起才能傳`; return card(c, !no && (() => { if (isV(c)) { deal.virus = c.id; redo(); } else tell({ put: c.id }); }), no); }))],
     foot(!d.locked && btn('取消交易', () => tell({ cancel: true })), d.ok ? btn('再想一下', () => tell({ ok: false })) : btn('確認交易', () => tell({ ok: true, v: d.v, antidote: deal.anti }), 'go', { disabled: !!need || !!deal.virus }))];
@@ -631,7 +631,7 @@ function showPeek(k) {
 function showIntro() {
   const m = G().me; if (!m) return;
   dialog('intro', [h('h2', {}, m.king ? '你是喪屍王，別說出來' : '你是人類，想辦法逃出去'), h('div.cards.big', {}, img('role-' + me().role), img('mission-' + m.mission)),
-    h('p', { style: 'margin:0' }, m.king ? '混在人群裡，第 3 輪起可以咬人，第 5 輪起可以感染別人。讓所有人都逃不出去。' : '找到任務要的東西，第 5 輪起走到出口逃出。多跟人交易，但有人是喪屍王。', ' 紅色的「?」是可以拿的標誌。'), foot(btn('開始', close, 'go'))], { wide: 1 });
+    h('p', { style: 'margin:0' }, m.king ? '混在人群裡，第 3 輪起可以咬人，第 5 輪起可以轉化別人。讓所有人都逃不出去。' : '找到任務要的東西，第 5 輪起走到出口逃出。多跟人交易，但有人是喪屍王。', ' 紅色的「?」是可以拿的標誌。'), foot(btn('開始', close, 'go'))], { wide: 1 });
 }
 function showOver() {
   const g = G(), o = g.over, host = S.host === S.you;
@@ -639,7 +639,7 @@ function showOver() {
   dialog('over', [h('h2', {}, o.winner === 'human' ? '人類隊獲勝' : '喪屍族獲勝'), h('p', { style: 'margin:0' }, o.reason), h('div.scroll', {}, h('table.score', {}, h('tr', {}, [['名次'], ['玩家'], ['身分與任務', 'role'], ['得分', 'got-h'], ['累計', 'sum-h']].map(([t, c]) => h('th', { class: c || '' }, t))), rows.map(r => {
     const p = P(r.id), by = p.infectedBy, m = S.members.find(x => x.id === r.id);
     return h('tr', {}, h('td.n', {}, r.rank), h('td', {}, h('b', {}, p.name), h('div', {}, r.titles.map(t => h('span.tag.g', { style: 'margin-right:4px' }, t)))),
-      h('td.role', {}, p.king ? '喪屍王' : p.zombie ? `喪屍（${by.by ? `被 ${P(by.by).name} ${by.how === 'bite' ? '咬' : '感染'}` : '自己拿到病毒'}）` : '人類', p.out && '，出局', h('div.muted', {}, `任務：${D.missions[p.mission]}`)),
+      h('td.role', {}, p.king ? '喪屍王' : p.zombie ? `喪屍（${by.by ? `被 ${P(by.by).name} ${by.how === 'bite' ? '咬' : '轉化'}` : '自己拿到病毒'}）` : '人類', p.out && '，出局', h('div.muted', {}, `任務：${D.missions[p.mission]}`)),
       h('td.got', {}, h('span.n', {}, r.score), h('div.muted.items', {}, r.items.map(([t, n]) => h('div', {}, `${t} +${n}`)))), h('td.n.sum', {}, m ? m.total : ''));
   }))), h('p.muted', { style: 'margin:0' }, `這個房間已經玩了 ${S.gameNo} 場。建議連玩 3 場比總分。`), foot(btn('看地圖', close), btn('回到房間', () => { backAt = gid(); close(); render(); }), S.watchers.length > 0 && h('span.muted', {}, `觀戰 ${S.watchers.length} 人`), host ? btn('再玩一場', () => send('start'), 'go') : h('span.muted', {}, '等房主開下一場'))], { wide: 'result' });
 }

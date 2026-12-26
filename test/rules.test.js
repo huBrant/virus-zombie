@@ -92,7 +92,7 @@ test('喪屍王和同伴互打到歸零：無效且都現身', () => {
   g.act('c', { type: 'attack', card: c, target: 'b' }); g.ans({});
   assert.equal(g.P.b.hp, 3); assert.ok(g.P.b.revealed && g.P.c.revealed); assert.equal(g.P.c.hp, 14);
 });
-test('咬人：4 點＋中毒，兩個回合後變喪屍並計 3 分', () => {
+test('咬人：4 點＋感染，兩個回合後變喪屍並計 3 分', () => {
   const g = setup(4, 3); g.turn('c'); g.dice = [2];
   g.act('c', { type: 'bite', target: 'd' }); g.ans({});
   assert.equal(g.P.d.hp, 3); assert.ok(g.P.d.poison); assert.ok(g.P.c.revealed);
@@ -108,11 +108,11 @@ test('喪屍王第 5 輪起咬 2 次、7 點；毫髮無傷擋整個回合', () 
   assert.equal(g.P.b.hp, 7); assert.ok(!g.P.b.poison && !g.P.b.zombie);
   assert.throws(() => g.act('c', { type: 'bite', target: 'b' }));
 });
-test('喪屍王前 2 輪不能攻擊，第 5 輪前不能翻牌感染', () => {
+test('喪屍王前 2 輪不能攻擊，第 5 輪前不能翻牌轉化', () => {
   const g = setup(4, 2); g.turn('c'); g.give('c', 'knife');
   const L = g.legal(g.P.c); assert.deepEqual([L.bite, L.weapons, L.kingFlip], [[], {}, []]);
 });
-test('翻牌感染：直接現身、無法防禦', () => {
+test('翻牌轉化：直接現身、無法防禦', () => {
   const g = setup(); g.turn('c'); g.give('d', 'shield', 'antidote', 'hook');
   g.act('c', { type: 'kingFlip', target: 'd' });
   assert.ok(g.P.d.revealed && g.P.c.revealed); assert.equal(g.piles.get(g.P.d.pos).length, 1); assert.equal(g.P.c.hp, 14);
@@ -158,20 +158,20 @@ test('交易時間到：沒有病毒就取消，放了病毒就直接完成；�
   g.say('c', { put: v }); assert.equal(pub(), was, '放上病毒時旁邊的人看不出來'); g.timeout();
   assert.ok(g.P.d.zombie); assert.deepEqual(g.P.c.hand.map(c => c.k), ['knife']);
 });
-test('解毒劑抵銷病毒，任務 5 不用帶物品就能從大門逃出', () => {
+test('病毒血清抵銷病毒，任務 5 不用帶物品就能從大門逃出', () => {
   const g = setup(6); g.turn('c'); const [v] = g.give('c', 'virus'); g.give('d', 'antidote'); g.P.d.mission = 5;
   g.swap('c', 'd', [v], [], { antidote: true });
   assert.ok(!g.P.d.zombie && g.P.d.vaccine);
   g.act('c', { type: 'end' }); at(g, 'd', 2, 7); g.P.d.vaccine = false; assert.equal(g.legal(g.P.d).mission, null);
   g.P.d.vaccine = true; g.act('d', { type: 'mission' }); assert.equal(g.over.winner, 'human');
 });
-test('情報交流：人類查到喪屍要現身；喪屍王交流感染不曝光', () => {
+test('情報交流：人類查到喪屍要現身；喪屍王交流轉化不曝光', () => {
   let g = setup(); let [i] = g.give('b', 'inspect'); g.turn('b');
   g.act('b', { type: 'use', card: i, target: 'c' }); assert.ok(g.P.c.revealed);
   g = setup(); [i] = g.give('c', 'inspect'); g.turn('c');
   g.act('c', { type: 'use', card: i, target: 'd' }); g.ans({ use: true });
   assert.ok(g.P.d.zombie && !g.P.d.revealed && !g.P.c.revealed); assert.equal(g.P.d.know.c, 'king');
-  assert.ok(!g.view('a').logs.some(l => /感染/.test(l.text)));
+  assert.ok(!g.view('a').logs.some(l => /感染|轉化|變成喪屍/.test(l.text)));
 });
 test('任務逃出：4 步內的人類跟著逃，積分正確', () => {
   const g = setup(); g.P.a.kills = 1; g.give('a', 'silver'); at(g, 'a', 6, 7, 3); at(g, 'b', 4, 5, 3); at(g, 'c', 5, 6, 3); at(g, 'd', 6, 1, 3);
@@ -255,14 +255,14 @@ test('粉絲應援：那種牌抽完改抽另一種，全部抽完就移除剩�
   g.act('a', { type: 'ability' }); g.act('a', { type: 'take', cell: near[0] }); assert.equal(a.hand.length, 3); assert.equal(g.markers.size, 0);
   assert.ok(g.logs.some(l => l.text.includes('抽了 1 張功能卡、2 張物品卡')));
 });
-test('粉絲應援同時抽到病毒和解毒劑：可以當場抵銷；抽到 2 張病毒會一張一張處理', () => {
+test('粉絲應援同時抽到病毒和病毒血清：可以當場抵銷；抽到 2 張病毒會一張一張處理', () => {
   for (const [deck, use, zombie] of [[['antidote', 'rope', 'virus'], [true], false], [['antidote', 'virus', 'virus'], [true], true], [['rope', 'hook', 'virus'], [], true]]) {
     const g = setup(), a = g.P.a; a.role = 'locksmith'; g.markers.clear(); g.markers.set(a.pos, 'item'); g.itemDeck = [{ id: 700, k: 'knife' }, ...deck.map((k, i) => ({ id: 710 + i, k }))];
     g.act('a', { type: 'ability' }); g.act('a', { type: 'take', cell: a.pos }); for (const u of use) { assert.equal(g.pending.kind, 'antidote'); g.ans({ use: u }); }
     assert.equal(g.pending, null); assert.equal(a.zombie, zombie); assert.equal(g.itemDeck.length, 1);
   }
 });
-test('醫師急救補滿血但不解毒；田徑選手衝刺 +6；上班族加班讓人下一回合不能移動，還能行動', () => {
+test('醫師急救補滿血但不解除感染；田徑選手衝刺 +6；上班族加班讓人下一回合不能移動，還能行動', () => {
   let g = setup(), a = g.P.a; a.hp = 1; a.poison = { by: 'c', toxic: false }; a.hUses = 1; g.act('a', { type: 'ability', target: 'a' }); assert.equal(a.hp, 7); assert.ok(a.poison); assert.equal(g.legal(a).ability, null);
   g = setup(); a = g.P.a; a.role = 'messenger'; a.hUses = 1; const max = g.legal(a).max; g.act('a', { type: 'ability' }); assert.equal(g.legal(a).max, max + 6); assert.equal(g.legal(a).ability, null);
   g = setup(); a = g.P.a; a.role = 'alchemist'; a.hUses = 1; g.give('b', 'medkit'); g.act('a', { type: 'ability', target: 'b' }); g.act('a', { type: 'end' }); const L = g.legal(g.P.b); assert.equal(L.max, 0); assert.deepEqual(L.moves, []); assert.ok(L.trade.length);
@@ -318,7 +318,7 @@ test('喪屍殺手 4 人局立刻逃出；前 4 輪打死要等第 5 輪', () =>
   for (const p of ['a', 'b', 'd']) g.act(p, { type: 'end' });
   assert.equal(g.over.winner, 'human'); assert.equal(g.over.rows[0].score, 9 + 1 * 2 + 3);
 });
-test('科學家：中毒時用急救箱調劑解毒；變成喪屍後擲出 5 就直接感染，上班族不行', () => {
+test('科學家：感染時用急救箱調劑解除；變成喪屍後擲出 5 就直接變成喪屍，上班族不行', () => {
   const g = setup(), a = g.P.a; a.role = 'mage'; a.hUses = 1; a.poison = { by: 'c', toxic: false }; assert.equal(g.legal(a).ability, null, '沒有急救箱'); g.give('a', 'medkit');
   g.act('a', { type: 'ability' }); assert.equal(a.poison, null); assert.equal(a.hand.length, 0); assert.equal(g.legal(a).ability, null);
   for (const [role, direct] of [['mage', true], ['alchemist', false]]) {
@@ -441,12 +441,12 @@ test('喪屍捕手 6～7 人局也立刻逃出，不用走到大門；同一隻�
   g.round = 5; g.P.a.zombie = true; g.startTurn(); assert.ok(!g.over); g.P.a.zombie = false; g.turn('a'); g.startTurn(); assert.equal(g.over.winner, 'human');
   g = setup(4, 5); Object.assign(g.P.a, { mission: 11, role: 'priest' }); g.reveal(g.P.c); at(g, 'a', 3, 2); at(g, 'c', 4, 2); g.act('a', { type: 'ability', target: 'c' }); assert.equal(g.P.c.trapped, 1); assert.equal(g.P.a.cages, 0); g.P.c.skipNext = false; g.turn('a'); assert.equal(g.legal(g.P.a).ability, null, '被困過的，拘留無效');
 });
-test('人類希望：帶解毒劑在實驗室連續停留 5 回合就逃出；離開、失去解毒劑重新算；4～5 人局不發', () => {
+test('終結病毒：帶病毒血清在實驗室連續停留 5 回合就逃出；離開、失去病毒血清重新算；4～5 人局不發', () => {
   const start = () => { const g = setup(6, 5); g.P.a.mission = 12; g.give('a', 'antidote'); at(g, 'a', 3, 3, 4); return g; };
   const stay = (g, n) => { for (let i = 0; i < n; i++) { g.turn('a'); g.act('a', { type: 'end' }); } };
   let g = start(); stay(g, 4); assert.equal(g.P.a.lab, 4); assert.ok(!g.over); assert.equal(g.view('b').me.lab, 0); stay(g, 1); assert.equal(g.over.winner, 'human');
   g = start(); stay(g, 4); at(g, 'a', 8, 4, 4); stay(g, 1); assert.equal(g.P.a.lab, 0); at(g, 'a', 3, 3, 4); stay(g, 4); assert.ok(!g.over, '離開過要重新算');
-  g = start(); stay(g, 4); const kept = g.P.a.hand.splice(0); stay(g, 1); assert.equal(g.P.a.lab, 0); g.P.a.hand.push(...kept); stay(g, 4); assert.ok(!g.over, '沒有解毒劑不算');
+  g = start(); stay(g, 4); const kept = g.P.a.hand.splice(0); stay(g, 1); assert.equal(g.P.a.lab, 0); g.P.a.hand.push(...kept); stay(g, 4); assert.ok(!g.over, '沒有病毒血清不算');
   g = start(); stay(g, 4); g.P.a.zombie = true; stay(g, 1); assert.ok(!g.over, '變成喪屍就作廢');
   g = start(); g.round = 4; stay(g, 5); assert.ok(!g.over, '第 5 輪起才能逃出'); g.round = 5; stay(g, 1); assert.equal(g.over.winner, 'human');
   for (let i = 0; i < 60; i++) assert.ok(!new Game(['a', 'b', 'c', 'd', 'e'].map(id => ({ id, name: id }))).players.some(p => p.mission === 5 || p.mission === 12));
@@ -478,7 +478,7 @@ test('鐵鍊：拆掉後收到手上，可以再封；2 雙運動鞋只加 2；2
   g.act('a', { type: 'use', card: r1, door: 0 }); assert.equal(g.P.a.hand.length, 0); { const n = g.legal(g.P.a).max; g.give('a', 'shoes', 'shoes'); assert.equal(g.legal(g.P.a).max, n + 2); g.P.a.hand = []; } g.turn('a'); g.act('a', { type: 'unrope' }); assert.ok(g.legal(g.P.a).cards[r1]);
   const h = setup(); const [k] = h.give('a', 'knife'); h.give('b', 'gloves', 'vest', 'vest'); at(h, 'a', 3, 2); at(h, 'b', 4, 2); h.dice = [3]; h.act('a', { type: 'attack', card: k, target: 'b' }); if (h.pending) h.ans({}); assert.equal(h.P.b.hp, 5);
 });
-test('規則書寫明的疊加和限制：能量飲料 +10、衝刺 +6、咬人後不能搭電梯、2 次咬人之間不能走、劇毒會加重中毒', () => {
+test('規則書寫明的疊加和限制：能量飲料 +10、衝刺 +6、咬人後不能搭電梯、2 次咬人之間不能走、劇毒會加重感染', () => {
   let g = setup(), a = g.P.a; const max = g.legal(a).max;
   for (const c of g.give('a', 'energy', 'energy')) g.act('a', { type: 'use', card: c }); assert.equal(g.legal(a).max, max + 10); assert.equal(a.next.bonus, 10);
   g = setup(); a = g.P.a; Object.assign(a, { role: 'messenger', hUses: 1 }); g.act('a', { type: 'ability' }); assert.equal(g.legal(a).max, max + 6);

@@ -152,7 +152,7 @@ function decide(v) {
     if (me.revealed && L.ability && L.ability.players) { const t = L.ability.players.filter(id => !foe(id)); if (t.length) return { type: 'ability', target: pick(t) }; }
     if (!me.revealed && L.flip && v.round >= 7) return { type: 'reveal' };
   } else {
-    // 任務 12 要留著解毒劑：血量撐得到停留完就先不解毒
+    // 任務 12 要留著病毒血清：血量撐得到停留完就先不解除感染
     const hold = v.me.mission === 12 && v.me.hand.filter(c => c.k === 'antidote').length === 1 && me.hp > me.poison * (MISSIONS[12].stay - v.me.lab);
     if (me.poison && card('antidote') && !hold) return { type: 'use', card: card('antidote').id };
     if (me.poison && me.role === 'mage' && L.ability) return { type: 'ability' };
@@ -192,7 +192,7 @@ function decide(v) {
   let goals = [], sure = false;
   if (z && (me.revealed || v.round >= 5)) goals = people.filter(p => !foe(p.id)).flatMap(p => adj(p.pos));
   if (!goals.length && g && v.round >= 3) goals = g.exits.flatMap(e => M.exits[e].cells);
-  // 任務 12：有解毒劑就去實驗室，到了就待著
+  // 任務 12：有病毒血清就去實驗室，到了就待著
   if (!goals.length && !z && v.me.mission === 12 && v.me.hand.some(c => c.k === 'antidote')) goals = LAB;
   // 任務 11：拿著捕獸夾就去找還能困的喪屍；困住後守在旁邊，等他跳過回合把捕獸夾撿回來
   if (!goals.length && !z && v.me.mission === 11 && v.me.cages < 2) {

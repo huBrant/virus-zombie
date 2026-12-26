@@ -124,7 +124,7 @@ class Game {
   // 任務 10 打死 1 隻喪屍、任務 11 用捕獸夾困住喪屍 2 次，算是做到了
   hunted(p) { return this.human(p) && ((p.mission === 10 && p.slayer) || (p.mission === 11 && p.cages >= 2)); }
   labReady(p) { return p.mission === 12 && this.human(p) && !!this.has(p, 'antidote') && M.cells[p.pos].room === '實驗室'; }
-  // 離開實驗室或失去解毒劑，停留的回合就重新算
+  // 離開實驗室或失去病毒血清，停留的回合就重新算
   checkLab() { for (const p of this.players) if (p.lab && !this.labReady(p)) p.lab = 0; }
   // 任務 11、4～5 人局的任務 10：做到就立刻逃出，不用走到出口
   instantEscape(p) { if ((this.n <= 5 || p.mission === 11) && this.round >= 5 && !p.now.lock && this.hunted(p)) this.escape(p); }
@@ -149,16 +149,16 @@ class Game {
     if (p.poison && !p.out) {
       const n = p.poison.toxic ? 3 : 2;
       p.hp -= n;
-      this.log(`${p.name} 中毒，扣 ${n} 滴血`, 'hit');
+      this.log(`${p.name} 感染中，扣 ${n} 滴血`, 'hit');
       if (p.hp <= 0) {
         if (p.zombie) { this.log(`${p.name} 的血量歸零`); p.hp = 0; this.reveal(p, true); }
-        else this.turnByBite(p, this.byId(p.poison.by), '中毒，血扣到 0');
+        else this.turnByBite(p, this.byId(p.poison.by), '感染，血扣到 0');
       }
     }
     if (this.labReady(p)) { // 任務 12：在實驗室結束自己的回合才算停留 1 回合，連續 5 回合就逃出
       p.lab++;
       if (p.lab >= MISSIONS[12].stay && this.round >= 5 && !p.now.lock) return this.escape(p);
-      this.tell(p, `你帶著解毒劑在實驗室停留了 ${p.lab} 回合`);
+      this.tell(p, `你帶著病毒血清在實驗室停留了 ${p.lab} 回合`);
     }
     this.nextTurn();
   }
@@ -185,7 +185,7 @@ class Game {
   infect(t, by) {
     t.zombie = true; t.infectedBy = { by: by ? by.id : null, how: 'infect' };
     if (by) { this.learn(t, by); this.learn(by, t); }
-    this.tell(t, by ? `你被 ${by.name} 感染，現在是未現身的喪屍。原本的任務作廢` : '竟然是病毒！你現在是未現身的喪屍。原本的任務作廢', { alert: 1 });
+    this.tell(t, by ? `你被 ${by.name} 轉化，現在是未現身的喪屍。原本的任務作廢` : '竟然是病毒！你現在是未現身的喪屍。原本的任務作廢', { alert: 1 });
     this.checkEnd();
   }
   // 拿到病毒牌。useAntidote 已由玩家決定
@@ -194,7 +194,7 @@ class Game {
     if (from && from.zombie) this.learn(p, from);
     if (this.human(p) && useAntidote && anti) {
       this.take(p, anti.id); p.vaccine = true;
-      this.log(`${p.name} 公開打出解毒劑，抵銷了病毒`, 'good');
+      this.log(`${p.name} 公開打出病毒血清，抵銷了病毒`, 'good');
       return this.discardVirus(1);
     }
     card.got = this.round; p.hand.push(card);
@@ -243,7 +243,7 @@ class Game {
       if (p.zombie) {
         const v = this.players.filter(o => o.infectedBy && o.infectedBy.by === p.id);
         const b = v.filter(o => o.infectedBy.how === 'bite').length, i = v.length - b;
-        add(`咬成喪屍 ${b} 人`, b * 3); add(`感染 ${i} 人`, i * 2);
+        add(`咬成喪屍 ${b} 人`, b * 3); add(`轉化 ${i} 人`, i * 2);
         if (winner === 'zombie' && !p.out) { if (p.king) add('喪屍族獲勝', 3); else if (!p.killedZombie) add('喪屍族獲勝', 4); }
       } else if (!p.out) {
         if (p === leader) { add('完成任務，帶頭逃出', 9); add(`帶走 ${follow.length} 人`, follow.length); }
@@ -485,7 +485,7 @@ class Game {
         return m.riders ? this.ride(p, MISSIONS[p.mission]) : this.escape(p);
       }
       case 'unrope': {
-        if (!L.unrope) fail('這裡沒有可以拆除的封鎖');
+        if (!L.unrope) fail('這裡沒有可以拆除的鐵鍊');
         const door = a.door ?? L.unrope[0]; inside(L.unrope, door, '這扇門不能拆');
         spend();
         const i = this.roped.indexOf(door), name = M.doors[door].name, [card] = this.ropeCards.splice(i, 1); this.roped.splice(i, 1);
@@ -495,10 +495,10 @@ class Game {
       }
       case 'reveal': if (!L.flip) fail('不能現身'); this.reveal(p); return;
       case 'kingFlip': {
-        inside(L.kingFlip, a.target, '不在感染距離內');
+        inside(L.kingFlip, a.target, '不在轉化距離內');
         spend(); stay(); p.flipUsed = true;
         const t = target();
-        this.log(`${p.name} 翻開「喪屍王」任務牌，感染 ${t.name}！`, 'zombie');
+        this.log(`${p.name} 翻開「喪屍王」任務牌，轉化 ${t.name}！`, 'zombie');
         this.reveal(p);
         if (t.zombie) this.reveal(t);
         else { t.zombie = true; t.infectedBy = { by: p.id, how: 'infect' }; this.reveal(t, true); this.checkEnd(); }
@@ -516,7 +516,7 @@ class Game {
     const name = kind === 'item' ? ['物品', '功能'] : ['功能', '物品'];
     this.log(`${p.name} 拿取標誌，抽了 ${got.map((g, i) => g.length && `${g.length} 張${name[i]}卡`).filter(Boolean).join('、')}`);
     if (!this.itemDeck.length && !this.funcDeck.length && this.markers.size) { this.markers.clear(); this.log('物品卡和功能卡都抽完了，剩下的標誌全部移除'); }
-    // 一起抽到的牌先收進手裡，最後才處理病毒，同時抽到的解毒劑也能用
+    // 一起抽到的牌先收進手裡，最後才處理病毒，同時抽到的病毒血清也能用
     const all = got.flat(), virus = all.filter(c => c.k === 'virus');
     for (const c of all) if (c.k !== 'virus') this.drawn(p, c);
     const next = () => { if (virus.length && !this.over) this.drawn(p, virus.shift(), next); };
@@ -606,7 +606,7 @@ class Game {
     if (roll === 1) return;
     const direct = roll === 6 || (roll === 5 && p.role === 'mage');
     const base = p.king && this.round >= 5 ? 7 : 4;
-    this.defend(t, { by: p.name, text: direct ? '會直接變成喪屍' : `咬傷：基本傷害 ${base}，並且中毒` }, true, def => {
+    this.defend(t, { by: p.name, text: direct ? '會直接變成喪屍' : `咬傷：基本傷害 ${base}，並且感染` }, true, def => {
       if (def) return;
       if (p.role === 'detective' && t.hand.length) {
         const c = t.hand[Math.floor(this.rng() * t.hand.length)];
@@ -619,7 +619,7 @@ class Game {
       t.hp -= dmg;
       if (t.hp <= 0) return this.turnByBite(t, p, '被咬到血量歸零');
       if (p.role === 'alchemist') { t.next.slow += 3; this.log(`消極：${t.name} 下一回合移動 −3`, 'hit'); }
-      if (!t.poison) this.log(`${t.name} 中毒了，每次自己的回合結束都會扣血`, 'hit');
+      if (!t.poison) this.log(`${t.name} 感染了，每次自己的回合結束都會扣血`, 'hit');
       t.poison = { by: p.id, toxic: p.role === 'doctor' || !!(t.poison && t.poison.toxic) };
     });
   }
@@ -743,7 +743,7 @@ class Game {
     this.ask(t, 'inspected', { from: p.name, zombie: p.zombie, mission: p.mission, infected: inf, antidote: inf && !!this.has(t, 'antidote') }, { use: true }, r => {
       if (!inf) return;
       const anti = this.has(t, 'antidote');
-      if (r.use && anti) { this.take(t, anti.id); this.log(`${t.name} 公開打出解毒劑，抵銷了交流感染`, 'good'); }
+      if (r.use && anti) { this.take(t, anti.id); this.log(`${t.name} 公開打出病毒血清，抵銷了交流轉化`, 'good'); }
       else this.infect(t, p);
     });
   }
