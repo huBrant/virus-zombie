@@ -6,13 +6,13 @@ const { SETUP, CARDS } = require('../data');
 const bot = require('../bot');
 
 const N = Number(process.env.SIM || 300);
-function check(g, total) {
+function check(g, total, spare) {
   const all = [...g.players.flatMap(p => p.hand), ...g.itemDeck, ...g.funcDeck, ...[...g.piles.values()].flat(), ...g.circles.map(c => c.card), ...g.ropeCards];
   assert.equal(new Set(all.map(c => c.id)).size, all.length, '牌不可以重複');
   assert.ok(all.length <= total);
-  // 明星的粉絲應援會多抽 2 張，所以標誌最多比牌多 2 個；牌都抽完時標誌也要清空
-  const more = g.markers.size - g.itemDeck.length - g.funcDeck.length;
-  assert.ok(more === 0 || (more === 2 && g.players.some(p => p.role === 'locksmith' && !p.hUses)) || !g.markers.size, `標誌比牌多 ${more} 個`);
+  // 開局標誌就比牌多 spare 個，明星的粉絲應援會再多抽 2 張；牌都抽完時標誌也要清空
+  const more = g.markers.size - g.itemDeck.length - g.funcDeck.length - spare;
+  assert.ok(more === 0 || (more === 2 && g.players.some(p => p.role === 'locksmith' && !p.hUses)) || !g.markers.size, `標誌比牌多 ${more + spare} 個`);
   const pos = g.players.filter(p => !p.out).map(p => p.pos);
   assert.equal(new Set(pos).size, pos.length, '兩人不能同格');
   for (const p of g.players) {
@@ -56,8 +56,9 @@ module.exports = n => { for (const mode of ['bot', 'random']) test(`${mode} ${n}
   for (let i = 0; i < N; i++) {
     const g = new Game(Array.from({ length: n }, (_, k) => ({ id: 'p' + k, name: 'P' + k })));
     const S = SETUP[n];
-    assert.equal(g.itemDeck.length, S.items); assert.equal(g.funcDeck.length, S.funcs);
-    const total = S.items + S.funcs + n * S.deal;
+    assert.equal(g.funcDeck.length, S.funcs);
+    const total = g.itemDeck.length + S.funcs + n * S.deal, spare = S.items - g.itemDeck.length;
+    assert.ok(spare >= 0, '標誌不能比牌少');
     let steps = 0;
     while (!g.over) {
       assert.ok(++steps < 6000, '遊戲卡住');
@@ -66,7 +67,7 @@ module.exports = n => { for (const mode of ['bot', 'random']) test(`${mode} ${n}
         if (mode === 'random' && Math.random() < 0.05) g.timeout();
         else if (mode === 'bot') { const id = q.pids.find(id => bot.answer(g.view(id))); assert.ok(id, 'AI 交易卡住'); g.respond(id, q.id, bot.answer(g.view(id)) || { cancel: true }); }
         else try { const id = q.pids[Math.floor(Math.random() * 2)]; g.respond(id, q.id, randomAnswer(g.view(id))); } catch (e) { if (!(e instanceof RuleError)) throw e; }
-        if (steps % 5 === 0) check(g, total);
+        if (steps % 5 === 0) check(g, total, spare);
         continue;
       }
       const v = g.view(q ? q.pid : g.cur.id);
@@ -74,7 +75,7 @@ module.exports = n => { for (const mode of ['bot', 'random']) test(`${mode} ${n}
         if (q) g.respond(q.pid, q.id, mode === 'bot' ? bot.answer(v) : randomAnswer(v));
         else g.act(g.cur.id, mode === 'bot' ? bot.decide(v) : randomAct(g, v));
       } catch (e) { e.message += JSON.stringify(q && q.kind); throw e; }
-      if (steps % 5 === 0) check(g, total);
+      if (steps % 5 === 0) check(g, total, spare);
     }
     assert.ok(g.round <= 10);
     const k = g.over.winner; stat[k] = (stat[k] || 0) + 1; stat.rounds = (stat.rounds || 0) + g.round;

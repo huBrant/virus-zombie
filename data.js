@@ -16,18 +16,19 @@ const CARDS = {
   hook: ['安全扣', 2, 'task'], rope: ['繩索', 2, 'task'], gold: ['直升機鑰匙', 1, 'task'], silver: ['汽車鑰匙', 1, 'task'],
   map1: ['地圖殘頁 1', 1, 'task'], map2: ['地圖殘頁 2', 1, 'task'], map3: ['地圖殘頁 3', 1, 'task'],
   circle: ['捕獸夾', 2, 'task'], hammer: ['鐵鎚', 2, 'task'], gloves: ['手套', 2, 'task'],
-  medkit: ['急救箱', 5, 'tool'], shoes: ['運動鞋', 2, 'tool'], viewer: ['身分查驗', 2, 'func'], inspect: ['情報交流', 2, 'func'],
+  medkit: ['急救箱', 3, 'tool'], shoes: ['運動鞋', 2, 'tool'], viewer: ['身分查驗', 2, 'func'], inspect: ['情報交流', 2, 'func'],
   antidote: ['病毒血清', 2, 'tool'], energy: ['能量飲料', 2, 'tool'], scroll: ['電梯磁扣', 2, 'tool'], shield: ['毫髮無傷', 2, 'func'],
   trap: ['狗便便', 2, 'tool'], web: ['麻醉槍', 2, 'tool'], needle: ['電擊槍', 1, 'tool'], steal: ['順手牽羊', 2, 'func'],
   chain: ['鐵鍊', 2, 'tool'], vest: ['防彈衣', 2, 'tool'],
   virus: ['病毒', 1, 'virus'],
   knife: ['刀子', 4, 'weapon'], pistol: ['手槍', 4, 'weapon'], sniper: ['狙擊槍', 1, 'weapon'], shotgun: ['散彈槍', 1, 'weapon'],
 };
+// 病毒張數是人數減 4；能發的 28 張牌平均發，分不完的留在屋裡。標誌 31 個，剛好放滿圓圈，比牌多也沒關係，牌抽完就移除
 const SETUP = {
-  4: { virus: 0, antidote: 2, medkit: 4, deal: 7, items: 18, funcs: 8 },
-  5: { virus: 1, antidote: 1, medkit: 5, deal: 5, items: 22, funcs: 8 },
-  6: { virus: 2, antidote: 2, medkit: 3, deal: 4, items: 23, funcs: 8 },
-  7: { virus: 3, antidote: 2, medkit: 5, deal: 4, items: 22, funcs: 8 },
+  4: { virus: 0, deal: 7, items: 23, funcs: 8 },
+  5: { virus: 1, deal: 5, items: 23, funcs: 8 },
+  6: { virus: 2, deal: 4, items: 23, funcs: 8 },
+  7: { virus: 3, deal: 4, items: 23, funcs: 8 },
 };
 // 任務編號和規則書、任務牌一致。ride：一定要載人，4 步內要有其他人類才逃得出去
 const MISSIONS = {

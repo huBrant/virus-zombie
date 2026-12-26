@@ -28,7 +28,7 @@ class Game {
     const many = (k, n) => Array.from({ length: n }, () => mk(k));
     const tools = [...many('knife', 4), ...many('pistol', 4)], rest = [], funcs = []; // tools 開局會發的牌：刀子、手槍和其他物品混在一起
     for (const [k, [, n, type]] of Object.entries(CARDS)) {
-      if (type === 'tool') tools.push(...many(k, cfg[k] ?? n));
+      if (type === 'tool') tools.push(...many(k, n));
       if (type === 'task') rest.push(...many(k, n));
       if (type === 'func') funcs.push(...many(k, n)); // 功能卡開局不發，全部放在屋裡
     }
