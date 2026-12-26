@@ -176,7 +176,13 @@ test('情報交流：人類查到喪屍要現身；喪屍王交流轉化不曝�
 test('任務逃出：4 步內的人類跟著逃，積分正確', () => {
   const g = setup(); g.P.a.kills = 1; g.give('a', 'silver'); at(g, 'a', 6, 7, 3); at(g, 'b', 4, 5, 3); at(g, 'c', 5, 6, 3); at(g, 'd', 6, 1, 3);
   g.act('a', { type: 'mission' });
-  assert.deepEqual(g.over.rows.map(r => r.score), [13, 4, 0, 0]); assert.ok(g.over.rows[0].titles.includes('逃脫王'));
+  assert.deepEqual(g.over.rows.map(r => r.score), [13, 4, 0, 2]); assert.ok(g.over.rows[0].titles.includes('逃脫王'));
+});
+test('人類獲勝時活著沒逃出的人得 2 分，打死喪屍另外算；出局的人和喪屍族獲勝時都沒有', () => {
+  const far = n => { const g = setup(); g.P.a.kills = n; g.P.b.kills = n; g.give('b', 'silver'); at(g, 'b', 6, 7, 3); at(g, 'a', 6, 1, 3); at(g, 'c', 5, 1, 3); at(g, 'd', 4, 1, 3); return g; };
+  let g = far(0); g.finish('human', '', g.P.b, []); assert.deepEqual(g.over.rows.map(r => r.score), [2, 9, 0, 2]); assert.deepEqual(g.over.rows[0].items, [['人類隊獲勝，沒逃出', 2]]);
+  g = far(1); g.P.d.out = true; g.finish('human', '', g.P.b, []); assert.deepEqual(g.over.rows.map(r => r.score), [5, 12, 0, 0]);
+  g = far(1); g.finish('zombie', ''); assert.deepEqual(g.over.rows.map(r => r.score), [3, 3, 3, 0]);
 });
 test('第 4 輪以前不能逃出；少 1 樣物品不能逃出，也沒有硬闖', () => {
   let g = setup(4, 4); g.P.a.mission = 8; g.give('a', 'gloves', 'hammer'); at(g, 'a', 1, 8); assert.equal(g.legal(g.P.a).mission, null);
@@ -206,7 +212,7 @@ test('一定要載人：附近沒人不能宣告；全是喪屍就失敗、現�
     // 現身的喪屍不算；人類來了就成功
     g.turn('a'); assert.ok(g.legal(a).mission.no); g.P.b.pos = near[1]; assert.deepEqual(g.legal(a).mission.riders, ['b']);
     a.now.lock = true; assert.equal(g.legal(a).mission, null, '封殺的回合不能宣告'); a.now.lock = false;
-    g.act('a', { type: 'mission' }); assert.equal(g.over.winner, 'human'); assert.deepEqual(g.over.rows.map(r => r.score), [10, 4, 0, 0]);
+    g.act('a', { type: 'mission' }); assert.equal(g.over.winner, 'human'); assert.deepEqual(g.over.rows.map(r => r.score), [10, 4, 0, 2]);
   }
   // 走 4 步才算，5 步、隔著被封住的門不算
   const g = setup(), a = g.P.a; g.give('a', 'silver'); at(g, 'a', 6, 8, 3); at(g, 'b', 6, 4, 3); assert.deepEqual(g.legal(a).mission.riders, ['b']); at(g, 'b', 6, 3, 3); assert.ok(g.legal(a).mission.no);

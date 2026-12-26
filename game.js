@@ -247,7 +247,8 @@ class Game {
         if (winner === 'zombie' && !p.out) { if (p.king) add('喪屍族獲勝', 3); else if (!p.killedZombie) add('喪屍族獲勝', 4); }
       } else if (!p.out) {
         if (p === leader) { add('完成任務，帶頭逃出', 9); add(`帶走 ${follow.length} 人`, follow.length); }
-        if (follow.includes(p)) add('跟著逃出', 4);
+        else if (follow.includes(p)) add('跟著逃出', 4);
+        else if (winner === 'human') add('人類隊獲勝，沒逃出', 2);
         add(`打死喪屍 ${p.kills} 隻`, p.kills * 3); add('打死喪屍王', p.kingKills * 5);
       }
       return { id: p.id, items, score: items.reduce((s, x) => s + x[1], 0), titles: [] };
