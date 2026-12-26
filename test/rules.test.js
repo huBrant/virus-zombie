@@ -29,30 +29,35 @@ const at = (g, p, c, r, f = 2) => { g.P[p].pos = M.at(f, c, r); };
 
 test('地圖：距離、門、牆、樓梯', () => {
   const a = M.at;
-  assert.equal(M.lineDist(a(1, 2, 2), a(1, 3, 2)), 1);
-  assert.equal(M.lineDist(a(1, 2, 0), a(1, 3, 0)), Infinity);
+  assert.equal(M.lineDist(a(1, 4, 1), a(1, 4, 2)), 1);
+  assert.equal(M.lineDist(a(1, 3, 1), a(1, 3, 2)), Infinity);
   assert.equal(M.lineDist(a(2, 0, 2), a(2, 11, 2)), 11);
-  assert.equal(M.lineDist(a(2, 1, 4), a(2, 1, 5), [10]), Infinity);
-  assert.equal(M.lineDist(a(2, 2, 4), a(2, 2, 5), [10]), Infinity, '並排兩扇算同一扇');
-  assert.equal(M.reach(a(2, 0, 4), 1).has(a(1, 0, 4)), true);
-  assert.equal(M.adjacent(a(2, 0, 4), a(1, 0, 4)), false);
+  assert.equal(M.lineDist(a(2, 2, 4), a(2, 2, 5), [10]), Infinity);
+  assert.equal(M.lineDist(a(2, 3, 4), a(2, 3, 5), [10]), Infinity, '並排兩扇算同一扇');
+  assert.equal(M.reach(a(2, 7, 0), 1).has(a(1, 7, 0)), true);
+  assert.equal(M.adjacent(a(2, 7, 0), a(1, 7, 0)), false);
 });
 test('地圖：五層樓全部走得到，標誌、樓梯、出口不重疊，地圖殘頁指向 3 個密道', () => {
   assert.deepEqual(M.FLOORS.map(f => f.name), ['別墅三樓', '別墅二樓', '別墅一樓', '地下車庫', '地下實驗室']);
   assert.equal(new Set(M.FLOORS.map(f => f.w + 'x' + f.h)).size, 1, '每層一樣大');
   for (const [n, a, b] of M.stairs) assert.deepEqual([M.cells[a].c, M.cells[a].r], [M.cells[b].c, M.cells[b].r], `梯${n}上下層要在同一格`);
   const area = n => M.cells.filter(c => c.room === n).length; assert.ok(area('主臥室') > area('閣樓'), '主臥室要比閣樓大');
-  // 樓梯的兩頭都在房間的角落
+  // 樓梯的兩頭都在房間的角落；一樓有 5 座樓梯，所以甲、丁不在樓層的四個角落
+  for (const [n, ...ends] of M.stairs) if (!'甲丁'.includes(n)) for (const c of ends) { const q = M.cells[c]; assert.ok([0, M.FLOORS[q.f].w - 1].includes(q.c) && [0, M.FLOORS[q.f].h - 1].includes(q.r), `梯${n}要在樓層的角落`); }
   const corner = c => { const q = M.cells[c], [, a, b, x, y] = M.FLOORS[q.f].rooms.find(r => r[0] === q.room); return q.room + (q.c === a ? '左' : q.c === x ? '右' : '？') + (q.r === b ? '上' : q.r === y ? '下' : '？'); };
-  assert.deepEqual(M.stairs.map(([n, a, b]) => [n, corner(a), corner(b)].join()), ['甲,大廳左下,書房左下', '乙,大廳右上,車庫右上', '丙,廚房右下,儲藏室右下', '丁,廚房左上,酒窖左上', '戊,中控室右下,槍械室右下', '己,書房左上,停機坪左上', '庚,車庫左上,實驗室左上']);
+  assert.deepEqual(M.stairs.map(([n, a, b]) => [n, corner(a), corner(b)].join()), ['甲,大廳右上,書房右上', '乙,玄關左下,車庫左下', '丙,廚房右上,儲藏室右上', '丁,廚房右下,酒窖右下', '戊,中控室右下,槍械室右下', '己,書房左上,停機坪左上', '庚,車庫左上,實驗室左上']);
   assert.equal(M.distances([M.starts[0]]).size, M.cells.length); assert.ok(M.cells.every(c => c.room));
   const links = new Set(M.doors.map(d => d.edges[0].map(c => M.cells[c].room).sort().join())), linked = (a, b) => links.has([a, b].sort().join());
   for (const [a, b] of [['主臥室', '閣樓'], ['浴室', '管道間'], ['閣樓', '管道間'], ['書房', '管道間'], ['儲藏室', '管道間']]) assert.ok(linked(a, b), a + b);
   for (const [a, b] of [['槍械室', '酒窖'], ['玄關', '中控室'], ['會議室', '廚房'], ['主臥室', '管道間'], ['儲藏室', '書房']]) assert.ok(!linked(a, b), a + b);
   const room = c => M.cells[c].room;
-  assert.deepEqual(M.stairs.map(([n, a, b]) => n + room(a) + room(b)), ['甲大廳書房', '乙大廳車庫', '丙廚房儲藏室', '丁廚房酒窖', '戊中控室槍械室', '己書房停機坪', '庚車庫實驗室']);
+  assert.deepEqual(M.stairs.map(([n, a, b]) => n + room(a) + room(b)), ['甲大廳書房', '乙玄關車庫', '丙廚房儲藏室', '丁廚房酒窖', '戊中控室槍械室', '己書房停機坪', '庚車庫實驗室']);
   assert.deepEqual(Object.values(M.exits).map(e => room(e.cells[0])), ['停機坪', '管道間', '玄關', '車庫', '下水道', '閣樓', '酒窖']);
-  const used = [...M.spots, ...M.stairs.flatMap(x => x.slice(1)), ...Object.values(M.exits).flatMap(e => e.cells)]; assert.equal(new Set(used).size, used.length);
+  // 電梯：每層樓 4 格的正方形，位置一樣，都在指定的房間裡
+  assert.deepEqual(M.lifts.map(l => [...new Set(l.map(room))].join()), ['停機坪', '管道間', '大廳', '車庫', '實驗室']);
+  for (const l of M.lifts) { assert.deepEqual(l.map(c => [M.cells[c].c, M.cells[c].r]), M.lifts[0].map(c => [M.cells[c].c, M.cells[c].r])); assert.equal(new Set(l).size, 4); assert.ok(M.adjacent(l[0], l[1]) && M.adjacent(l[1], l[3]) && M.adjacent(l[3], l[2]) && M.adjacent(l[2], l[0])); }
+  assert.ok(M.starts.every(c => !M.isLift(c)));
+  const used = [...M.spots, ...M.lifts.flat(), ...M.stairs.flatMap(x => x.slice(1)), ...Object.values(M.exits).flatMap(e => e.cells)]; assert.equal(new Set(used).size, used.length);
   const pair = (a, b) => MAP_SPOTS[a].filter(x => MAP_SPOTS[b].includes(x)).map(k => room(M.exits[k].cells[0])).join();
   assert.deepEqual([pair('map1', 'map2'), pair('map1', 'map3'), pair('map2', 'map3')], ['下水道', '閣樓', '酒窖']);
 });
@@ -157,7 +162,7 @@ test('解毒劑抵銷病毒，任務 5 不用帶物品就能從大門逃出', ()
   const g = setup(6); g.turn('c'); const [v] = g.give('c', 'virus'); g.give('d', 'antidote'); g.P.d.mission = 5;
   g.swap('c', 'd', [v], [], { antidote: true });
   assert.ok(!g.P.d.zombie && g.P.d.vaccine);
-  g.act('c', { type: 'end' }); at(g, 'd', 1, 7); g.P.d.vaccine = false; assert.equal(g.legal(g.P.d).mission, null);
+  g.act('c', { type: 'end' }); at(g, 'd', 2, 7); g.P.d.vaccine = false; assert.equal(g.legal(g.P.d).mission, null);
   g.P.d.vaccine = true; g.act('d', { type: 'mission' }); assert.equal(g.over.winner, 'human');
 });
 test('情報交流：人類查到喪屍要現身；喪屍王交流感染不曝光', () => {
@@ -169,7 +174,7 @@ test('情報交流：人類查到喪屍要現身；喪屍王交流感染不曝�
   assert.ok(!g.view('a').logs.some(l => /感染/.test(l.text)));
 });
 test('任務逃出：4 步內的人類跟著逃，積分正確', () => {
-  const g = setup(); g.P.a.kills = 1; g.give('a', 'silver'); at(g, 'a', 1, 6, 3); at(g, 'b', 4, 5, 3); at(g, 'c', 2, 7, 3); at(g, 'd', 5, 4, 3);
+  const g = setup(); g.P.a.kills = 1; g.give('a', 'silver'); at(g, 'a', 6, 7, 3); at(g, 'b', 4, 5, 3); at(g, 'c', 5, 6, 3); at(g, 'd', 6, 1, 3);
   g.act('a', { type: 'mission' });
   assert.deepEqual(g.over.rows.map(r => r.score), [13, 4, 0, 0]); assert.ok(g.over.rows[0].titles.includes('逃脫王'));
 });
@@ -204,7 +209,7 @@ test('一定要載人：附近沒人不能宣告；全是喪屍就失敗、現�
     g.act('a', { type: 'mission' }); assert.equal(g.over.winner, 'human'); assert.deepEqual(g.over.rows.map(r => r.score), [10, 4, 0, 0]);
   }
   // 走 4 步才算，5 步、隔著被封住的門不算
-  const g = setup(), a = g.P.a; g.give('a', 'silver'); at(g, 'a', 0, 6, 3); at(g, 'b', 4, 6, 3); assert.deepEqual(g.legal(a).mission.riders, ['b']); at(g, 'b', 5, 6, 3); assert.ok(g.legal(a).mission.no);
+  const g = setup(), a = g.P.a; g.give('a', 'silver'); at(g, 'a', 6, 8, 3); at(g, 'b', 6, 4, 3); assert.deepEqual(g.legal(a).mission.riders, ['b']); at(g, 'b', 6, 3, 3); assert.ok(g.legal(a).mission.no);
 });
 test('現身時只掉任務物品，狙擊槍和散彈槍留在身上', () => {
   const g = setup(); g.give('c', 'sniper', 'shotgun', 'circle', 'map1', 'shoes'); g.reveal(g.P.c);
@@ -225,7 +230,7 @@ test('攻擊、咬人、執行任務不能夾在移動中間', () => {
   // 咬人
   g = setup(4, 3); at(g, 'c', 1, 2); at(g, 'b', 3, 2); at(g, 'a', 8, 1); at(g, 'd', 9, 1); g.turn('c'); g.act('c', { type: 'move', cell: M.at(2, 2, 2) }); g.dice = [1]; g.act('c', { type: 'bite', target: 'b' }); assert.equal(g.legal(g.P.c).max, 0);
   // 任務：走到車庫出口後宣告載人，失敗也不能再走
-  g = setup(); far(g); at(g, 'c', 2, 6, 3); at(g, 'a', 1, 7, 3); g.give('a', 'silver'); g.act('a', { type: 'move', cell: M.at(3, 0, 7) }); g.act('a', { type: 'mission' }); assert.ok(!g.over && g.P.c.revealed); assert.equal(g.legal(g.P.a).max, 0);
+  g = setup(); far(g); at(g, 'c', 4, 7, 3); at(g, 'a', 6, 7, 3); g.give('a', 'silver'); g.act('a', { type: 'move', cell: M.at(3, 6, 8) }); g.act('a', { type: 'mission' }); assert.ok(!g.over && g.P.c.revealed); assert.equal(g.legal(g.P.a).max, 0);
   // 交易夾在中間可以接著走
   g = setup(); far(g); at(g, 'a', 1, 2); at(g, 'b', 3, 2); const [x] = g.give('a', 'web'); g.act('a', { type: 'move', cell: M.at(2, 2, 2) }); g.swap('a', 'b', [x]); assert.equal(g.legal(g.P.a).max, 5);
 });
@@ -242,7 +247,7 @@ test('鎖匠：開鎖多拿 1 次不算行動，鎖死不能帶頭逃出和交�
   assert.deepEqual(g.legal(a).takes, []); assert.throws(() => g.act('a', { type: 'take', cell: near[2] }));
   g.act('a', { type: 'ability' }); assert.ok(g.legal(a).takes.includes(near[2])); assert.deepEqual(g.legal(a).weapons, {}, '只多拿取，不能多攻擊');
   g.act('a', { type: 'undo' }); assert.equal(a.hUses, 1); g.act('a', { type: 'ability' }); g.act('a', { type: 'end' }); g.turn('a'); a.extra = 0;
-  const z = setup(); z.turn('c'); z.P.c.role = 'locksmith'; z.P.c.zUses = 1; z.reveal(z.P.c); at(z, 'c', 1, 4); at(z, 'd', 1, 7); at(z, 'a', 1, 8); at(z, 'b', 10, 0); z.P.d.mission = 8; const [k] = z.give('d', 'gloves', 'hammer');
+  const z = setup(); z.turn('c'); z.P.c.role = 'locksmith'; z.P.c.zUses = 1; z.reveal(z.P.c); at(z, 'c', 2, 4); at(z, 'd', 2, 7); at(z, 'a', 2, 8); at(z, 'b', 10, 0); z.P.d.mission = 8; const [k] = z.give('d', 'gloves', 'hammer');
   z.act('c', { type: 'ability', target: 'd' }); assert.equal(z.legal(z.P.c).ability, null); z.act('c', { type: 'end' });
   const L = z.legal(z.P.d); assert.equal(L.mission, null); assert.deepEqual(L.trade, []); assert.throws(() => z.act('d', { type: 'trade', target: 'a' }));
   z.act('d', { type: 'end' }); z.act('a', { type: 'end' }); z.act('b', { type: 'end' }); z.act('c', { type: 'end' }); assert.ok(z.legal(z.P.d).mission, '只影響 1 個回合');
@@ -273,18 +278,19 @@ test('移動加減：麻醉槍、液態氮、能量飲料、運動鞋', () => {
 test('狗便便、鐵鍊封門、捕獸夾；繩索不能封門', () => {
   const g = setup(); at(g, 'a', 5, 4); at(g, 'b', 5, 5); at(g, 'c', 6, 4); at(g, 'd', 10, 0);
   const [t, r, m] = g.give('a', 'trap', 'chain', 'circle'); const [r0] = g.give('d', 'rope'); g.P.d.pos = M.doors[0].edges[0][0]; assert.equal(g.cardUse(g.P.d, 'rope'), null); g.P.d.hand = g.P.d.hand.filter(c => c.id !== r0); at(g, 'd', 10, 0);
-  g.act('a', { type: 'use', card: t, cell: M.at(2, 5, 3) });
+  { const h = setup(); at(h, 'a', 2, 3); const [x] = h.give('a', 'trap'); assert.throws(() => h.act('a', { type: 'use', card: x, cell: M.at(2, 1, 3) }), /不能選/, '電梯格不能放狗便便'); h.act('a', { type: 'use', card: x, cell: M.at(2, 3, 3) }); }
+  g.act('a', { type: 'use', card: t, cell: M.at(2, 4, 4) });
   g.act('a', { type: 'use', card: r, door: 7 });
   assert.ok(!g.legal(g.P.a).trade.includes('b'));
   g.reveal(g.P.c); g.act('a', { type: 'use', card: m, target: 'c' });
-  g.act('a', { type: 'move', cell: M.at(2, 5, 3) }); assert.equal(g.traps.size, 0); assert.deepEqual(g.legal(g.P.a).moves, []);
+  g.act('a', { type: 'move', cell: M.at(2, 4, 4) }); assert.equal(g.traps.size, 0); assert.deepEqual(g.legal(g.P.a).moves, []);
   g.act('a', { type: 'end' }); g.act('b', { type: 'unrope' }); assert.equal(g.P.b.hand[0].k, 'chain');
   g.act('b', { type: 'end' }); assert.equal(g.cur.id, 'd', '被困的喪屍跳過'); assert.equal(g.piles.get(M.at(2, 6, 4)).length, 1);
 });
 test('穿牆的喪屍拾荒者最多穿 1 面牆', () => {
-  const g = setup(); g.P.c.role = 'robber'; g.turn('c'); at(g, 'c', 1, 4, 1); g.reveal(g.P.c);
-  const n = g.P.c.zUses; assert.ok(g.legal(g.P.c).wallMoves.includes(M.at(1, 1, 5)));
-  g.act('c', { type: 'move', cell: M.at(1, 1, 5) }); assert.equal(g.P.c.zUses, n - 1);
+  const g = setup(); g.P.c.role = 'robber'; g.turn('c'); at(g, 'c', 2, 1, 1); g.reveal(g.P.c);
+  const n = g.P.c.zUses; assert.ok(g.legal(g.P.c).wallMoves.includes(M.at(1, 2, 3)));
+  g.act('c', { type: 'move', cell: M.at(1, 2, 3) }); assert.equal(g.P.c.zUses, n - 1);
 });
 test('第 10 輪結束，喪屍族獲勝與稱號', () => {
   const g = setup(4, 10); for (const p of ['a', 'b', 'c', 'd']) g.act(p, { type: 'end' });
@@ -339,6 +345,12 @@ test('樓梯：甲到庚都能走到別的樓層，算 1 步', () => {
   }
 });
 
+test('電梯磁扣：在任何地方用，到任何一層沒有人的電梯格，用完移除；沒有磁扣，站在電梯裡也不能換樓層', () => {
+  const g = setup(), a = g.P.a; at(g, 'a', 11, 8, 4); at(g, 'b', 0, 3, 0); at(g, 'd', 10, 0); const [s] = g.give('a', 'scroll');
+  assert.deepEqual(g.legal(a).cards[s].cells, M.lifts.flat().filter(c => c !== g.P.b.pos)); assert.throws(() => g.act('a', { type: 'use', card: s, cell: g.P.b.pos })); assert.throws(() => g.act('a', { type: 'use', card: s, cell: M.stairs[0][1] }), /不能選/);
+  const max = g.legal(a).max; g.act('a', { type: 'use', card: s, cell: M.at(0, 1, 3) }); assert.equal(a.pos, M.at(0, 1, 3)); assert.equal(a.hand.length, 0); assert.equal(g.legal(a).max, max, '之後還能走剩下的步數');
+  assert.ok(g.legal(a).moves.every(c => !M.isLift(c) || M.cells[c].f === 0), '走路不能搭電梯');
+});
 test('公開動作路線：移動、對象、拿取，收回時一起拿掉，不含秘密', () => {
   const g = setup(), a = g.P.a, from = a.pos, last = () => g.view('b').trails.at(-1); g.act('a', { type: 'end' }); g.turn('a'); g.trails.at(-1).ev.length = 0;
   const c = g.legal(a).moves[0]; g.act('a', { type: 'move', cell: c }); assert.deepEqual(last().ev, [{ k: 'move', a: from, b: c }]);
@@ -419,7 +431,7 @@ test('規則書寫明的疊加和限制：能量飲料 +10、衝刺 +6、咬人�
   let g = setup(), a = g.P.a; const max = g.legal(a).max;
   for (const c of g.give('a', 'energy', 'energy')) g.act('a', { type: 'use', card: c }); assert.equal(g.legal(a).max, max + 10); assert.equal(a.next.bonus, 10);
   g = setup(); a = g.P.a; Object.assign(a, { role: 'messenger', hUses: 2 }); g.act('a', { type: 'ability' }); g.act('a', { type: 'ability' }); assert.equal(g.legal(a).max, max + 6);
-  g = setup(); g.turn('c'); at(g, 'c', 6, 5); at(g, 'a', 7, 5); const [s] = g.give('c', 'scroll'); assert.ok(g.legal(g.P.c).cards[s]);
+  g = setup(); g.turn('c'); at(g, 'c', 5, 5); at(g, 'a', 6, 5); const [s] = g.give('c', 'scroll'); assert.ok(g.legal(g.P.c).cards[s]);
   g.dice = [1]; g.act('c', { type: 'bite', target: 'a' }); assert.ok(!g.legal(g.P.c).cards[s], '現身後只能用能量飲料'); assert.deepEqual(g.legal(g.P.c).bite, ['a'], '喪屍王可以再咬 1 次');
   const c = g.legal(g.P.c).moves.find(x => M.adjacent(x, g.P.a.pos)); g.act('c', { type: 'move', cell: c }); assert.deepEqual(g.legal(g.P.c).bite, [], '走過就不能再咬');
   g = setup(); a = g.P.a; Object.assign(g.P.b, { zombie: true, role: 'doctor' }); a.hp = 7; a.poison = { by: 'c', toxic: false }; g.turn('b'); at(g, 'b', 3, 2); at(g, 'a', 4, 2); g.dice = [3]; g.act('b', { type: 'bite', target: 'a' }); if (g.pending) g.ans({}); assert.equal(a.poison.toxic, true);

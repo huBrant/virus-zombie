@@ -338,9 +338,9 @@ class Game {
       case 'needle': return T(this.within(p, 3));
       case 'steal': return T(this.within(p, 1, o => o.hand.length > 0));
       case 'circle': return T(this.within(p, 1, o => o.revealed && !o.skipNext && o.trapped < 2)); // 同一隻整場最多被困 2 次
-      case 'scroll': { const c = [...M.stairTo.keys()].filter(c => !this.occupied(c)); return c.length ? { cells: c } : null; }
+      case 'scroll': { const c = M.lifts.flat().filter(c => !this.occupied(c)); return c.length ? { cells: c } : null; }
       case 'trap': {
-        const c = M.neighbors(p.pos, this.roped).filter(c => !this.occupied(c) && !M.stairTo.has(c) && !this.traps.has(c));
+        const c = M.neighbors(p.pos, this.roped).filter(c => !this.occupied(c) && !M.stairTo.has(c) && !M.isLift(c) && !this.traps.has(c));
         return c.length ? { cells: c } : null;
       }
       case 'chain': {

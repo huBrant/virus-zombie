@@ -31,20 +31,20 @@ const used = (did, k) => did.find(a => a.type === 'use' && a.k === k);
 const door = name => M.doors.find(d => name.split('、').every(n => d.name.includes(n)));
 
 test('鐵鍊：被喪屍追時走過門再封住，也不會自己拆掉', () => {
-  const g = setup(4); g.give('a', 'chain'); g.P.a.pos = M.at(1, 1, 2); g.P.c.pos = M.at(1, 6, 2); // 書房只有 1 扇門通往管道間
+  const g = setup(4); g.give('a', 'chain'); g.P.a.pos = M.at(1, 1, 1); g.P.c.pos = M.at(1, 6, 2); // 書房只有 1 扇門通往管道間
   const did = play(g); assert.ok(used(did, 'chain'), JSON.stringify(did)); assert.ok(!did.some(a => a.type === 'unrope'));
   assert.ok(M.distances([g.P.a.pos], g.roped).get(g.P.c.pos) >= 9 || !M.distances([g.P.a.pos], g.roped).has(g.P.c.pos), '封住後追不上');
 });
 test('鐵鍊：已經封了 1 扇還能再封第 2 扇；封了 2 扇就不再封', () => {
   for (const n of [1, 2]) {
-    const g = setup(4); g.give('a', 'chain'); g.P.a.pos = M.at(1, 1, 2); g.P.c.pos = M.at(1, 6, 2);
+    const g = setup(4); g.give('a', 'chain'); g.P.a.pos = M.at(1, 1, 1); g.P.c.pos = M.at(1, 6, 2);
     const far = M.doors.filter(d => M.cells[d.edges[0][0]].f >= 3).slice(0, n); g.roped = far.map(d => d.id); g.ropeCards = far.map((d, i) => ({ id: 800 + i, k: 'chain', got: 1 }));
     assert.equal(!!used(play(g), 'chain'), n === 1);
   }
 });
 test('鐵鍊：沒有喪屍追就不封；繩索不會拿來封門', () => {
-  let g = setup(4, 1); g.give('a', 'rope'); g.P.a.pos = M.at(1, 1, 2); g.P.c.pos = M.at(1, 6, 2); assert.ok(!used(play(g), 'rope'));
-  g = setup(4); g.give('a', 'chain'); g.P.a.pos = M.at(1, 1, 2); assert.ok(!used(play(g), 'chain'));
+  let g = setup(4, 1); g.give('a', 'rope'); g.P.a.pos = M.at(1, 1, 1); g.P.c.pos = M.at(1, 6, 2); assert.ok(!used(play(g), 'rope'));
+  g = setup(4); g.give('a', 'chain'); g.P.a.pos = M.at(1, 1, 1); assert.ok(!used(play(g), 'chain'));
 });
 test('鐵鍊：路被封死時會走到門邊拆掉', () => {
   const g = setup(5, 8); g.give('a', 'gloves', 'hammer'); g.P.a.pos = M.at(2, 3, 2); // 要去玄關的大門，玄關只有 1 扇門
@@ -59,13 +59,13 @@ test('狗便便：喪屍從唯一的門追來時，擋在門口', () => {
 });
 test('狗便便：沒有喪屍追就不浪費；AI 平常會繞開', () => {
   const g = setup(4, 1); g.give('a', 'trap'); assert.ok(!used(play(g), 'trap'));
-  const h = setup(5, 8); h.give('a', 'gloves', 'hammer'); h.P.a.pos = M.at(2, 1, 2); h.traps.add(M.at(2, 1, 3));
+  const h = setup(5, 8); h.give('a', 'gloves', 'hammer'); h.P.a.pos = M.at(2, 2, 2); h.traps.add(M.at(2, 2, 3));
   play(h); assert.equal(h.traps.size, 1, '沒有踩進去');
 });
 test('電梯磁扣：東西找齊、出口很遠時搭電梯；走得到就不用', () => {
   let g = setup(5, 7); g.give('a', 'rope', 'hook', 'scroll'); g.P.b.pos = M.at(0, 11, 0); g.P.c.pos = M.at(0, 11, 8); g.P.d.pos = M.at(0, 5, 8); // 下水道出口
   const exit = M.exits.sewer.cells, D = M.distances(exit), before = D.get(g.P.a.pos), t = used(play(g), 'scroll');
-  assert.ok(t && M.stairTo.has(t.cell)); assert.equal(M.cells[t.cell].room, '實驗室'); assert.ok(D.get(g.P.a.pos) < before - 6);
+  assert.ok(t && M.isLift(t.cell)); assert.equal(M.cells[t.cell].room, '實驗室'); assert.ok(D.get(g.P.a.pos) < before - 6);
   g = setup(5, 8); g.give('a', 'gloves', 'hammer', 'scroll'); assert.ok(!used(play(g), 'scroll'));
 });
 test('電梯磁扣：快被咬死時搭電梯離開', () => {
@@ -92,7 +92,7 @@ test('躲著的喪屍：咬人之前先用掉順手牽羊和狗便便，現身�
   assert.ok(g.P.a.revealed);
 });
 test('躲著的喪屍：走不到的人，搭電梯過去當回合就咬', () => {
-  const g = hidden(5, 'scroll'); g.P.a.pos = M.at(2, 2, 1); g.P.b.pos = M.at(2, 9, 2); g.P.d.pos = M.at(4, 11, 8); g.P.c.pos = M.at(4, 11, 0); // b 在廚房，走路差幾步，旁邊有梯丁
+  const g = hidden(5, 'scroll'); g.P.a.pos = M.at(4, 3, 1); g.P.b.pos = M.at(2, 4, 2); g.P.d.pos = M.at(0, 11, 8); g.P.c.pos = M.at(4, 11, 0); // a 在實驗室，b 在大廳的電梯附近
   const o = order(play(g)); assert.ok(o.includes('scroll') && o.includes('bite'), o.join());
 });
 test('躲著的喪屍：第 4 輪起會走到門邊，用狗便便擋住唯一的門；太早不放', () => {

@@ -25,7 +25,7 @@ app.get('/health', (_, res) => res.send('ok'));
 const VERSION = crypto.createHash('sha1').update(['app.js', 'words.js', 'voice.js', 'map-art.js', 'style.css', 'index.html'].map(f => fs.readFileSync(path.join(__dirname, 'public', f), 'utf8')).join('') + fs.readdirSync(path.join(__dirname, 'public/img')).map(f => f + crypto.createHash('sha1').update(fs.readFileSync(path.join(__dirname, 'public/img', f))).digest('hex')).join()).digest('hex').slice(0, 10);
 app.get('/data.js', (_, res) => res.type('js').send(`window.DATA=${JSON.stringify({
   v: VERSION,
-  floors: M.FLOORS, cells: M.cells, doors: M.doors, stairs: M.stairs, spots: M.spots, exits: M.exits, roles: D.ROLES,
+  floors: M.FLOORS, cells: M.cells, doors: M.doors, stairs: M.stairs, lifts: M.lifts, spots: M.spots, exits: M.exits, roles: D.ROLES,
   cards: Object.fromEntries(Object.entries(D.CARDS).map(([k, v]) => [k, v[0]])),
   types: Object.fromEntries(Object.entries(D.CARDS).map(([k, v]) => [k, v[2]])),
   games: GAMES, missions: Object.fromEntries(Object.entries(D.MISSIONS).map(([k, v]) => [k, v.name])),

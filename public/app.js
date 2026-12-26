@@ -336,7 +336,7 @@ function mapView() {
     h('div.where', {}, lv !== 'all' && mini(room, lv, can), h('div.wtext', {},
       h('div', {}, '目前看：', h('b', {}, lv === 'all' ? '全部房間' : lv === 'floor' ? D.floors[room.f].name : `${room.name}（${D.floors[room.f].name}）`)),
       mine && mine.pos !== null && h('div.w-me', {}, '你在：', h('b', {}, at(mine.pos))),
-      sel !== null && h('div.w-sel', {}, '你點了：', h('b', {}, at(sel)), STAIR.has(sel) ? `，樓梯通往${at(STAIR.get(sel))}` : EXIT.some(e => e.cells.includes(sel)) ? `，${EXIT.find(e => e.cells.includes(sel)).name}只能逃出，不通往別的樓層` : ''),
+      sel !== null && h('div.w-sel', {}, '你點了：', h('b', {}, at(sel)), STAIR.has(sel) ? `，樓梯通往${at(STAIR.get(sel))}` : D.lifts.flat().includes(sel) ? '，這是電梯，用電梯磁扣才能搭' : EXIT.some(e => e.cells.includes(sel)) ? `，${EXIT.find(e => e.cells.includes(sel)).name}只能逃出，不通往別的樓層` : ''),
       lv === 'all' ? h('div', {}, '點 1 個房間可以放大看') : (lv === 'floor' ? home.f !== room.f : home !== room) && btn(cam === 'me' && canCam() ? '回到我的位置' : '回到輪到的人', () => { place = null; render(); }))),
     chips.length > 0 && h('div.chips', {}, h('span', {}, can.size ? '綠色走得到：' : '相通的房間：'), chips.map(r => btn(r.name, () => goRoom(r.name), can.has(r.name) ? 'can' : '')))),
     svg));

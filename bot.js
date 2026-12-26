@@ -92,7 +92,7 @@ function snare(v, me, trap, goals, foe, last) {
   const L = v.me.legal, z = v.me.zombie, near = chasers(v, me, foe, last ? 30 : z ? 12 : 8).filter(j => j[2] > 1), own = mine(v, me, foe, goals);
   if (!near.length) return null;
   const now = L.cards[trap.id] ? L.cards[trap.id].cells : [], taken = new Set([...v.traps, ...v.players.filter(p => !p.out).map(p => p.pos)]);
-  const doors = z && !last ? M.doors.filter(d => d.edges.length === 1 && !v.roped.includes(d.id)).flatMap(d => d.edges[0]).filter(c => !now.includes(c) && !taken.has(c) && !M.stairTo.has(c)) : [];
+  const doors = z && !last ? M.doors.filter(d => d.edges.length === 1 && !v.roped.includes(d.id)).flatMap(d => d.edges[0]).filter(c => !now.includes(c) && !taken.has(c) && !M.stairTo.has(c) && !M.isLift(c)) : [];
   let best = null;
   for (const c of [...now, ...doors]) {
     const walkTo = now.includes(c) ? null : M.neighbors(c, v.roped).filter(x => L.moves.includes(x)).sort((a, b) => L.dist[a] - L.dist[b])[0];
