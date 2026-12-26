@@ -25,7 +25,7 @@ const CARDS = {
   knife: ['刀子', 4, 'weapon'], pistol: ['手槍', 4, 'weapon'], sniper: ['狙擊槍', 1, 'weapon'], shotgun: ['散彈槍', 1, 'weapon'],
 };
 const SETUP = {
-  4: { virus: 1, antidote: 2, medkit: 4, deal: 6, items: 23, funcs: 8 },
+  4: { virus: 0, antidote: 2, medkit: 4, deal: 7, items: 18, funcs: 8 },
   5: { virus: 1, antidote: 1, medkit: 5, deal: 5, items: 22, funcs: 8 },
   6: { virus: 2, antidote: 2, medkit: 3, deal: 4, items: 23, funcs: 8 },
   7: { virus: 3, antidote: 2, medkit: 5, deal: 4, items: 22, funcs: 8 },
