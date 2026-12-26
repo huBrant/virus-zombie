@@ -490,7 +490,7 @@ class Game {
         spend();
         const i = this.roped.indexOf(door), name = M.doors[door].name, [card] = this.ropeCards.splice(i, 1); this.roped.splice(i, 1);
         if (p.revealed) this.drop(p.pos, [card]); else p.hand.push(card);
-        this.log(`${p.name} 拆除了${name}的鐵鍊${p.revealed ? '，鐵鍊掉在門旁' : '並收走'}`);
+        this.log(`${p.name} 拆除了${name}的鐵鍊${p.revealed ? '，鐵鍊掉在他腳下' : '並收走'}`);
         return;
       }
       case 'reveal': if (!L.flip) fail('不能現身'); this.reveal(p); return;
