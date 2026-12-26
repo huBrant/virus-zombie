@@ -35,7 +35,7 @@ function randomAct(g, v) {
   for (const [c, t] of Object.entries(L.weapons)) o.push({ type: 'attack', card: +c, target: r(t) });
   for (const t of L.bite) o.push({ type: 'bite', target: t });
   for (const t of L.kingFlip) o.push({ type: 'kingFlip', target: t });
-  for (const t of L.trade) o.push({ type: 'trade', target: t, cards: v.me.hand.filter(c => (c.k !== 'virus' || v.round >= c.got + 2) && Math.random() < 0.4).map(c => c.id) });
+  for (const t of L.trade) o.push({ type: 'trade', target: t });
   for (const [c, u] of Object.entries(L.cards)) o.push({ type: 'use', card: +c, target: u.players && r(u.players), cell: u.cells && r(u.cells), door: u.doors && r(u.doors) });
   if (L.ability) o.push({ type: 'ability', target: L.ability.players && r(L.ability.players) });
   if (L.mission && !L.mission.no) o.push({ type: 'mission' });
@@ -45,8 +45,11 @@ function randomAct(g, v) {
 }
 function randomAnswer(v) {
   const c = Math.random, d = v.pending.data;
-  return { use: v.pending.kind === 'defend' ? ['shield', 'block', ''][Math.floor(c() * 3)] : c() < 0.5, refuse: c() < 0.5, antidote: c() < 0.5, card: d.cards && d.cards[0].id,
-    accept: (d.cards || []).filter(() => c() < 0.6).map(x => x.id), give: v.me.hand.filter(x => (x.k !== 'virus' || v.round >= x.got + 2) && c() < 0.3).map(x => x.id) };
+  if (v.pending.kind === 'trade') { // 亂放、亂收、亂確認，也會故意按不能按的
+    const h = v.me.hand[Math.floor(c() * v.me.hand.length)], x = c();
+    return x < 0.35 && h ? { put: h.id } : x < 0.5 && h ? { back: h.id } : x < 0.55 ? { cancel: true } : x < 0.6 ? { ok: false } : { ok: true, v: d.v, antidote: c() < 0.5 };
+  }
+  return { use: v.pending.kind === 'defend' ? ['shield', 'block', ''][Math.floor(c() * 3)] : c() < 0.5, agree: c() < 0.7, antidote: c() < 0.5, card: d.cards && d.cards[0].id };
 }
 module.exports = n => { for (const mode of ['bot', 'random']) test(`${mode} ${n} 人局模擬 ${N} 場`, () => {
   const stat = {};
@@ -58,11 +61,19 @@ module.exports = n => { for (const mode of ['bot', 'random']) test(`${mode} ${n}
     let steps = 0;
     while (!g.over) {
       assert.ok(++steps < 6000, '遊戲卡住');
-      const q = g.pending, v = g.view(q ? q.pid : g.cur.id);
+      const q = g.pending;
+      if (q && q.pids) { // 交易視窗：兩邊輪流動作
+        if (mode === 'random' && Math.random() < 0.05) g.timeout();
+        else if (mode === 'bot') { const id = q.pids.find(id => bot.answer(g.view(id))); assert.ok(id, 'AI 交易卡住'); g.respond(id, q.id, bot.answer(g.view(id)) || { cancel: true }); }
+        else try { const id = q.pids[Math.floor(Math.random() * 2)]; g.respond(id, q.id, randomAnswer(g.view(id))); } catch (e) { if (!(e instanceof RuleError)) throw e; }
+        if (steps % 5 === 0) check(g, total);
+        continue;
+      }
+      const v = g.view(q ? q.pid : g.cur.id);
       try {
         if (q) g.respond(q.pid, q.id, mode === 'bot' ? bot.answer(v) : randomAnswer(v));
         else g.act(g.cur.id, mode === 'bot' ? bot.decide(v) : randomAct(g, v));
-      } catch (e) { if (!(e instanceof RuleError && mode === 'random' && e.message === '至少要給 1 張牌')) throw e; }
+      } catch (e) { e.message += JSON.stringify(q && q.kind); throw e; }
       if (steps % 5 === 0) check(g, total);
     }
     assert.ok(g.round <= 10);

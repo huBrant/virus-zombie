@@ -104,8 +104,19 @@ test('任務 12：帶著解毒劑走進實驗室待著，撐得住就不拿去�
   const at = g.P.a.pos; Object.assign(g.P.a, { moved: false, acted: false, steps: 0, halt: '', lab: 3, poison: { by: 'c' } }); assert.ok(!used(play(g), 'antidote')); assert.equal(g.P.a.pos, at);
   g.P.a.hp = 3; g.P.a.lab = 2; assert.ok(used(play(g), 'antidote'), '快死了還是要解毒');
 });
+test('AI 交易：知道對方是喪屍才拒絕；對方先放牌才給；有病毒就放；對方收回時也收回', () => {
+  const g = setup(4, 7), say = (p, r) => g.respond(p, g.pending.id, r), ai = p => bot.answer(g.view(p)); g.P.a.pos = M.at(2, 2, 2); g.P.b.pos = M.at(2, 3, 2); g.P.a.zombie = g.P.b.zombie = false;
+  g.give('a', 'web'); g.give('b', 'knife'); const web = g.P.a.hand[0].id, rnd = Math.random; g.act('a', { type: 'trade', target: 'b' });
+  assert.deepEqual(ai('b'), { agree: true }); g.P.b.know.a = 'zombie'; assert.deepEqual(ai('b'), { agree: false }); g.P.b.know = {};
+  say('b', { agree: true }); assert.equal(ai('b'), null, '等對方先放'); say('a', { put: web });
+  try { Math.random = () => 0; assert.deepEqual(ai('b'), { put: g.P.b.hand[0].id }); } finally { Math.random = rnd; }
+  say('b', ai('b').put ? ai('b') : { put: g.P.b.hand[0].id }); assert.equal(ai('b').ok, true);
+  say('a', { back: web }); assert.deepEqual(ai('b'), { back: g.P.b.hand[0].id }); say('b', ai('b'));
+  g.P.b.zombie = true; g.give('b', 'virus'); assert.deepEqual(ai('b'), { put: g.P.b.hand[1].id }, '有病毒就馬上放');
+});
 test('同樣的物品有 2 張時，多的那張拿去交易，自己要用的留著', () => {
   const g = setup(4, 7); g.give('a', 'rope', 'rope'); g.P.a.pos = M.at(2, 2, 2); g.P.b.pos = M.at(2, 3, 2);
-  const a = bot.decide(g.view('a')); assert.equal(a.type, 'trade'); assert.deepEqual(a.cards, [g.P.a.hand[1].id]);
+  const a = bot.decide(g.view('a')); assert.equal(a.type, 'trade');
+  g.act('a', a); g.respond('b', g.pending.id, { agree: true }); assert.deepEqual(bot.answer(g.view('a')), { put: g.P.a.hand[1].id }); g.pending = null; g.P.a.acted = false;
   g.P.a.hand.pop(); assert.notEqual(bot.decide(g.view('a')).type, 'trade');
 });

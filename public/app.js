@@ -75,17 +75,6 @@ function pickPlayers(title, ids, cb) {
   dialog('pick', [h('h2', {}, title), h('div.choice', {}, ids.map(id => { const p = P(id); return btn(`${p.name}（${D.roles[p.role].name}，${p.hp} 滴血）`, () => { close(); cb(id); }); })), foot(btn('取消', close))]);
 }
 function confirmBox(title, text, yes, f, cls = 'bad', o) { dialog('confirm', [h('h2', {}, title), h('p', { style: 'margin:0' }, text), foot(btn('取消', close), btn(yes, () => { close(); f(); }, cls))], o); }
-function pickCards(title, cards, o, cb) {
-  const on = new Set(), wrap = h('div.choice');
-  const go = btn(o.yes, () => { close(); cb([...on]); }, 'go');
-  const draw = () => {
-    wrap.replaceChildren(...cards.map(c => btn(cardImg(c.k), () => { if (o.lock && o.lock(c)) return; on.has(c.id) ? on.delete(c.id) : on.add(c.id); draw(); }, 'cardb' + (on.has(c.id) ? ' sel' : ''), { 'aria-pressed': on.has(c.id), title: o.lock && o.lock(c) || '' })));
-    go.disabled = on.size < (o.min || 0);
-  };
-  draw();
-  dialog('cards', [h('h2', {}, title), o.text && h('p', { style: 'margin:0' }, o.text), wrap, foot(btn('取消', close), go)], { wide: 1 });
-}
-
 // ---------- 登入 ----------
 const store = (k, v) => { try { return v === undefined ? k.vz2 : v === null ? k.removeItem('vz2') : (k.vz2 = v); } catch { return null; } };
 const saved = () => { try { return JSON.parse(store(sessionStorage) || store(localStorage) || 'null'); } catch { return null; } };
@@ -227,6 +216,7 @@ function proxy(on) {
   if (!on) return send('proxy', { on: false });
   confirmBox('要讓電腦幫你玩嗎？', '電腦會接手你的移動、行動和回應，直到你按「取消代打」。其他人會看到你正在代打。', '開始代打', () => send('proxy', { on: true }), 'go');
 }
+const dealing = () => G().trading.map(id => P(id).name).join(' 和 ') + ' 交易中';
 const G = () => S.game, P = id => G().players.find(p => p.id === id), me = () => P(S.you), L = () => G().me && G().me.legal;
 const { ORG, C } = MapArt;
 const xy = c => { const q = D.cells[c]; return [ORG[q.f][0] + q.c * C, ORG[q.f][1] + q.r * C]; };
@@ -370,7 +360,7 @@ function nowPanel() {
   const cur = P(g.current), last = g.trails.length > 1 && P(g.trails[0].id), now = cut[k] || [];
   return h('div.nowbox', { class: mineTurn ? 'mine' : '' },
     who(cur, g.over ? '遊戲結束' : mineTurn ? '輪到你了' : `輪到 ${cur.name}`, now),
-    !g.over && g.waiting !== g.current && h('div.w-sel', {}, h('b', {}, g.waiting === S.you ? '等你回應' : `等 ${P(g.waiting).name} 回應…`)),
+    !g.over && (g.trading || g.waiting !== g.current) && h('div.w-sel', {}, h('b', {}, g.trading ? dealing() : g.waiting === S.you ? '等你回應' : `等 ${P(g.waiting).name} 回應…`)),
     last && last !== cur && (mineTurn ? !me().out && !G().me.moved && !G().me.acted && innerWidth > 860 : !now.length) && k > 0 && who(last, `上一位 ${last.name}`, cut[k - 1]),
     canCam() && h('div.floors', {}, [['me', '看我的位置'], ['cur', '看輪到的人']].map(([c, t]) => btn(t, () => { cam = c; place = null; render(); }, cam === c ? 'sel' : '', { 'aria-pressed': cam === c }))));
 }
@@ -482,8 +472,7 @@ function doAttack(ids) {
   dialog('pick', [h('h2', {}, '攻擊'), h('p', { style: 'margin:0' }, '如果打死的是人類，你也會一起出局。'), h('div.choice', {}, o.map(([c, t]) => btn(`用${D.cards[c.k]}打 ${P(t).name}（${P(t).hp} 滴血）`, () => { close(); act({ type: 'attack', card: c.id, target: t }); }))), foot(btn('取消', close))]);
 }
 function doTrade(t) {
-  const g = G();
-  pickCards(`交給 ${P(t).name} 的牌`, g.me.hand, { min: 1, yes: '蓋著交出', text: '選 1 張以上。別人只看得到張數。', lock: c => c.k === 'virus' && g.round < c.got + 2 && `第 ${c.got + 2} 輪起才能傳` }, ids => act({ type: 'trade', target: t, cards: ids }));
+  confirmBox(`和 ${P(t).name} 交易？`, '會先問對方要不要交易，對方還看不到你的牌。不管有沒有成交，都會用掉這回合的行動。', '提出交易', () => act({ type: 'trade', target: t }), 'go');
 }
 const chooseTarget = (title, ids, f) => (ids.length === 1 ? f(ids[0]) : pickPlayers(title, ids, f));
 function takeAt(c) {
@@ -508,7 +497,7 @@ function actions() {
   if (S.proxy) return [h('span.hint', {}, '電腦正在幫你玩'), btn('取消代打', () => proxy(false), 'go')];
   if (g.pending) return [btn('回答詢問', () => { seen.pend = 0; later(); }, 'go')];
   const back = m.undo && btn(`↩ 收回：${m.undo}`, () => act({ type: 'undo' }), 'back');
-  if (!l) return [h('span.hint', {}, g.current === S.you ? `等 ${P(g.waiting).name} 回應…` : `現在是 ${P(g.current).name} 的回合${g.waiting !== g.current ? `，等 ${P(g.waiting).name} 回應` : ''}`)];
+  if (!l) return [h('span.hint', {}, g.current === S.you ? `等 ${P(g.waiting).name} 回應…` : `現在是 ${P(g.current).name} 的回合${g.trading ? `，${dealing()}` : g.waiting !== g.current ? `，等 ${P(g.waiting).name} 回應` : ''}`)];
   const a = [], z = [], end = btn('結束回合', () => (!m.moved && !m.acted ? confirmBox('直接結束回合？', '你還沒有移動，也沒有行動。', '結束回合', () => act({ type: 'end' }), 'go') : act({ type: 'end' })), m.acted && !l.moves.length && !l.wait && !l.takes.length ? 'go' : '');
   const lastStep = m.moved && l.max > 0 && ((l.mission && !l.mission.no) || l.bite.length > 0 || Object.keys(l.weapons).length > 0) && h('span.warn', {}, `⚠ 你已經走過了，攻擊、咬人或執行任務後，剩下的 ${l.max} 步不能再走`);
   // 走到旁邊再接著做：選最近、沒有捕獸夾的格子
@@ -600,26 +589,42 @@ function game() {
 function prompt2(q) {
   const d = q.data, key = 'must' + q.id;
   const go = r => { dlgKey = null; $('#layer').replaceChildren(); send('respond', { id: q.id, r }, (_, e) => { if (e) { seen.pend = 0; later(); } }); };
-  const box = (t, body, ...b) => dialog(key, [h('h2', {}, t), body, foot(b)], { must: 1, wide: q.kind === 'offer' || q.kind === 'eyes' });
+  const box = (t, body, ...b) => dialog(key, [h('h2', {}, t), body, foot(b)], { must: 1, wide: q.kind === 'eyes' });
   const p = t => h('p', { style: 'margin:0' }, t);
   switch (q.kind) {
     case 'defend': return box(`${d.by} 攻擊命中你！`, p(d.text + '。手套等效果會自動計算。'), btn('承受', () => go({})), d.block && btn('用格擋（少扣 3 滴）', () => go({ use: 'block' }), 'go'), d.shield && btn('打出防暴盾牌，全部擋下', () => go({ use: 'shield' }), 'go'));
     case 'reroll': return box('攻擊失敗', p(d.can ? '要用「瞄準」重擲一次嗎？' : '你已經是喪屍，不能用「瞄準」。這個視窗只是讓別人看不出來。'), btn('不重擲', () => go({ use: false })), d.can && btn('重擲', () => go({ use: true }), 'go'));
     case 'antidote': return box('你抽到了病毒！', p('要公開打出解毒劑抵銷嗎？不用的話，你會偷偷變成喪屍。'), btn('不用', () => go({ use: false }), 'bad'), btn('打出解毒劑', () => go({ use: true }), 'go'));
-    case 'refuse': return box(`${d.from} 想和你交易`, p('你有他是喪屍的證據，可以拒絕。'), btn('接受交易', () => go({ refuse: false })), btn('拒絕', () => go({ refuse: true }), 'go'));
+    case 'tradeAsk': return box(`${d.from} 想和你交易`, p('同意後兩邊才開始放牌，放上去的牌對方才看得到。小心：對方放上病毒後，這次交易就不能取消。'), btn('不同意', () => go({ agree: false })), btn('同意交易', () => go({ agree: true }), 'go'));
     case 'eyes': { let c = d.cards[0].id; const w = h('div.choice'), dr = () => w.replaceChildren(...d.cards.map(x => btn(cardImg(x.k), () => { c = x.id; dr(); }, 'cardb' + (x.id === c ? ' sel' : '')))); dr(); return box('眼光：選 1 張留下', w, btn('留下這張', () => go({ card: c }), 'go')); }
     case 'inspected': return box(`${d.from} 對你使用身分查驗`, h('div', {}, h('div.verdict', { class: d.zombie ? 'z' : 'h' }, `${d.from} 是${d.mission === 2 ? '喪屍王' : d.zombie ? '喪屍' : '人類'}`), h('div.cards', {}, img('mission-' + d.mission)), d.infected ? p(d.antidote ? '你被感染了！可以公開打出解毒劑抵銷。' : '你被感染了，現在是未現身的喪屍。') : null),
       d.infected && d.antidote ? [btn('接受感染', () => go({ use: false }), 'bad'), btn('打出解毒劑', () => go({ use: true }), 'go')] : btn('知道了', () => go({}), 'go'));
-    case 'offer': {
-      const acc = new Set(d.cards.map(c => c.id)), give = new Set(), w = h('div.choice'), w2 = h('div.choice'); let anti = true;
-      const pick = (el, cards, set, lock) => { const f = () => el.replaceChildren(...cards.map(c => { const k = lock(c); return btn(cardImg(c.k), () => { if (k) return; set.has(c.id) ? set.delete(c.id) : set.add(c.id); f(); }, 'cardb' + (set.has(c.id) ? ' sel' : '') + (k ? ' lock' : ''), { 'aria-pressed': set.has(c.id), title: k || '' }); })); f(); };
-      pick(w, d.cards, acc, c => c.k === 'virus' && '病毒不能退回');
-      const mineCards = G().me.hand; pick(w2, mineCards, give, c => c.k === 'virus' && G().round < c.got + 2 && `第 ${c.got + 2} 輪起才能傳`);
-      return box(`${d.from} 交給你 ${d.cards.length} 張牌`, h('div', { style: 'display:grid;gap:10px' }, p('亮起來的會收下，點一下可以退回。病毒一定要收。'), w,
-        d.antidote && h('label', {}, h('input', { type: 'checkbox', checked: true, onchange: e => { anti = e.target.checked; } }), '公開打出解毒劑抵銷病毒'),
-        d.canGive && mineCards.length && [h('h3', {}, '要回給他什麼嗎？（可以不給）'), w2]), btn('確定', () => go({ accept: [...acc], give: [...give], antidote: anti }), 'go'));
-    }
   }
+}
+// 交易視窗：兩邊各有物品格，點自己的牌放上去或收回。對方有動作時只更新內容，不重開視窗
+let deal = {};
+function tradeBox(q) {
+  const d = q.data, g = G(), key = 'must' + q.id, isV = c => c.k === 'virus';
+  if (deal.id !== q.id) deal = { id: q.id, virus: null, anti: true };
+  const tell = r => send('respond', { id: q.id, r }), redo = () => tradeBox(q);
+  const hand = g.me.hand.filter(c => !d.mine.includes(c.id)), mine = d.mine.map(id => g.me.hand.find(c => c.id === id));
+  if (!hand.some(c => c.id === deal.virus)) deal.virus = null;
+  const card = (c, f, why) => btn([cardImg(c.k), h('span', {}, D.cards[c.k])], f || null, 'slot' + (isV(c) ? ' vir' : ''), { disabled: !f, title: why || '' });
+  const side = (name, ok, cards) => h('div.side', { class: ok ? 'ok' : '' }, h('h3', {}, h('span', {}, name), h('small', {}, ok ? '✔ 已確認' : '還沒確認')),
+    h('div.slots', {}, cards, Array.from({ length: Math.max(4 - cards.length, cards.length % 2) }, () => h('div.slot.empty'))));
+  const need = d.first && !d.mine.length && !d.locked ? '你提出交易，至少要放 1 張牌' : '';
+  const body = [h('h2', {}, `和 ${d.name} 交易`, h('span.tleft')),
+    h('div.deal', {}, side('你給', d.ok, mine.map(c => card(c, !isV(c) && (() => tell({ back: c.id })), isV(c) ? '病毒不能收回' : '點一下收回'))), side(`${d.name} 給`, d.okOther, d.theirs.map(c => card(c)))),
+    h('p.muted', { style: 'margin:0' }, need || (d.ok ? `等 ${d.name} 確認…` : '有人換牌時，兩邊都要重新確認。')),
+    d.locked && h('p.lockmsg', {}, d.theirs.some(isV) ? '☣ 對方放上了病毒，這次交易不能取消。' : '☣ 你放上了病毒，這次交易不能取消。', d.theirs.some(isV) && !g.me.zombie && !d.antidote && '完成後你會變成喪屍。'),
+    d.antidote && h('label', {}, h('input', { type: 'checkbox', checked: deal.anti, onchange: e => { deal.anti = e.target.checked; } }), ' 公開打出解毒劑抵銷病毒'),
+    deal.virus ? h('div.lockmsg', {}, h('p', {}, '確定放上病毒？對方會馬上看到。病毒不能收回，這次交易也不能取消。'), h('div.row', {}, btn('先不要', () => { deal.virus = null; redo(); }), btn('放上病毒', () => { const id = deal.virus; deal.virus = null; tell({ put: id }); }, 'bad')))
+      : [h('h3', {}, '你的手牌', h('small', {}, hand.length ? '點一下放上去' : '沒有其他牌')), hand.length > 0 && h('div.slots.hand2', {}, hand.map(c => { const no = isV(c) && g.round < c.got + 2 && `第 ${c.got + 2} 輪起才能傳`; return card(c, !no && (() => { if (isV(c)) { deal.virus = c.id; redo(); } else tell({ put: c.id }); }), no); }))],
+    foot(!d.locked && btn('取消交易', () => tell({ cancel: true })), d.ok ? btn('再想一下', () => tell({ ok: false })) : btn('確認交易', () => tell({ ok: true, v: d.v, antidote: deal.anti }), 'go', { disabled: !!need || !!deal.virus }))];
+  const old = dlgKey === key && $('#layer .dlg');
+  if (old) { const y = old.scrollTop; old.replaceChildren(...h('div', {}, body).childNodes); old.scrollTop = y; } else dialog(key, body, { must: 1, wide: 1 });
+  if (deal.virus) $('#layer .lockmsg .row').scrollIntoView({ block: 'center' }); // 確認放病毒的提示要看得到
+  clock();
 }
 function showPeek(k) {
   dialog('peek', [h('h2', {}, `第 ${k.round} 輪的查看結果（只有你知道）`), h('div.verdict', { class: k.zombie ? 'z' : 'h' }, `${k.name} 是${k.mission === 2 ? '喪屍王' : k.zombie ? '喪屍' : '人類'}`),
@@ -644,6 +649,7 @@ const queue = [];
 function later() { // 依序顯示：詢問 > 查看結果 > 結算
   const g = S && S.game; if (!g) return;
   if (S.proxy) seen.pend = 0; // 取消代打後，還沒回答的詢問要再跳出來
+  if (g.pending && g.pending.kind === 'trade') { seen.pend = g.pending.id; return tradeBox(g.pending); }
   if (g.pending) { if (seen.pend !== g.pending.id) { seen.pend = g.pending.id; prompt2(g.pending); } return; }
   if (dlgKey && dlgKey.startsWith('must')) { dlgKey = null; $('#layer').replaceChildren(); }
   if (dlgKey) return;
@@ -660,7 +666,7 @@ function news() {
   }
   for (const x of g.logs) if (x.id > seen.log) {
     if (x.quiet) continue;
-    if (x.tip) toast(x.tip); // 交易結果：只通知交出牌的人
+    if (x.tip) toast(x.tip); // 對方不同意或取消交易
     if (x.peek) queue.push(() => showPeek(x.peek)); else if (x.alert) queue.push(() => dialog('alert', [h('h2', {}, '你變成喪屍了'), h('p', { style: 'margin:0' }, x.text + '。別露出破綻，你現在跟喪屍族一起贏。'), foot(btn('知道了', close, 'go'))]));
     else if (x.card) toast(x.text, 0, 'card-' + x.card); else if (x.kind === 'private') toast(x.text); else if (x.kind === 'zombie') toast(x.text, 1);
   }
@@ -669,10 +675,11 @@ function news() {
   if (turn !== seen.turn) { mode = sel = null; if (!me() || cam === 'cur' || g.waiting === S.you) place = null; if (dlgKey && ['pick', 'cards', 'confirm'].includes(dlgKey)) { dlgKey = null; $('#layer').replaceChildren(); } if (!S.proxy && g.current === S.you && g.waiting === S.you && !g.pending && !g.over && !seen.turn.startsWith(g.turnNo + ':')) toast('輪到你了'); seen.turn = turn; }
 }
 function clock() {
-  const e = $('#time'); if (!e || !S) return;
+  const e = $('#time'), k = $('.tleft'); if (!e || !S) return;
   if (S.left === null) { e.textContent = ''; return; }
   const t = Math.max(0, Math.ceil((S.left - (Date.now() - got)) / 1000));
   e.textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; e.className = 'time' + (t <= 15 ? ' low' : '');
+  if (k) k.textContent = e.textContent; // 交易視窗裡也顯示剩餘時間
 }
 setInterval(clock, 500);
 function render() {

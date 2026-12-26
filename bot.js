@@ -129,7 +129,7 @@ function decide(v) {
     if (ins && v.me.king && v.round >= 5) { const t = L.cards[ins.id].players.filter(id => !foe(id)); if (t.length) return { type: 'use', card: ins.id, target: pick(t) }; }
     const virus = v.me.hand.find(c => c.k === 'virus' && v.round >= c.got + 2);
     const tt = L.trade.filter(id => !v.me.know[id]);
-    if (virus && tt.length) return { type: 'trade', target: pick(tt), cards: [virus.id] };
+    if (virus && tt.length) return { type: 'trade', target: pick(tt) };
     prey.sort((a, b) => P(a).hp - P(b).hp);
     const biting = prey.length && (me.revealed || v.round >= 4), others = v.players.filter(p => !p.out && p.id !== me.id && !foe(p.id));
     if (!me.revealed) {
@@ -219,7 +219,7 @@ function decide(v) {
   if (L.piles.length) return { type: 'pickup', cell: L.piles[0] };
   if (L.takes.length) return { type: 'take', cell: L.takes[0], eyes: true };
   // 湊不齊物品時找人交換：給出自己用不到的任務物品
-  if (spare && L.trade.length) { const t = L.trade.filter(id => !foe(id)); if (t.length) return { type: 'trade', target: pick(t), cards: [spare.id] }; }
+  if (spare && L.trade.length) { const t = L.trade.filter(id => !foe(id)); if (t.length) return { type: 'trade', target: pick(t) }; }
 
   // 繩索封門（自己的任務要用繩索就留著）
   const rope = v.me.hand.find(c => c.k === 'rope');
@@ -245,6 +245,21 @@ function decide(v) {
   return { type: 'end' };
 }
 
+// 交易視窗：一次做一個動作；回傳 null 表示先等對方
+function deal(v, d, w) {
+  const hand = v.me.hand.filter(c => !d.mine.includes(c.id)), put = c => ({ put: c.id });
+  const virus = !v.me.know[d.with] && hand.find(c => c.k === 'virus' && v.round >= c.got + 2);
+  if (!d.locked && virus) return put(virus);
+  const spare = hand.find(c => useless(v, c, w));
+  if (d.first) {
+    if (!d.mine.length && !d.locked) return d.last !== 'back' && spare ? put(spare) : { cancel: true };
+  } else if (!d.locked) {
+    if (!d.theirs.length) return d.mine.length ? { back: d.mine[0] } : null; // 對方還沒放牌：先不給
+    const give = spare || hand.find(c => c.k === 'knife');
+    if (!d.mine.length && give && (d.last === 'back' || (!d.last && Math.random() < 0.7))) return put(give);
+  }
+  return d.ok ? null : { ok: true, v: d.v, antidote: true };
+}
 function answer(v) {
   const q = v.pending, d = q.data, w = v.me.zombie ? [] : wants(v);
   switch (q.kind) {
@@ -252,17 +267,9 @@ function answer(v) {
     case 'antidote': return { use: true };
     case 'reroll': return { use: d.can };
     case 'defend': return { use: d.shield ? 'shield' : d.block ? 'block' : '' };
-    case 'refuse': return { refuse: !v.me.zombie };
+    case 'tradeAsk': return { agree: v.me.zombie || !v.me.know[d.by] }; // 知道對方是喪屍才拒絕
+    case 'trade': return deal(v, d, w);
     case 'inspected': return { use: true };
-    case 'offer': {
-      let give = [];
-      if (d.canGive) {
-        const virus = v.me.hand.find(c => c.k === 'virus' && v.round >= c.got + 2);
-        const spare = v.me.hand.find(c => useless(v, c, w)) || v.me.hand.find(c => c.k === 'knife');
-        if (virus) give = [virus.id]; else if (spare && Math.random() < 0.7) give = [spare.id];
-      }
-      return { accept: d.cards.map(c => c.id), give, antidote: true };
-    }
   }
   return {};
 }

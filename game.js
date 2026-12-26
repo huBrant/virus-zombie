@@ -67,7 +67,7 @@ class Game {
   // ---------- 工具 ----------
   d6() { return 1 + Math.floor(this.rng() * 6); }
   shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(this.rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
-  log(text, kind = '', tip) { this.logs.push({ id: this.nextLog++, text, kind, ...(tip && { tip }) }); } // tip：{ to, text } 只有這個人會另外看到通知
+  log(text, kind = '', tip) { this.logs.push({ id: this.nextLog++, text, kind, ...(tip && { tip }) }); } // tip：{ 玩家 id: 文字 } 只有這些人會另外看到通知
   tell(p, text, extra) { if (extra && extra.peek) extra.peek.round = this.round; this.logs.push({ id: this.nextLog++, text, kind: 'private', to: p.id, ...extra }); }
   get cur() { return this.players[(this.first + this.turnIdx) % this.n]; }
   byId(id) { return this.players.find(p => p.id === id); }
@@ -485,10 +485,8 @@ class Game {
       }
       case 'trade': {
         inside(L.trade, a.target, '不能和這個人交易');
-        const ids = this.checkGive(p, a.cards);
-        if (!ids.length) fail('至少要給 1 張牌');
         spend();
-        return this.trade(p, target(), ids);
+        return this.trade(p, target());
       }
       case 'mission': {
         const m = L.mission || fail('現在還不能執行任務');
@@ -637,37 +635,60 @@ class Game {
     }
     return u;
   }
-  trade(p, t, ids) {
-    const go = () => {
-      this.log(`${p.name} 蓋著交給 ${t.name} ${ids.length} 張牌`);
-      this.offer(p, t, ids, true, give => {
-        if (this.over || !give.length) return;
-        this.log(`${t.name} 回給 ${p.name} ${give.length} 張牌`);
-        this.offer(t, p, give, false, () => {});
-      });
-    };
-    if (!t.know[p.id]) return go();
-    this.ask(t, 'refuse', { from: p.name }, { refuse: true }, r => {
-      if (r.refuse) this.log(`${t.name} 握有證據，拒絕和 ${p.name} 交易`, '', { to: p.id, text: `${t.name} 拒絕和你交易` }); else go();
+  // 先問對方要不要交易（看不到牌）。同意後兩邊各有物品格，放上去的牌對方才看得到；兩邊都確認才交換
+  trade(p, t) {
+    this.log(`${p.name} 想和 ${t.name} 交易`);
+    this.ask(t, 'tradeAsk', { from: p.name, by: p.id }, { agree: false }, r => {
+      if (!r.agree) return this.log(`${t.name} 不同意和 ${p.name} 交易`, '', { [p.id]: `${t.name} 不同意和你交易` });
+      this.log(`${t.name} 同意交易`);
+      const side = () => ({ cards: [], ok: false, last: '', anti: true });
+      this.pending = { id: this.nextPending++, kind: 'trade', pids: [p.id, t.id], v: 0, sides: { [p.id]: side(), [t.id]: side() } };
     });
   }
-  offer(from, to, ids, canGive, next) {
-    const cards = ids.map(id => from.hand.find(c => c.id === id));
-    const virus = cards.some(c => c.k === 'virus');
-    this.ask(to, 'offer', { from: from.name, cards, canGive, antidote: virus && this.human(to) && !!this.has(to, 'antidote') },
-      { accept: ids, give: [], antidote: true }, r => {
-        const give = canGive ? this.checkGive(to, r.give) : [];
-        const acc = Array.isArray(r.accept) ? r.accept : [];
-        let kept = 0;
-        for (const c of cards) if (c.k === 'virus' || acc.includes(c.id)) {
-          kept++; this.take(from, c.id);
-          if (c.k !== 'virus') to.hand.push(c);
-        }
-        const back = cards.length - kept;
-        this.log(`${to.name} ${back ? (kept ? `收下 ${kept} 張、退回 ${back} 張` : '全部退回') : '全部收下'}`, '', { to: from.id, text: `${to.name} ${back ? (kept ? `收下 ${kept} 張，退回 ${back} 張` : `退回了你給的 ${back} 張牌`) : `收下了你給的 ${kept} 張牌`}` });
-        for (const c of cards) if (c.k === 'virus') this.gainVirus(to, c, from, !!r.antidote);
-        next(give.filter(id => to.hand.some(c => c.id === id)));
-      });
+  // 放上病毒就鎖住：病毒不能收回，這次交易誰都不能取消
+  tradeLocked(q) { return q.pids.some(id => this.byId(id).hand.some(c => c.k === 'virus' && q.sides[id].cards.includes(c.id))); }
+  tradeStep(q, pid, r) {
+    const me = this.byId(pid), other = this.byId(q.pids.find(id => id !== pid)), s = q.sides[pid], locked = this.tradeLocked(q);
+    const changed = last => { s.last = last; q.v++; for (const id of q.pids) q.sides[id].ok = false; }; // 有人換牌，兩邊都要重新確認
+    if (r.put !== undefined) {
+      const [id] = this.checkGive(me, [r.put]);
+      if (s.cards.includes(id)) fail('這張牌已經放上去了');
+      s.cards.push(id); return changed('put');
+    }
+    if (r.back !== undefined) {
+      if (!s.cards.includes(r.back)) fail('這張牌沒有放上去');
+      if (me.hand.find(c => c.id === r.back).k === 'virus') fail('病毒放上去就不能收回');
+      s.cards = s.cards.filter(id => id !== r.back); return changed('back');
+    }
+    if (r.cancel) {
+      if (locked) fail('已經放上病毒，這次交易不能取消');
+      this.pending = null;
+      return this.log(`${me.name} 取消了和 ${other.name} 的交易`, '', { [other.id]: `${me.name} 取消了交易` });
+    }
+    if (r.ok === false) { s.ok = false; return; }
+    if (r.ok !== true) fail('無效的指令');
+    if (r.v !== q.v) fail('對方剛剛換了牌，請再看一次');
+    if (!q.sides[q.pids[0]].cards.length && !locked) fail('提出交易的人至少要放 1 張牌');
+    s.ok = true; s.last = 'ok'; s.anti = r.antidote !== false;
+    if (q.sides[other.id].ok) this.finishTrade(q);
+  }
+  finishTrade(q) {
+    this.pending = null;
+    const [p, t] = q.pids.map(id => this.byId(id)), n = x => q.sides[x.id].cards.length;
+    const moves = [[p, t], [t, p]].map(([from, to]) => ({ from, to, cards: q.sides[from.id].cards.map(id => this.take(from, id)) }));
+    this.log(`${p.name} 和 ${t.name} 完成交易：${p.name} 給 ${n(p)} 張，${t.name} 給 ${n(t)} 張`);
+    for (const { to, cards } of moves) {
+      to.hand.push(...cards.filter(c => c.k !== 'virus'));
+      this.tell(to, cards.length ? `交易完成，對方給你${cards.map(c => `「${CARDS[c.k][0]}」`).join('')}` : '交易完成，對方沒有給你牌');
+    }
+    for (const { from, to, cards } of moves) for (const c of cards) if (c.k === 'virus') this.gainVirus(to, c, from, q.sides[to.id].anti);
+  }
+  // 交易視窗裡自己看到的內容
+  tradeView(q, me) {
+    const other = this.byId(q.pids.find(id => id !== me.id)), s = q.sides[me.id], o = q.sides[other.id];
+    const theirs = o.cards.map(id => { const { k } = other.hand.find(c => c.id === id); return { id, k }; });
+    return { with: other.id, name: other.name, first: q.pids[0] === me.id, v: q.v, mine: s.cards, theirs, ok: s.ok, okOther: o.ok, last: s.last, locked: this.tradeLocked(q),
+      antidote: this.human(me) && theirs.some(c => c.k === 'virus') && (theirs.some(c => c.k === 'antidote') || me.hand.some(c => c.k === 'antidote' && !s.cards.includes(c.id))) };
   }
 
   // ---------- 道具與能力 ----------
@@ -746,25 +767,32 @@ class Game {
 
   respond(pid, id, r) {
     const q = this.pending;
-    if (!q || q.pid !== pid || q.id !== id) fail('這個詢問已經結束');
+    if (!q || !(q.pids || [q.pid]).includes(pid) || q.id !== id) fail('這個詢問已經結束');
+    if (q.pids) { this.tradeStep(q, pid, r && typeof r === 'object' ? r : {}); this.checkLab(); return; }
     this.pending = null;
     try { q.cb(r && typeof r === 'object' ? r : {}); this.checkLab(); } catch (e) { if (e instanceof RuleError) this.pending = q; throw e; }
   }
   // 逾時：套用預設回應或結束回合
   timeout() {
     if (this.over) return;
-    if (this.pending) { const q = this.pending; this.respond(q.pid, q.id, q.def); }
+    if (this.pending && this.pending.pids) { // 交易時間到：放了病毒就直接完成，不然就取消
+      const q = this.pending;
+      if (this.tradeLocked(q)) this.finishTrade(q);
+      else { this.pending = null; this.log('交易時間到，沒有完成', '', Object.fromEntries(q.pids.map(id => [id, '交易時間到，沒有完成']))); }
+      this.checkLab();
+    } else if (this.pending) { const q = this.pending; this.respond(q.pid, q.id, q.def); }
     else { this.log(`${this.cur.name} 時間到，自動結束回合`); this.endTurn(this.cur); }
   }
 
   // ---------- 每位玩家看到的畫面 ----------
   view(pid) {
     const me = this.byId(pid), end = !!this.over;
-    const q = this.pending;
+    const q = this.pending, deal = q && q.pids, mineQ = q && me && (deal || [q.pid]).includes(pid);
     return {
       trails: this.trails, round: this.round, turnNo: this.turnNo, current: this.cur.id,
-      waiting: q ? q.pid : this.cur.id,
-      pending: q && me && q.pid === pid ? { id: q.id, kind: q.kind, data: q.data } : null,
+      waiting: deal ? (mineQ ? (q.sides[pid].ok ? deal.find(id => id !== pid) : pid) : deal[0]) : q ? q.pid : this.cur.id,
+      trading: deal || null, // 正在交易的 2 個人；放了什麼、確認了沒有，別人都看不到
+      pending: mineQ ? { id: q.id, kind: q.kind, data: deal ? this.tradeView(q, me) : q.data } : null,
       markers: [...this.markers.keys()], piles: [...this.piles].map(([c, a]) => [c, a.length]),
       traps: [...this.traps], circles: this.circles.map(c => c.cell), roped: this.roped,
       decks: [this.itemDeck.length, this.weaponDeck.length],
@@ -781,7 +809,7 @@ class Game {
         kingOut: this.kingOut, legal: this.legal(me),
         undo: me === this.cur && !q && !end && this.undos.length ? this.undos[this.undos.length - 1].label : null,
       },
-      logs: this.logs.filter(l => !l.to || l.to === pid).slice(-200).map(({ to, tip, ...l }) => (tip && tip.to === pid ? { ...l, tip: tip.text } : l)),
+      logs: this.logs.filter(l => !l.to || l.to === pid).slice(-200).map(({ to, tip, ...l }) => (tip && tip[pid] ? { ...l, tip: tip[pid] } : l)),
       over: this.over,
     };
   }

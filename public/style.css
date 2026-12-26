@@ -208,6 +208,13 @@ svg .turnring{fill:none;stroke:#f0a020;stroke-width:8;animation:pulse 1.4s infin
 .dlg.ask{display:block}.dlg.ask h2{margin-bottom:17.5px}.dlg.ask label{display:block;margin:12px 0}.dlg.ask input{margin-top:6px}.dlg.ask form .foot.foot.foot{position:static;margin:14px 0 0;padding:0;background:none}button.ghost{background:transparent}
 .choice button.cardb img{width:104px;border:3px solid var(--line);border-radius:8px;display:block;opacity:.62}
 .choice button.cardb.sel img{border-color:var(--green);opacity:1;box-shadow:0 0 0 3px var(--green)}
+/* 交易視窗：左右兩邊的物品格，下面是自己的手牌 */
+.deal{display:grid;grid-template-columns:1fr 1fr;gap:10px}.side{min-width:0;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--deep)}.side.ok{border-color:var(--green)}.side.ok small{color:var(--green)}
+.dlg h3 small{font:400 12px/1.4 -apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;letter-spacing:0;color:var(--muted);margin-left:8px;white-space:nowrap}.side h3{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 6px;margin-bottom:6px}.side h3 span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.side h3 small{margin:0}
+.slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(54px,1fr));gap:6px}.side .slots{grid-template-columns:repeat(2,minmax(0,1fr))}.slots.hand2{grid-template-columns:repeat(auto-fill,minmax(66px,84px))}
+.slots .slot{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;padding:4px;border:1px solid var(--line);border-radius:8px;background:none;font-size:12px;line-height:16px;opacity:1}.slots .slot img{width:100%;max-width:78px;border-radius:5px;display:block}.slots .slot.vir{border-color:var(--red);color:#ffab98}.slots .slot.empty{border-style:dashed;aspect-ratio:5/8;width:100%;max-width:100%}
+@media (min-width:640px){.side .slots{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.hand2 .slot:disabled{opacity:.45}.lockmsg{margin:0;padding:8px 10px;border:1px solid var(--red);border-radius:8px;color:#ffab98}.lockmsg p{margin:0 0 8px}.lockmsg .row{display:flex;gap:8px;justify-content:flex-end}.tleft{float:right;font-size:15px;color:var(--muted)}
 .choice button.cardb.lock img{border-color:var(--red);opacity:1}
 .dlg .foot{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:flex-end;position:sticky;bottom:-20px;background:#1c1736;margin-bottom:-20px;padding:2px 0 20px}
 .verdict{font:800 22px/normal var(--serif)}.verdict.z{color:var(--red)}.verdict.h{color:#7dd3fc}

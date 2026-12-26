@@ -36,6 +36,7 @@ app.use(express.static(path.join(__dirname, 'public')));
 const LIMITS = [0, 90, 120, 180, 300];
 const BOT_NAMES = ['小光', '阿月', '星野', '小雪', '阿樹', '晴天', '小葵', '阿瀾', '雲雀', '小楓', '阿岩', '若草'].map(n => n + '(AI)'); // 和狼人殺的 AI 玩家同名
 const WAIT_OFF_MS = Number(process.env.WAIT_OFF_MS) || 120000; // 等待房間離線多久移出
+const TRADE_MS = 90000; // 交易視窗的時限
 const AWAY_MS = Number(process.env.AWAY_MS) || 60000; // 遊戲中離線多久由電腦代打
 const GAME_OFF_MS = Number(process.env.GAME_OFF_MS) || 300000; // 遊戲中全員離線多久關閉房間
 const MAX_PEOPLE = 30; // 一個房間最多幾人（含觀戰）
@@ -138,7 +139,8 @@ class Room {
     if (this.turnKey !== turn) { this.turnKey = turn; this.left = this.turnSec * 1000; }
     else if (this.key.endsWith(':') && this.deadline) this.left = Math.max(20000, this.deadline - now);
     this.key = key;
-    this.deadline = !this.turnSec ? 0 : now + (q ? (q.kind === 'offer' ? 60000 : 30000) : this.left);
+    // 交易視窗在不限時的房間也有時限，才不會放了病毒後一直不確認
+    this.deadline = q && q.kind === 'trade' ? now + TRADE_MS : !this.turnSec ? 0 : now + (q ? 30000 : this.left);
   }
   // 這個座位現在由電腦操作嗎：電腦玩家、自己開啟代打、按了離開、或離線太久
   auto(m) { return m.bot || m.proxy || (!m.sock && (m.left || Date.now() - m.offAt > AWAY_MS)); }
@@ -152,6 +154,21 @@ class Room {
     if (n !== bots.length) this.say('', n ? `房主設定 AI 玩家：${n} 位` : '房主移除了所有 AI 玩家', 1);
   }
   actor() { const g = this.game; return this.members.find(m => m.id === (g.pending ? g.pending.pid : g.cur.id)); }
+  // 交易視窗：兩個人都能動作，電腦操作的那一邊輪流做一個動作
+  tickTrade(now) {
+    const g = this.game, q = g.pending;
+    if (this.deadline && now > this.deadline + 500) { g.timeout(); return this.push(); }
+    if (now - (this.botAt || 0) < BOT_MS) return;
+    for (const id of q.pids) {
+      const m = this.members.find(x => x.id === id);
+      if (m && !this.auto(m)) continue;
+      const r = bot.answer(g.view(id));
+      if (!r) continue;
+      this.botAt = now;
+      try { g.respond(id, q.id, r); } catch (e) { console.error('bot', e.message); g.timeout(); }
+      return this.push();
+    }
+  }
   tick(now) {
     const g = this.game;
     if (!g || g.over) return;
@@ -160,6 +177,7 @@ class Room {
     if (this.idleAt) { if (this.deadline) this.deadline += now - this.idleAt; this.idleAt = 0; this.push(); }
     const autos = this.members.filter(m => !m.bot && this.auto(m)).map(m => m.id).join();
     if (autos !== this.autos) { this.autos = autos; this.push(); }
+    if (g.pending && g.pending.pids) return this.tickTrade(now);
     const m = this.actor(), ai = m && this.auto(m);
     if (!m || (!ai && this.deadline && now > this.deadline + 500)) { g.timeout(); this.push(); return; }
     if (ai && now - (this.botAt || 0) >= BOT_MS) {
