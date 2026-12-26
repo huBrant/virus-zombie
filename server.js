@@ -12,6 +12,9 @@ const D = require('./data');
 
 const app = express();
 const server = http.createServer(app);
+// Node 預設閒置 5 秒就關閉連線，主機商（Render）的代理還在重複使用時會變成 502，所以延長
+server.keepAliveTimeout = 120000;
+server.headersTimeout = 125000; // 要比 keepAliveTimeout 長
 const io = new Server(server, { maxHttpBufferSize: 2e4 });
 const BOT_MS = Number(process.env.BOT_MS || 1100);
 

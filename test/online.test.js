@@ -10,6 +10,7 @@ test('4 位真人＋1 位電腦連線玩完一場，含斷線重連', { timeout:
   await new Promise(r => server.listen(0, r));
   const url = `http://localhost:${server.address().port}`;
   assert.equal(await (await fetch(url + '/health')).text(), 'ok');
+  assert.ok(server.keepAliveTimeout >= 60000 && server.headersTimeout > server.keepAliveTimeout, '閒置連線不能太快關閉，否則主機商會回 502');
   for (const f of ['/', '/app.js', '/data.js', '/rules.html', '/map-art.js', '/img/card-trap.webp']) assert.equal((await fetch(url + f)).status, 200, f);
   for (const f of ['/server.js', '/game.js', '/../package.json']) assert.equal((await fetch(url + f)).status, 404, f);
   const make = () => { const s = io(url, { forceNew: true }); s.on('state', x => { s.state = x; }); return s; };
