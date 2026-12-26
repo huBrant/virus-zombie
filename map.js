@@ -92,29 +92,17 @@ function lineDist(a, b, roped) {
   while (x !== b) { const y = step(x, d); if (!open(x, y, roped)) return Infinity; x = y; n++; }
   return n;
 }
-// 走路可達範圍。stop：走進去就要停下的格子（狗便便）；walls：可穿牆次數（0 或 1）
-function reach(from, max, { roped, stop, walls = 0 } = {}) {
-  const dist = new Map(); // key = cell*2+已穿牆
-  const best = new Map([[from, { d: 0, wall: 0 }]]);
-  let q = [[from, 0]];
-  dist.set(from * 2, 0);
+// 走路可達範圍。stop：走進去就要停下的格子（狗便便）
+function reach(from, max, { roped, stop } = {}) {
+  const best = new Map([[from, { d: 0 }]]);
+  let q = [from];
   for (let n = 1; n <= max && q.length; n++) {
     const nq = [];
-    for (const [a, w] of q) {
+    for (const a of q) {
       if (a !== from && stop && stop.has(a)) continue;
-      const go = (b, w2) => {
-        if (dist.has(b * 2 + w2)) return;
-        dist.set(b * 2 + w2, n); nq.push([b, w2]);
-        const o = best.get(b);
-        if (!o) best.set(b, { d: n, wall: w2 });
-        else if (o.wall > w2) best.set(b, { d: n, wall: w2 }); // 不必用穿牆就走得到時，不消耗次數
-      };
-      for (const b of neighbors(a, roped)) go(b, w);
-      if (stairTo.has(a)) go(stairTo.get(a), w);
-      if (w < walls) for (let d = 0; d < 4; d++) {
-        const b = step(a, d);
-        if (b >= 0 && cells[a].room !== cells[b].room && !doorOf.has(a + '-' + b)) go(b, w + 1);
-      }
+      const go = b => { if (!best.has(b)) { best.set(b, { d: n }); nq.push(b); } };
+      for (const b of neighbors(a, roped)) go(b);
+      if (stairTo.has(a)) go(stairTo.get(a));
     }
     q = nq;
   }

@@ -10,9 +10,9 @@ function check(g, total) {
   const all = [...g.players.flatMap(p => p.hand), ...g.itemDeck, ...g.funcDeck, ...[...g.piles.values()].flat(), ...g.circles.map(c => c.card), ...g.ropeCards];
   assert.equal(new Set(all.map(c => c.id)).size, all.length, '牌不可以重複');
   assert.ok(all.length <= total);
-  const items = [...g.markers.values()].filter(k => k === 'item').length;
-  if (!(g.pending && g.pending.kind === 'eyes')) assert.equal(items, g.itemDeck.length);
-  assert.equal(g.markers.size - items, g.funcDeck.length);
+  // 明星的粉絲應援會多抽 2 張，所以標誌最多比牌多 2 個；牌都抽完時標誌也要清空
+  const more = g.markers.size - g.itemDeck.length - g.funcDeck.length;
+  assert.ok(more === 0 || (more === 2 && g.players.some(p => p.role === 'locksmith' && !p.hUses)) || !g.markers.size, `標誌比牌多 ${more} 個`);
   const pos = g.players.filter(p => !p.out).map(p => p.pos);
   assert.equal(new Set(pos).size, pos.length, '兩人不能同格');
   for (const p of g.players) {
@@ -29,8 +29,8 @@ function check(g, total) {
 // 隨機亂按所有合法行動，專門找例外狀況
 function randomAct(g, v) {
   const L = v.me.legal, r = a => a[Math.floor(Math.random() * a.length)], o = [{ type: 'end' }];
-  for (const c of [r([...L.moves, null]), r([...L.wallMoves, null])]) if (c) o.push({ type: 'move', cell: c }, { type: 'move', cell: c });
-  for (const c of L.takes) o.push({ type: 'take', cell: c, eyes: Math.random() < 0.5 });
+  for (const c of [r([...L.moves, null])]) if (c) o.push({ type: 'move', cell: c }, { type: 'move', cell: c });
+  for (const c of L.takes) o.push({ type: 'take', cell: c });
   for (const c of L.piles) o.push({ type: 'pickup', cell: c });
   for (const [c, t] of Object.entries(L.weapons)) o.push({ type: 'attack', card: +c, target: r(t) });
   for (const t of L.bite) o.push({ type: 'bite', target: t });

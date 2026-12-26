@@ -155,14 +155,14 @@ function decide(v) {
     // 任務 12 要留著解毒劑：血量撐得到停留完就先不解毒
     const hold = v.me.mission === 12 && v.me.hand.filter(c => c.k === 'antidote').length === 1 && me.hp > me.poison * (MISSIONS[12].stay - v.me.lab);
     if (me.poison && card('antidote') && !hold) return { type: 'use', card: card('antidote').id };
-    if (me.poison && me.role === 'alchemist' && L.ability) return { type: 'ability' };
+    if (me.poison && me.role === 'mage' && L.ability) return { type: 'ability' };
     if (me.hp <= 5 && card('medkit')) return { type: 'use', card: card('medkit').id };
-    if (me.role === 'doctor' && L.ability && L.ability.players.includes(me.id) && me.hp <= 4) return { type: 'ability', target: me.id };
+    if (me.role === 'doctor' && L.ability && L.ability.players.includes(me.id) && me.hp <= 3) return { type: 'ability', target: me.id };
     if (v.me.mission === 11 && card('circle')) { const t = L.cards[card('circle').id].players; if (t.length) return { type: 'use', card: card('circle').id, target: pick(t) }; }
     // 警察的拘留和捕獸夾共用次數，要用捕獸夾困喪屍的人就不拘留
-    if (['priest', 'mage', 'detective'].includes(me.role) && L.ability && !(me.role === 'priest' && v.me.mission === 11)) {
+    if (['priest', 'alchemist', 'detective'].includes(me.role) && L.ability && !(me.role === 'priest' && v.me.mission === 11)) {
       const t = L.ability.players.filter(id => (me.role === 'detective' ? !foe(id) : foe(id)));
-      if (t.length && !(me.role === 'mage' && P(t[0]).next.slow)) return { type: 'ability', target: pick(t) };
+      if (t.length) return { type: 'ability', target: pick(t) };
     }
     for (const k of ['viewer', 'inspect']) { const c = card(k); if (c) { const t = L.cards[c.id].players.filter(id => !foe(id)); if (t.length) return { type: 'use', card: c.id, target: pick(t) }; } }
     for (const k of ['web', 'needle', 'circle']) {
@@ -175,7 +175,7 @@ function decide(v) {
       const s = { knife: 4, hammer: 2, pistol: 3.3, shotgun: 6, sniper: 7 }[c.k];
       if (!shot || s > shot.s) shot = { s, a: { type: 'attack', card: c.id, target: id } };
     }
-    if (shot) return shot.a;
+    if (shot) return me.role === 'hunter' && L.ability ? { type: 'ability' } : shot.a;
   }
   const g = z ? null : exitGoals(v);
   // 順手牽羊：先抽現身的喪屍（沒有病毒），缺任務物品時才抽別人
@@ -219,9 +219,9 @@ function decide(v) {
   }
   const scroll = card('scroll');
   if (scroll && sure && v.round >= 4) { const a = lift(v, me, scroll, goals); if (a) return a; }
-  if (!z && me.role === 'locksmith' && L.ability && v.me.acted && [me.pos, ...M.neighbors(me.pos, v.roped)].some(c => v.markers.includes(c) || v.piles.some(p => p[0] === c))) return { type: 'ability' };
   if (L.piles.length) return { type: 'pickup', cell: L.piles[0] };
-  if (L.takes.length) return { type: 'take', cell: L.takes[0], eyes: true };
+  if (!z && me.role === 'locksmith' && L.ability) return { type: 'ability' };
+  if (L.takes.length) return { type: 'take', cell: L.takes[0] };
   // 湊不齊物品時找人交換：給出自己用不到的任務物品
   if (spare && L.trade.length) { const t = L.trade.filter(id => !foe(id)); if (t.length) return { type: 'trade', target: pick(t) }; }
 
@@ -234,6 +234,8 @@ function decide(v) {
   if (L.moves.length) {
     const energy = card('energy');
     if (energy && v.round >= 5 && (g || z)) return { type: 'use', card: energy.id };
+    // 田徑選手：東西齊了，衝刺後這回合就走得到出口
+    if (!z && g && v.round >= 5 && me.role === 'messenger' && L.ability) { const d = steps(walk(goals, v.roped, v.traps), me.pos); if (d > L.max && d <= L.max + 6) return { type: 'ability' }; }
     const c = moveToward(v, goals, L.moves);
     if (c !== null) return { type: 'move', cell: c };
   }
@@ -267,10 +269,8 @@ function deal(v, d, w) {
 function answer(v) {
   const q = v.pending, d = q.data, w = v.me.zombie ? [] : wants(v);
   switch (q.kind) {
-    case 'eyes': return { card: (d.cards.find(c => w.includes(c.k)) || d.cards.find(c => isTask(c.k)) || d.cards[0]).id };
     case 'antidote': return { use: true };
-    case 'reroll': return { use: d.can };
-    case 'defend': return { use: d.shield ? 'shield' : d.block ? 'block' : '' };
+    case 'defend': return { use: d.block ? 'block' : d.shield ? 'shield' : '' };
     case 'tradeAsk': return { agree: v.me.zombie || !v.me.know[d.by] }; // 知道對方是喪屍才拒絕
     case 'trade': return deal(v, d, w);
     case 'inspected': return { use: true };

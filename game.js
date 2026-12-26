@@ -42,10 +42,10 @@ class Game {
       id: p.id, name: p.name, seat: i, role: roles[i], mission: missions[i], king: missions[i] === 2,
       zombie: missions[i] === 2, revealed: false, out: false, hp: 7, maxHp: 7, pos: cellsAt[i],
       hand: tools.splice(0, cfg.deal), poison: null, infectedBy: null,
-      hUses: ROLES[roles[i]].h[1], zUses: ROLES[roles[i]].z[1], mageRound: 0,
+      hUses: ROLES[roles[i]].h[1], zUses: ROLES[roles[i]].z[1],
       now: fx(), next: fx(), skipNext: false, trapped: 0, shieldTurn: -1,
       kills: 0, kingKills: 0, killedZombie: false, vaccine: false, slayer: false, cages: 0, lab: 0, flipUsed: false,
-      moved: false, steps: 0, halt: '', acted: false, extra: 0, // steps 這回合走了幾步；halt 不能再走的原因（trap 踩到狗便便、act 走過之後攻擊）；extra 鎖匠開鎖多出來的拿取次數
+      moved: false, steps: 0, halt: '', acted: false, extra: 0, // steps 這回合走了幾步；halt 不能再走的原因（trap 踩到狗便便、act 走過之後攻擊）；extra 粉絲應援：這回合拿取標誌時多抽幾張
       bites: 0, know: {},
     }));
     this.itemDeck = this.shuffle([...tools, ...rest, mk('sniper'), mk('shotgun')]);
@@ -292,15 +292,14 @@ class Game {
   // ---------- 合法行動 ----------
   legal(p) {
     if (this.over || this.pending || p !== this.cur || p.out) return null;
-    const L = { moves: [], wallMoves: [], takes: [], piles: [], weapons: {}, bite: [], trade: [], cards: {}, unrope: false, flip: p.zombie && !p.revealed, kingFlip: [], ability: null, mission: null, max: p.halt ? 0 : Math.max(0, this.moveMax(p) - p.steps), used: p.steps, halt: p.halt, extra: p.extra, dist: {} }; // max 還能走幾步；dist 走到各格要幾步
+    const L = { moves: [], takes: [], piles: [], weapons: {}, bite: [], trade: [], cards: {}, unrope: false, flip: p.zombie && !p.revealed, kingFlip: [], ability: null, mission: null, max: p.halt ? 0 : Math.max(0, this.moveMax(p) - p.steps), used: p.steps, halt: p.halt, extra: p.extra, dist: {} }; // max 還能走幾步；dist 走到各格要幾步
     const act = !p.acted, hid = !p.revealed;
     if (L.max) {
-      const wall = p.revealed && p.role === 'robber' && p.zUses > 0 ? 1 : 0;
-      for (const [c, o] of M.reach(p.pos, L.max, { roped: this.roped, stop: this.traps, walls: wall }))
-        if (c !== p.pos && !this.occupied(c)) { (o.wall ? L.wallMoves : L.moves).push(c); L.dist[c] = o.d; }
+      for (const [c, o] of M.reach(p.pos, L.max, { roped: this.roped, stop: this.traps }))
+        if (c !== p.pos && !this.occupied(c)) { L.moves.push(c); L.dist[c] = o.d; }
     }
     const here = [p.pos, ...M.neighbors(p.pos, this.roped)];
-    if ((act || p.extra) && hid) {
+    if (act && hid) {
       L.takes = here.filter(c => this.markers.has(c));
       L.piles = here.filter(c => this.piles.has(c));
     }
@@ -313,7 +312,7 @@ class Game {
         });
         if (t.length) L.weapons[c.id] = t;
       }
-      if (p.hand.length && !p.now.lock) L.trade = this.within(p, p.role === 'merchant' && !p.zombie ? 3 : 1, o => !o.revealed && !o.next.lock); // 被鎖死的人，到他下一回合結束前別人也不能找他交易
+      if (p.hand.length && !p.now.lock) L.trade = this.within(p, p.role === 'merchant' && !p.zombie ? 3 : 1, o => !o.revealed && !o.next.lock); // 被封殺的人，到他下一回合結束前別人也不能找他交易
       if (p.king && this.round >= 5 && !p.flipUsed) L.kingFlip = this.within(p, 2, o => !o.revealed);
       L.mission = this.missionReady(p);
     }
@@ -321,8 +320,7 @@ class Game {
       L.bite = this.within(p, p.revealed && p.role === 'hunter' ? 2 : 1, o => !o.revealed);
     if (act) { const near = this.roped.filter(d => M.doors[d].edges.some(e => e.includes(p.pos))); if (near.length) L.unrope = near; }
     for (const c of p.hand) { const u = this.cardUse(p, c.k); if (u) L.cards[c.id] = u; }
-    L.ability = this.abilityUse(p);
-    L.eyes = p.role === 'robber' && this.human(p) && p.hUses > 0;
+    L.ability = this.abilityUse(p, L);
     return L;
   }
   cardUse(p, k) {
@@ -350,33 +348,36 @@ class Game {
     }
     return null;
   }
-  abilityUse(p) {
+  abilityUse(p, L) {
     const T = a => (a.length ? { players: a } : null);
     if (this.human(p) && p.hUses > 0) switch (p.role) {
       case 'doctor': return T([p, ...this.others(p).filter(o => this.adj(p, o))].filter(o => o.hp < o.maxHp).map(o => o.id));
       case 'messenger': return p.halt ? null : { self: 1 };
-      case 'locksmith': return p.extra ? null : { self: 1 };
+      case 'locksmith': return p.extra || !L.takes.length ? null : { self: 1 }; // 旁邊有標誌可以拿時才能用，不會白白浪費
+      case 'hunter': return p.now.aim || !Object.keys(L.weapons).length ? null : { self: 1 }; // 打得到人時才能用
       case 'detective': return T(this.within(p, 4));
       case 'priest': return T(this.within(p, 1, o => o.revealed && !o.trapped));
-      case 'alchemist': return p.poison && this.has(p, 'medkit') ? { self: 1 } : null;
-      case 'mage': return p.mageRound < this.round ? T(this.within(p, 3)) : null;
+      case 'mage': return p.poison && this.has(p, 'medkit') ? { self: 1 } : null;
+      case 'alchemist': return T(this.within(p, 3, o => !o.next.stun));
     }
     if (p.revealed && p.zUses > 0) switch (p.role) {
       case 'priest': return T(this.within(p, 3));
-      case 'locksmith': return T(this.within(p, 3, o => !o.revealed));
-      case 'merchant': return T(this.within(p, 3, o => this.dist(p, o) >= 2 && !this.occupied(this.pullCell(p, o))));
-      case 'mage': return p.mageRound < this.round ? T(this.within(p, 3)) : null;
+      case 'merchant': return T(this.within(p, 3, o => !o.revealed));
+      case 'locksmith': return T(this.within(p, 3, o => this.dist(p, o) >= 2 && !this.occupied(this.pullPath(p, o).pop())));
     }
     return null;
   }
-  pullCell(p, t) {
-    return M.neighbors(t.pos, this.roped).find(c => M.lineDist(p.pos, c, this.roped) === this.dist(p, t) - 1);
+  // 誘惑：從對方到自己旁邊，沿直線經過的格子
+  pullPath(p, t) {
+    const path = [];
+    for (let c = t.pos, d = this.dist(p, t); d > 1; d--) path.push(c = M.neighbors(c, this.roped).find(x => M.lineDist(p.pos, x, this.roped) === d - 1));
+    return path;
   }
   missionReady(p) {
     if (!this.human(p) || this.round < 5) return null;
     const near = k => M.nearExit(p.pos, k, this.roped), has = k => !!this.has(p, k), m = MISSIONS[p.mission];
     const maps = Object.keys(MAP_SPOTS).filter(has);
-    const E = p.now.lock ? null : { label: '完成任務，逃出屋子', escape: 1 }; // 被「鎖死」的回合不能帶頭逃出
+    const E = p.now.lock ? null : { label: '完成任務，逃出屋子', escape: 1 }; // 被「封殺」的回合不能帶頭逃出
     switch (p.mission) {
       case 4: {
         for (const k of ['sewer', 'attic', 'cellar']) if (near(k) && maps.filter(x => MAP_SPOTS[x].includes(k)).length === 2) return E;
@@ -436,13 +437,10 @@ class Game {
     const spend = () => { p.acted = true; p.bites = 0; };
     // 攻擊、咬人、執行任務：可以在移動前或移動後做，但走過之後做了就不能再走
     const stay = () => { if (p.moved && !p.halt) p.halt = 'act'; };
-    const grab = () => { if (p.extra) p.extra--; else spend(); }; // 拿取：先用「開鎖」多出來的次數
     switch (a.type) {
       case 'end': this.endTurn(p); return;
       case 'move': {
-        const wall = L.wallMoves.includes(a.cell);
-        if (!wall) inside(L.moves, a.cell, '走不到那一格');
-        if (wall) { p.zUses--; this.log(`${p.name} 使用穿牆`); }
+        inside(L.moves, a.cell, '走不到那一格');
         p.moved = true; p.steps += L.dist[a.cell]; if (p.acted) p.bites = 0;
         const from = M.cells[p.pos], to = M.cells[a.cell];
         this.log(from.room === to.room ? `${p.name} 在${to.room}移動` : `${p.name} 從${from.room}走到${to.room}`);
@@ -452,23 +450,14 @@ class Game {
       case 'take': {
         inside(L.takes, a.cell, '拿不到那個標誌');
         const kind = this.markers.get(a.cell);
-        const eyes = !!a.eyes && kind === 'item' && L.eyes && this.itemDeck.length > 1;
-        this.markers.delete(a.cell); grab();
-        this.log(`${p.name} 拿取標誌，抽了 1 張${kind === 'item' ? '物品' : '功能'}卡${eyes ? '（使用眼光）' : ''}`);
-        if (kind === 'func') { const c = this.funcDeck.pop(); p.hand.push(c); this.tell(p, `你拿到「${CARDS[c.k][0]}」`, { card: c.k }); return; }
-        if (!eyes) return this.drawn(p, this.itemDeck.pop());
-        p.hUses--;
-        const two = [this.itemDeck.pop(), this.itemDeck.pop()];
-        const keep = c => { this.itemDeck.unshift(two.find(x => x !== c)); this.drawn(p, c); };
-        const v = two.find(c => c.k === 'virus');
-        if (v) { this.tell(p, '眼光：抽到病毒，必須留下'); return keep(v); }
-        this.ask(p, 'eyes', { cards: two }, { card: two[0].id }, r => keep(two.find(c => c.id === r.card) || two[0]));
-        return;
+        const n = 1 + p.extra;
+        this.markers.delete(a.cell); spend(); p.extra = 0;
+        return this.draw(p, kind, n);
       }
       case 'pickup': {
         inside(L.piles, a.cell, '撿不到那裡的牌');
         const cards = this.piles.get(a.cell);
-        this.piles.delete(a.cell); grab(); p.hand.push(...cards);
+        this.piles.delete(a.cell); spend(); p.hand.push(...cards);
         this.log(`${p.name} 撿起 ${cards.length} 張掉落的牌`);
         this.tell(p, `你撿到：${cards.map(c => CARDS[c.k][0]).join('、')}`);
         return;
@@ -520,32 +509,38 @@ class Game {
       default: fail('無效的指令');
     }
   }
-  drawn(p, c) {
+  // 翻開標誌抽牌。那種牌抽完了就改抽另一種；兩種都抽完，剩下的標誌已經沒有牌，全部移除
+  draw(p, kind, n) {
+    const decks = kind === 'item' ? [this.itemDeck, this.funcDeck] : [this.funcDeck, this.itemDeck], got = [[], []];
+    while (n--) { const i = decks[0].length ? 0 : 1; if (decks[i].length) got[i].push(decks[i].pop()); }
+    const name = kind === 'item' ? ['物品', '功能'] : ['功能', '物品'];
+    this.log(`${p.name} 拿取標誌，抽了 ${got.map((g, i) => g.length && `${g.length} 張${name[i]}卡`).filter(Boolean).join('、')}`);
+    if (!this.itemDeck.length && !this.funcDeck.length && this.markers.size) { this.markers.clear(); this.log('物品卡和功能卡都抽完了，剩下的標誌全部移除'); }
+    // 一起抽到的牌先收進手裡，最後才處理病毒，同時抽到的解毒劑也能用
+    const all = got.flat(), virus = all.filter(c => c.k === 'virus');
+    for (const c of all) if (c.k !== 'virus') this.drawn(p, c);
+    const next = () => { if (virus.length && !this.over) this.drawn(p, virus.shift(), next); };
+    next();
+  }
+  drawn(p, c, done = () => {}) {
     if (c.k !== 'virus') { p.hand.push(c); this.tell(p, `你拿到「${CARDS[c.k][0]}」`, { card: c.k }); return; }
     if (this.human(p) && this.has(p, 'antidote'))
-      return this.ask(p, 'antidote', { why: '你抽到了病毒' }, { use: true }, r => this.gainVirus(p, c, null, !!r.use));
+      return this.ask(p, 'antidote', { why: '你抽到了病毒' }, { use: true }, r => { this.gainVirus(p, c, null, !!r.use); done(); });
     if (p.zombie) this.tell(p, '你拿到「病毒」，隔 1 輪後可以在交易時傳給別人', { card: 'virus' });
-    this.gainVirus(p, c, null, false);
+    this.gainVirus(p, c, null, false); done();
   }
 
   // ---------- 攻擊 ----------
   shoot(p, t, w) {
     const d = this.dist(p, t);
-    const attempt = again => {
-      const roll = this.d6(), miss = roll <= (w.k === 'sniper' ? 2 : 1);
-      this.log(`${p.name} 用${CARDS[w.k][0]}攻擊 ${t.name}${again ? '（重擲）' : ''}，擲出 ${roll}${miss ? '，失敗' : '，命中'}`, 'hit');
-      if (!miss) return hit(roll);
-      // 躲著的喪屍獵人也會看到同樣的詢問，停頓時間才不會洩漏身分
-      if (p.role === 'hunter' && p.hUses > 0) this.ask(p, 'reroll', { can: this.human(p) }, { use: false }, r => {
-        if (r.use && this.human(p)) { p.hUses--; this.log(`${p.name} 使用瞄準，重擲 1 次`); attempt(true); }
-      });
-    };
+    // 瞄準：一定命中、傷害 +2；只有手槍還要擲骰，用來算傷害
+    const aim = p.now.aim, plus = aim ? 2 : 0; p.now.aim = false;
     const hit = roll => {
-      const base = { knife: 4, hammer: 2, pistol: roll, shotgun: 8 - d, sniper: 99 }[w.k];
-      this.defend(t, { by: p.name, text: w.k === 'sniper' ? '狙擊槍：一擊斃命（喪屍王扣 10 滴）' : `${CARDS[w.k][0]}：基本傷害 ${base}` }, false, def => {
+      const base = { knife: 4, hammer: 2, pistol: roll, shotgun: 8 - d, sniper: 99 }[w.k] + plus;
+      this.defend(t, { by: p.name, text: w.k === 'sniper' ? `狙擊槍：一擊斃命（喪屍王扣 ${10 + plus} 滴）` : `${CARDS[w.k][0]}：基本傷害 ${base}` }, false, def => {
         if (def === 'shield') return;
         let dmg = base;
-        if (w.k === 'sniper') dmg = t.king ? 10 : t.hp;
+        if (w.k === 'sniper') dmg = t.king ? 10 + plus : t.hp;
         else {
           if (this.holds(t, 'vest')) dmg = Math.max(0, dmg - 2);
           if (t.revealed && t.role === 'guard') dmg = Math.max(1, dmg - 1);
@@ -553,7 +548,9 @@ class Game {
         this.weaponDamage(p, t, dmg);
       });
     };
-    attempt(false);
+    const roll = aim && w.k !== 'pistol' ? 0 : this.d6(), miss = !aim && roll <= (w.k === 'sniper' ? 2 : 1);
+    this.log(`${p.name} 用${CARDS[w.k][0]}攻擊 ${t.name}${roll ? `，擲出 ${roll}` : ''}${miss ? '，失敗' : '，命中'}`, 'hit');
+    if (!miss) hit(roll);
   }
   weaponDamage(p, t, dmg) {
     const before = t.hp;
@@ -586,10 +583,11 @@ class Game {
     if (!this.over) this.nextTurn();
   }
   // 被攻擊者決定是否防禦。沒有防禦手段也會詢問，避免洩漏手牌
-  defend(t, info, blockable, cb) {
+  // bite：被咬才能用武術家的格擋
+  defend(t, info, bite, cb) {
     if (t.shieldTurn === this.turnNo) { this.log(`${t.name} 的「毫髮無傷」擋下了傷害`); return cb('shield'); }
     if (t.revealed) return cb('');
-    const block = blockable && t.role === 'guard' && this.human(t) && t.hUses > 0;
+    const block = bite && t.role === 'guard' && this.human(t) && t.hUses > 0;
     this.ask(t, 'defend', { ...info, shield: !!this.has(t, 'shield'), block }, {}, r => {
       const s = this.has(t, 'shield');
       if (r.use === 'shield' && s) {
@@ -597,7 +595,7 @@ class Game {
         this.log(`${t.name} 打出「毫髮無傷」，擋下全部傷害`, 'good');
         return cb('shield');
       }
-      if (r.use === 'block' && block) { t.hUses--; this.log(`${t.name} 使用格擋`, 'good'); return cb('block'); }
+      if (r.use === 'block' && block) { t.hUses--; this.log(`${t.name} 使用格擋，完全擋下這次咬人`, 'good'); return cb('block'); }
       cb('');
     });
   }
@@ -606,20 +604,21 @@ class Game {
     this.log(`${p.name} 咬 ${t.name}，擲出 ${roll}${roll === 1 ? '，失敗' : ''}`, 'hit');
     if (t.zombie) { this.log(`${t.name} 其實也是喪屍，攻擊無效`); return this.reveal(t); } // 擲出 1 也要現身
     if (roll === 1) return;
-    const direct = roll === 6 || (roll === 5 && p.role === 'alchemist');
+    const direct = roll === 6 || (roll === 5 && p.role === 'mage');
     const base = p.king && this.round >= 5 ? 7 : 4;
-    this.defend(t, { by: p.name, text: direct ? '會直接變成喪屍' : `咬傷：基本傷害 ${base}，並且中毒` }, !direct, def => {
-      if (def === 'shield') return;
+    this.defend(t, { by: p.name, text: direct ? '會直接變成喪屍' : `咬傷：基本傷害 ${base}，並且中毒` }, true, def => {
+      if (def) return;
       if (p.role === 'detective' && t.hand.length) {
         const c = t.hand[Math.floor(this.rng() * t.hand.length)];
         if (c.k !== 'virus') { this.drop(t.pos, [this.take(t, c.id)]); this.log(`搜刮：${t.name} 掉了 1 張手牌在腳下`); }
       }
       if (direct) return this.turnByBite(t, p, '被咬');
-      const dmg = Math.max(0, base - (def === 'block' ? 3 : 0) - (this.holds(t, 'vest') ? 2 : 0));
+      const dmg = Math.max(0, base - (this.holds(t, 'vest') ? 2 : 0));
       this.log(`${t.name} 扣 ${dmg} 滴血`, 'hit');
       if (!dmg) return;
       t.hp -= dmg;
       if (t.hp <= 0) return this.turnByBite(t, p, '被咬到血量歸零');
+      if (p.role === 'alchemist') { t.next.slow += 3; this.log(`消極：${t.name} 下一回合移動 −3`, 'hit'); }
       if (!t.poison) this.log(`${t.name} 中毒了，每次自己的回合結束都會扣血`, 'hit');
       t.poison = { by: p.id, toxic: p.role === 'doctor' || !!(t.poison && t.poison.toxic) };
     });
@@ -752,16 +751,17 @@ class Game {
     if (u.players && !u.players.includes(a.target)) fail('不能選這個人');
     const t = u.players && this.byId(a.target), z = p.zombie, name = ROLES[p.role][z ? 'z' : 'h'][0];
     this.log(`${p.name} ${t ? `對 ${t === p ? '自己' : t.name} ` : ''}使用${name}`);
-    if (p.role === 'mage') { p.mageRound = this.round; t.next.slow += z ? 2 : 3; return; }
     if (z) p.zUses--; else p.hUses--;
     switch (p.role) {
-      case 'doctor': t.hp = Math.min(t.maxHp, t.hp + 3); return;
-      case 'messenger': p.now.bonus += 3; return;
-      case 'locksmith': if (z) t.next.lock = true; else p.extra++; return;
+      case 'doctor': t.hp = t.maxHp; return;
+      case 'hunter': p.now.aim = true; return;
+      case 'alchemist': t.next.stun = true; return;
+      case 'messenger': p.now.bonus += 6; return;
+      case 'merchant': t.next.lock = true; return;
       case 'detective': return this.peek(p, t);
       case 'priest': if (z) t.next.curse = true; else { t.skipNext = true; t.trapped++; } return;
-      case 'alchemist': this.take(p, this.has(p, 'medkit').id); p.poison = null; return;
-      case 'merchant': return this.enter(t, this.pullCell(p, t), false);
+      case 'mage': this.take(p, this.has(p, 'medkit').id); p.poison = null; return;
+      case 'locksmith': if (!z) { p.extra = 2; return; } { const path = this.pullPath(p, t); return this.enter(t, path.find(c => this.traps.has(c)) ?? path.pop(), false); } // 中間有狗便便就停在那裡
     }
   }
 
@@ -814,5 +814,5 @@ class Game {
     };
   }
 }
-function fx() { return { bonus: 0, slow: 0, web: false, stun: false, curse: false, lock: false }; }
+function fx() { return { bonus: 0, slow: 0, web: false, stun: false, curse: false, lock: false, aim: false }; }
 module.exports = { Game, RuleError };
