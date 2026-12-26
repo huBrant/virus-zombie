@@ -149,10 +149,10 @@ class Game {
     if (p.poison && !p.out) {
       const n = p.poison.toxic ? 3 : 2;
       p.hp -= n;
-      this.log(`${p.name} 毒發，扣 ${n} 滴血`, 'hit');
+      this.log(`${p.name} 中毒，扣 ${n} 滴血`, 'hit');
       if (p.hp <= 0) {
         if (p.zombie) { this.log(`${p.name} 的血量歸零`); p.hp = 0; this.reveal(p, true); }
-        else this.turnByBite(p, this.byId(p.poison.by), '毒發');
+        else this.turnByBite(p, this.byId(p.poison.by), '中毒，血扣到 0');
       }
     }
     if (this.labReady(p)) { // 任務 12：在實驗室結束自己的回合才算停留 1 回合，連續 5 回合就逃出
@@ -537,7 +537,7 @@ class Game {
       if (!miss) return hit(roll);
       // 躲著的喪屍獵人也會看到同樣的詢問，停頓時間才不會洩漏身分
       if (p.role === 'hunter' && p.hUses > 0) this.ask(p, 'reroll', { can: this.human(p) }, { use: false }, r => {
-        if (r.use && this.human(p)) { p.hUses--; this.log(`${p.name} 使用瞄準，重擲一次`); attempt(true); }
+        if (r.use && this.human(p)) { p.hUses--; this.log(`${p.name} 使用瞄準，重擲 1 次`); attempt(true); }
       });
     };
     const hit = roll => {
@@ -562,7 +562,7 @@ class Game {
     if (t.hp > 0) return;
     if (p.zombie && t.zombie && (p.king || t.king)) {
       t.hp = before;
-      this.log('原來是同伴！這次攻擊無效，兩人都現身');
+      this.log('原來是同伴！這次攻擊無效，雙方都現身');
       this.reveal(p); this.reveal(t);
       return;
     }

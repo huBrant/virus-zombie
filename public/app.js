@@ -337,7 +337,7 @@ function mapView() {
       h('div', {}, '目前看：', h('b', {}, lv === 'all' ? '全部房間' : lv === 'floor' ? D.floors[room.f].name : `${room.name}（${D.floors[room.f].name}）`)),
       mine && mine.pos !== null && h('div.w-me', {}, '你在：', h('b', {}, at(mine.pos))),
       sel !== null && h('div.w-sel', {}, '你點了：', h('b', {}, at(sel)), STAIR.has(sel) ? `，樓梯通往${at(STAIR.get(sel))}` : EXIT.some(e => e.cells.includes(sel)) ? `，${EXIT.find(e => e.cells.includes(sel)).name}只能逃出，不通往別的樓層` : ''),
-      lv === 'all' ? h('div', {}, '點一個房間可以放大看') : (lv === 'floor' ? home.f !== room.f : home !== room) && btn(cam === 'me' && canCam() ? '回到我的位置' : '回到輪到的人', () => { place = null; render(); }))),
+      lv === 'all' ? h('div', {}, '點 1 個房間可以放大看') : (lv === 'floor' ? home.f !== room.f : home !== room) && btn(cam === 'me' && canCam() ? '回到我的位置' : '回到輪到的人', () => { place = null; render(); }))),
     chips.length > 0 && h('div.chips', {}, h('span', {}, can.size ? '綠色走得到：' : '相通的房間：'), chips.map(r => btn(r.name, () => goRoom(r.name), can.has(r.name) ? 'can' : '')))),
     svg));
 }
@@ -457,9 +457,9 @@ function logPanel() {
 function scrollTalk() { Voice.bar(); const e = $('[data-k=chat]'); if (e) e.scrollTop = e.scrollHeight; }
 
 function useIt(u, name, base) {
-  if (u.players) return pickPlayers(`${name}：選一個人`, u.players, t => act({ ...base, target: t }));
+  if (u.players) return pickPlayers(`${name}：選 1 位玩家`, u.players, t => act({ ...base, target: t }));
   if (u.cells) return setMode({ text: `${name}：在地圖上點亮起來的格子`, cells: u.cells, cb: c => act({ ...base, cell: c }) });
-  if (u.doors) { if (u.doors.length === 1) return act({ ...base, door: u.doors[0] }); return setMode({ text: '點一扇亮起來的門', doors: u.doors, cb: d => act({ ...base, door: d }) }); }
+  if (u.doors) { if (u.doors.length === 1) return act({ ...base, door: u.doors[0] }); return setMode({ text: '點 1 扇亮起來的門', doors: u.doors, cb: d => act({ ...base, door: d }) }); }
   act(base);
 }
 function showCard(c) {
@@ -526,7 +526,7 @@ function actions() {
   if (l.piles.length) a.push(btn('撿起掉落的牌', () => onMap(l.piles, '點要撿的那堆牌', c => act({ type: 'pickup', cell: c }))));
   if (l.trade.length) a.push(btn('交易', () => chooseTarget('和誰交易？', l.trade, doTrade)));
   if (Object.keys(l.weapons).length) a.push(btn('攻擊', () => doAttack()));
-  if (l.bite.length) a.push(btn(m.bites ? '再咬一次' : '咬人', () => { const go = t => act({ type: 'bite', target: t }); pickPlayers(me().revealed ? '咬誰？' : '咬誰？（咬了就會現身）', l.bite, go); }, 'bad'));
+  if (l.bite.length) a.push(btn(m.bites ? '再咬 1 次' : '咬人', () => { const go = t => act({ type: 'bite', target: t }); pickPlayers(me().revealed ? '咬誰？' : '咬誰？（咬了就會現身）', l.bite, go); }, 'bad'));
   if (l.kingFlip.length) a.push(btn('翻牌感染', () => pickPlayers('翻牌感染：你也會現身，整場只能用 1 次', l.kingFlip, t => act({ type: 'kingFlip', target: t })), 'bad'));
   if (l.ability) { const r = D.roles[me().role][m.zombie ? 'z' : 'h']; a.push(btn(`能力：${r[0]}`, () => useIt(l.ability, r[0], { type: 'ability' }), '', { title: r[2] })); }
   for (const d of l.unrope || []) a.push(btn(l.unrope.length > 1 ? `拆除鐵鍊（${D.doors[d].name}）` : '拆除鐵鍊', () => act({ type: 'unrope', door: d })));
@@ -593,7 +593,7 @@ function prompt2(q) {
   const p = t => h('p', { style: 'margin:0' }, t);
   switch (q.kind) {
     case 'defend': return box(`${d.by} 攻擊命中你！`, p(d.text + '。防彈衣的效果會自動計算。'), btn('承受', () => go({})), d.block && btn('用格擋（少扣 3 滴）', () => go({ use: 'block' }), 'go'), d.shield && btn('打出「毫髮無傷」，全部擋下', () => go({ use: 'shield' }), 'go'));
-    case 'reroll': return box('攻擊失敗', p(d.can ? '要用「瞄準」重擲一次嗎？' : '你已經是喪屍，不能用「瞄準」。這個視窗只是讓別人看不出來。'), btn('不重擲', () => go({ use: false })), d.can && btn('重擲', () => go({ use: true }), 'go'));
+    case 'reroll': return box('攻擊失敗', p(d.can ? '要用「瞄準」重擲 1 次嗎？' : '你已經是喪屍，不能用「瞄準」。這個視窗只是讓別人看不出來。'), btn('不重擲', () => go({ use: false })), d.can && btn('重擲', () => go({ use: true }), 'go'));
     case 'antidote': return box('你抽到了病毒！', p('要公開打出解毒劑抵銷嗎？不用的話，你會偷偷變成喪屍。'), btn('不用', () => go({ use: false }), 'bad'), btn('打出解毒劑', () => go({ use: true }), 'go'));
     case 'tradeAsk': return box(`${d.from} 想和你交易`, p('同意後雙方才開始放牌，放上去的牌對方才看得到。小心：對方放上病毒後，這次交易就不能取消。'), btn('不同意', () => go({ agree: false })), btn('同意交易', () => go({ agree: true }), 'go'));
     case 'eyes': { let c = d.cards[0].id; const w = h('div.choice'), dr = () => w.replaceChildren(...d.cards.map(x => btn(cardImg(x.k), () => { c = x.id; dr(); }, 'cardb' + (x.id === c ? ' sel' : '')))); dr(); return box('眼光：選 1 張留下', w, btn('留下這張', () => go({ card: c }), 'go')); }

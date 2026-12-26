@@ -415,3 +415,12 @@ test('鐵鍊：拆掉後收到手上，可以再封；2 雙運動鞋只加 2；2
   g.act('a', { type: 'use', card: r1, door: 0 }); assert.equal(g.P.a.hand.length, 0); { const n = g.legal(g.P.a).max; g.give('a', 'shoes', 'shoes'); assert.equal(g.legal(g.P.a).max, n + 2); g.P.a.hand = []; } g.turn('a'); g.act('a', { type: 'unrope' }); assert.ok(g.legal(g.P.a).cards[r1]);
   const h = setup(); const [k] = h.give('a', 'knife'); h.give('b', 'gloves', 'vest', 'vest'); at(h, 'a', 3, 2); at(h, 'b', 4, 2); h.dice = [3]; h.act('a', { type: 'attack', card: k, target: 'b' }); if (h.pending) h.ans({}); assert.equal(h.P.b.hp, 5);
 });
+test('規則書寫明的疊加和限制：能量飲料 +10、衝刺 +6、咬人後不能搭電梯、2 次咬人之間不能走、劇毒會加重中毒', () => {
+  let g = setup(), a = g.P.a; const max = g.legal(a).max;
+  for (const c of g.give('a', 'energy', 'energy')) g.act('a', { type: 'use', card: c }); assert.equal(g.legal(a).max, max + 10); assert.equal(a.next.bonus, 10);
+  g = setup(); a = g.P.a; Object.assign(a, { role: 'messenger', hUses: 2 }); g.act('a', { type: 'ability' }); g.act('a', { type: 'ability' }); assert.equal(g.legal(a).max, max + 6);
+  g = setup(); g.turn('c'); at(g, 'c', 6, 5); at(g, 'a', 7, 5); const [s] = g.give('c', 'scroll'); assert.ok(g.legal(g.P.c).cards[s]);
+  g.dice = [1]; g.act('c', { type: 'bite', target: 'a' }); assert.ok(!g.legal(g.P.c).cards[s], '現身後只能用能量飲料'); assert.deepEqual(g.legal(g.P.c).bite, ['a'], '喪屍王可以再咬 1 次');
+  const c = g.legal(g.P.c).moves.find(x => M.adjacent(x, g.P.a.pos)); g.act('c', { type: 'move', cell: c }); assert.deepEqual(g.legal(g.P.c).bite, [], '走過就不能再咬');
+  g = setup(); a = g.P.a; Object.assign(g.P.b, { zombie: true, role: 'doctor' }); a.hp = 7; a.poison = { by: 'c', toxic: false }; g.turn('b'); at(g, 'b', 3, 2); at(g, 'a', 4, 2); g.dice = [3]; g.act('b', { type: 'bite', target: 'a' }); if (g.pending) g.ans({}); assert.equal(a.poison.toxic, true);
+});
