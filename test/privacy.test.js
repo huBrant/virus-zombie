@@ -21,9 +21,9 @@ test('抽到病毒時，別人看到的倒數和牌數跟抽到普通牌一樣�
   await S[0].ask('start'); await W(50);
   const g = room.game, seen = {};
   for (const kind of ['medkit', 'virus']) {
-    const p = g.cur, cell = [...g.markers].find(x => x[1] === 'item')[0];
+    const p = g.cur, cell = [...g.markers].find(x => x[1] === 'card')[0];
     Object.assign(p, { pos: cell, zombie: false, king: false }); p.hand = [{ id: 9000 + g.turnNo, k: 'antidote' }];
-    g.itemDeck.push({ id: 8000 + g.turnNo, k: kind });
+    g.deck.push({ id: 8000 + g.turnNo, k: kind });
     const me = S.find(s => s.state.you === p.id), other = S.find(s => s !== me);
     assert.ok((await me.ask('act', { type: 'take', cell })).ok); await W(50);
     const v = other.state; seen[kind] = [v.left > 170000, v.game.players.find(x => x.id === p.id).cards, v.game.waiting === p.id, v.game.pending];

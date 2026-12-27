@@ -23,28 +23,28 @@ const CARDS = {
   virus: ['病毒', 1, 'virus'],
   knife: ['刀子', 4, 'weapon'], pistol: ['手槍', 4, 'weapon'], sniper: ['狙擊槍', 1, 'weapon'], shotgun: ['散彈槍', 1, 'weapon'],
 };
-// 病毒張數是人數減 4；能發的牌有 28 張，4～5 人每人 4 張、6～7 人每人 3 張（7 人發 4 張的話，物品牌堆只會剩下病毒），沒發完的留在屋裡。標誌 31 個，剛好放滿圓圈：固定物品 12 個（見 HOMES），其他是 11 個物品、8 個功能
+// 病毒張數是人數減 4；能發的牌有 36 張（28 張物品卡和 8 張功能卡混在一起），4～5 人每人 4 張、6～7 人每人 3 張，沒發完的加上病毒洗成 1 疊牌堆。標誌 31 個，剛好放滿圓圈：指定房間的牌 12 個（見 HOMES），其他 19 個都是從牌堆抽 1 張
 const SETUP = {
-  4: { virus: 0, deal: 4, items: 11, funcs: 8 },
-  5: { virus: 1, deal: 4, items: 11, funcs: 8 },
-  6: { virus: 2, deal: 3, items: 11, funcs: 8 },
-  7: { virus: 3, deal: 3, items: 11, funcs: 8 },
+  4: { virus: 0, deal: 4 },
+  5: { virus: 1, deal: 4 },
+  6: { virus: 2, deal: 3 },
+  7: { virus: 3, deal: 3 },
 };
-// 固定物品：任務物品和 2 把好槍一定在這些房間裡。cards 只有 1 張時隨機放其中 1 個房間，有好幾張時每個房間各放 1 張，哪張在哪裡是隨機的
-const HOMES = [
-  { cards: ['silver'], rooms: ['書房', '主臥室'] }, { cards: ['gold'], rooms: ['浴室', '閣樓'] },
-  { cards: ['rope'], rooms: ['儲藏室', '車庫'] }, { cards: ['hook'], rooms: ['閣樓', '中控室'] },
-  { cards: ['gloves'], rooms: ['廚房', '實驗室'] }, { cards: ['hammer'], rooms: ['車庫', '酒窖'] },
-  { cards: ['circle'], rooms: ['酒窖', '儲藏室'] }, { cards: ['map1', 'map2', 'map3'], rooms: ['停機坪', '會議室', '主臥室'] },
-  { cards: ['sniper', 'shotgun'], rooms: ['中控室', '槍械室'] },
+// 指定房間的牌：任務物品和 2 把好槍一定在這些房間裡。cards 只有 1 張時隨機放其中 1 個房間，有好幾張時每個房間各放 1 張，哪張在哪裡是隨機的
+const HOMES = [ // 依離大廳起始格的步數排，近的在前面；同一列的房間也是
+  { cards: ['map1', 'map2', 'map3'], rooms: ['會議室', '主臥室', '停機坪'] }, { cards: ['silver'], rooms: ['書房', '主臥室'] },
+  { cards: ['gloves'], rooms: ['廚房', '實驗室'] }, { cards: ['sniper', 'shotgun'], rooms: ['中控室', '槍械室'] },
+  { cards: ['hook'], rooms: ['中控室', '閣樓'] }, { cards: ['circle'], rooms: ['儲藏室', '酒窖'] },
+  { cards: ['rope'], rooms: ['儲藏室', '車庫'] }, { cards: ['hammer'], rooms: ['酒窖', '車庫'] },
+  { cards: ['gold'], rooms: ['浴室', '閣樓'] },
 ];
-// 任務編號和規則書、任務牌一致。need：要帶的物品；look：不在 need 裡、但也要找的固定物品；ride：一定要載人，4 步內要有其他人類才逃得出去
+// 任務編號和規則書、任務牌一致。need：要帶的物品；look：不在 need 裡、但也要找的牌；ride：一定要載人，4 步內要有其他人類才逃得出去
 const MISSIONS = {
   1: { name: '垂降逃生', need: ['rope', 'hook'], exits: ['heli'] },
   2: { name: '喪屍王' },
   3: { name: '啟動汽車', need: ['silver'], exits: ['garage'], ride: '開車載人逃出' },
   4: { name: '密道', look: ['map1'] },
-  5: { name: '逃出生天' },
+  5: { name: '逃出生天', look: ['sniper'] },
   6: { name: '啟動直升機', need: ['gold'], exits: ['heli'], ride: '啟動直升機載人逃出' },
   7: { name: '垂降下水道', need: ['rope', 'hook'], exits: ['sewer'] },
   8: { name: '砸開大門', need: ['gloves', 'hammer'], exits: ['gate'] },

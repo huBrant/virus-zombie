@@ -77,28 +77,12 @@ test('順手牽羊：人類先抽現身的喪屍，不亂抽不確定的人', ()
   assert.equal(used([bot.decide(g.view('a'))].map(a => ({ ...a, k: 'steal' })), 'steal').target, 'c');
   g = setup(3, 1); g.give('a', 'steal'); g.give('b', 'knife'); g.P.b.pos = M.at(2, 2, 1); assert.ok(!used([bot.decide(g.view('a'))].map(a => ({ ...a, k: 'steal' })), 'steal'));
 });
-test('順手牽羊：躲著的喪屍抽人類，不抽同伴', () => {
-  const g = setup(4, 1); Object.assign(g.P.a, { zombie: true, know: { c: 'king' } }); g.P.b.acted = false; g.give('a', 'steal'); g.give('b', 'knife'); g.give('c', 'medkit');
-  g.P.c.pos = M.at(2, 2, 3); g.P.b.pos = M.at(2, 2, 1); g.round = 3;
-  const a = bot.decide(g.view('a')); assert.equal(a.type, 'use'); assert.equal(a.target, 'b');
-});
 // a 改成躲著的喪屍，喪屍王 c 已現身、放在很遠的地方
 function hidden(round, ...cards) { const g = setup(round, 1); Object.assign(g.P.a, { zombie: true, know: { c: 'king' } }); g.d6 = () => 1; g.give('a', ...cards); return g; }
 const order = did => did.map(a => a.k || a.type);
-test('躲著的喪屍：咬人之前先用掉順手牽羊和狗便便，現身後就不能用了', () => {
-  const g = hidden(4, 'steal', 'trap'); g.give('b', 'knife', 'medkit'); g.P.a.pos = M.at(2, 5, 4); g.P.b.pos = M.at(2, 5, 5); // b 在會議室門口，要去大門得經過 a 旁邊
-  const o = order(play(g)), bite = o.indexOf('bite'); assert.ok(bite > 0, o.join());
-  for (const k of ['steal', 'trap']) assert.ok(o.indexOf(k) >= 0 && o.indexOf(k) < bite, o.join());
-  assert.ok(g.P.a.revealed);
-});
-test('躲著的喪屍：走不到的人，搭電梯過去當回合就咬', () => {
-  const g = hidden(5, 'scroll'); g.P.a.pos = M.at(4, 3, 1); g.P.b.pos = M.at(2, 4, 2); g.P.d.pos = M.at(0, 11, 8); g.P.c.pos = M.at(4, 11, 0); // a 在實驗室，b 在大廳的電梯附近
-  const o = order(play(g)); assert.ok(o.includes('scroll') && o.includes('bite'), o.join());
-});
-test('躲著的喪屍：第 4 輪起會走到門邊，用狗便便擋住唯一的門；太早不放', () => {
-  const place = round => { const g = hidden(round, 'trap'); g.P.a.pos = M.at(4, 3, 4); g.P.b.pos = M.at(4, 4, 6); g.P.d.pos = M.at(0, 5, 8); return [g, play(g)]; }; // 實驗室到下水道只有 1 扇門
-  const [g, did] = place(4), t = used(did, 'trap'); assert.ok(t, JSON.stringify(did)); assert.ok(door('實驗室、下水道').edges[0].includes(t.cell)); assert.ok(!g.P.a.revealed);
-  assert.ok(!used(place(2)[1], 'trap'));
+test('躲著的喪屍 AI：手上有牌也不會用，照樣咬人', () => {
+  const g = hidden(5, 'steal', 'trap', 'scroll', 'chain', 'energy', 'pistol', 'inspect'); g.give('b', 'knife', 'medkit'); g.P.a.pos = M.at(2, 5, 4); g.P.b.pos = M.at(2, 5, 5);
+  const o = order(play(g)); assert.ok(o.includes('bite'), o.join()); assert.ok(!o.some(k => ['steal', 'trap', 'scroll', 'chain', 'energy', 'attack', 'pistol', 'inspect'].includes(k)), o.join()); assert.equal(g.P.a.hand.length, 7);
 });
 test('任務 11：拿著捕獸夾去困喪屍，困滿 2 次的不再追，困住 1 次後就去大門逃出', () => {
   let g = setup(5, 11); g.give('a', 'circle'); g.P.a.pos = M.at(2, 2, 2); g.P.c.pos = M.at(2, 6, 2);
@@ -130,6 +114,6 @@ test('自己用不到的任務物品拿去交易，要用的留著', () => {
 });
 test('缺任務物品就去找得到的房間拿；已經有了就不專程去', () => {
   const g = setup(5, 8), shed = M.spots.find(c => M.cells[c].room === '車庫'), far = M.spots.find(c => M.cells[c].room === '停機坪'); g.give('a', 'gloves');
-  g.players[2].pos = M.at(0, 0, 4); g.markers.set(shed, 'item'); g.markers.set(far, 'item'); g.P.a.pos = M.at(3, 2, 6);
+  g.players[2].pos = M.at(0, 0, 4); g.markers.set(shed, 'card'); g.markers.set(far, 'card'); g.P.a.pos = M.at(3, 2, 6);
   const D = M.distances([shed], []), from = D.get(g.P.a.pos); play(g); assert.ok(g.markers.size < 2 || D.get(g.P.a.pos) < from, '往車庫或酒窖靠近');
 });
