@@ -23,12 +23,12 @@ const CARDS = {
   virus: ['病毒', 1, 'virus'],
   knife: ['刀子', 4, 'weapon'], pistol: ['手槍', 4, 'weapon'], sniper: ['狙擊槍', 1, 'weapon'], shotgun: ['散彈槍', 1, 'weapon'],
 };
-// 病毒張數是人數減 4；能發的牌有 28 張，每人 4 張，沒發完的留在屋裡。標誌 31 個，剛好放滿圓圈：固定物品 12 個（見 HOMES），其他是 11 個物品、8 個功能
+// 病毒張數是人數減 4；能發的牌有 28 張，4～5 人每人 4 張、6～7 人每人 3 張（7 人發 4 張的話，物品牌堆只會剩下病毒），沒發完的留在屋裡。標誌 31 個，剛好放滿圓圈：固定物品 12 個（見 HOMES），其他是 11 個物品、8 個功能
 const SETUP = {
   4: { virus: 0, deal: 4, items: 11, funcs: 8 },
   5: { virus: 1, deal: 4, items: 11, funcs: 8 },
-  6: { virus: 2, deal: 4, items: 11, funcs: 8 },
-  7: { virus: 3, deal: 4, items: 11, funcs: 8 },
+  6: { virus: 2, deal: 3, items: 11, funcs: 8 },
+  7: { virus: 3, deal: 3, items: 11, funcs: 8 },
 };
 // 固定物品：任務物品和 2 把好槍一定在這些房間裡。cards 只有 1 張時隨機放其中 1 個房間，有好幾張時每個房間各放 1 張，哪張在哪裡是隨機的
 const HOMES = [

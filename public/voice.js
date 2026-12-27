@@ -173,11 +173,11 @@ const Voice = (() => {
     for (let i = 0; i < 6 && mon && !mon.seen; i++) await new Promise(r => setTimeout(r, 100));
     if (stream === at && !rec && playing()) { recStart(); bar(); }
   }
-  function recFail(r, msg) { if (rec !== r) return; rec = null; recErr = '大家聽得到您的聲音' + TAIL + '（' + msg + '）'; toast(recErr, 1); bar(); }
+  function recFail(r, msg) { if (rec !== r) return; rec = null; recErr = '大家聽得到你的聲音' + TAIL + '（' + msg + '）'; toast(recErr, 1); bar(); }
   function recStop() { const r = rec; rec = null; if (r) try { r.stop(); } catch { /* 已經停了 */ } }
   function recStart() {
     recErr = '';
-    if (!SR) { recErr = '大家聽得到您的聲音' + TAIL + '（這個瀏覽器不支援轉文字）'; toast(recErr, 1); return; }
+    if (!SR) { recErr = '大家聽得到你的聲音' + TAIL + '（這個瀏覽器不支援轉文字）'; toast(recErr, 1); return; }
     const r = new SR(); let quick = 0, at = 0;
     r.lang = 'zh-TW'; r.continuous = true; r.interimResults = true;
     if (local && phrasesOk && 'phrases' in r) try { r.processLocally = true; r.phrases = phrases().map(p => new window.SpeechRecognitionPhrase(p, 2)); } catch { phrasesOk = false; }
@@ -239,7 +239,7 @@ const Voice = (() => {
     const others = S && S.voice ? S.voice.speakers.filter(x => x.id !== S.you) : [];
     if (!stream && !others.length) return null;
     const who = others.map(x => x.name).join('、'), bad = others.filter(x => hear[x.id] && hear[x.id].tries && hear[x.id].pc.connectionState !== 'connected').map(x => x.name);
-    return h('div.voice-live', {}, h('span.voice-dot'), h('span', {}, stream ? '🔊 您正在語音發言' + (rec ? '，將自動轉成文字' : '') + (who ? `，${who} 也在說話中` : '') : `🔊 ${playing() ? '遊戲' : '房間'}語音：${who} 說話中`), stream && recErr && h('span.voice-err', {}, '⚠️ ' + recErr), stream && interim && !live1 && h('span.voice-interim', {}, interim),
+    return h('div.voice-live', {}, h('span.voice-dot'), h('span', {}, stream ? '🔊 你正在語音發言' + (rec ? '，將自動轉成文字' : '') + (who ? `，${who} 也在說話中` : '') : `🔊 ${playing() ? '遊戲' : '房間'}語音：${who} 說話中`), stream && recErr && h('span.voice-err', {}, '⚠️ ' + recErr), stream && interim && !live1 && h('span.voice-interim', {}, interim),
       bad.length > 0 && [h('span.voice-err', {}, `⚠️ ${bad.join('、')}的聲音連不上，重新連線中…`), btn('重新連線', relink)], needTap && btn('點我收聽', play));
   }
   const micBtn = () => ok && S.voice && !(playing() && (S.spec || S.proxy)) && btn(stream ? '⏹' : '🎤', () => (stream ? stop(true) : start()), 'mic' + (stream ? ' on' : ''), { title: playing() ? '語音聊天（大家可以同時說話、互相聽到，將自動轉成文字，按「送出」才發出）' : '房間語音（房間內成員可即時收聽）', 'aria-label': stream ? '關閉麥克風' : '開啟麥克風' });

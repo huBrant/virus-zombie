@@ -104,7 +104,7 @@ class Game {
 
   // ---------- 回合 ----------
   startRoundLog() {
-    this.log(`第 ${this.round} 輪開始${{ 3: '：喪屍王可以咬人了，情報交流也能使用了', 5: '：出口開啟，可以逃出了', 10: '：最後一輪，結束時實驗室自爆' }[this.round] || ''}`, 'round');
+    this.log(`第 ${this.round} 輪開始${{ 3: '：喪屍王可以攻擊和咬人了，情報交流也能使用了', 5: '：出口開啟，可以逃出了', 10: '：最後一輪，結束時實驗室自爆' }[this.round] || ''}`, 'round');
   }
   startTurn() {
     const p = this.cur;

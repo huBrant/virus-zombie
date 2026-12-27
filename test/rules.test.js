@@ -465,7 +465,7 @@ test('終結病毒：帶病毒血清在實驗室連續停留 5 回合就逃出�
   g = start(); g.round = 4; stay(g, 5); assert.ok(!g.over, '第 5 輪起才能逃出'); g.round = 5; stay(g, 1); assert.equal(g.over.winner, 'human');
   for (let i = 0; i < 60; i++) assert.ok(!new Game(['a', 'b', 'c', 'd', 'e'].map(id => ({ id, name: id }))).players.some(p => p.mission === 5 || p.mission === 12));
 });
-test('固定物品 12 張各在指定的房間；鐵鍊、運動鞋、防彈衣和功能卡都是 2 張，急救箱 3 張，病毒是人數減 4，每人發 4 張，標誌放滿 31 個圓圈；開局的牌不分武器和物品，不會有任務物品、病毒和功能卡', () => {
+test('固定物品 12 張各在指定的房間；鐵鍊、運動鞋、防彈衣和功能卡都是 2 張，急救箱 3 張，病毒是人數減 4，4～5 人每人發 4 張、6～7 人 3 張，標誌放滿 31 個圓圈；開局的牌不分武器和物品，不會有任務物品、病毒和功能卡', () => {
   for (const n of [4, 5, 6, 7]) for (let i = 0; i < 20; i++) {
     const g = new Game(Array.from({ length: n }, (_, k) => ({ id: 'p' + k, name: 'P' + k })));
     const fixed = [...g.markers].filter(([, k]) => k.k), room = k => M.cells[fixed.find(([, c]) => c.k === k)[0]].room;
@@ -475,7 +475,7 @@ test('固定物品 12 張各在指定的房間；鐵鍊、運動鞋、防彈衣�
     assert.ok(!JSON.stringify(g.view('p0').markers).includes('k'), '看不到標誌裡是什麼');
     for (const [k, c] of [['chain', 2], ['vest', 2], ['shoes', 2], ['medkit', 3], ['antidote', 2], ['virus', n - 4]]) assert.equal([...g.itemDeck, ...g.players.flatMap(p => p.hand)].filter(x => x.k === k).length, c);
     assert.equal(g.markers.size, M.spots.length); assert.equal([...g.markers.values()].filter(k => k === 'item').length, 11);
-    assert.equal(SETUP[n].deal, 4); assert.equal(g.itemDeck.length + n * SETUP[n].deal, 28 + n - 4);
+    assert.equal(SETUP[n].deal, n < 6 ? 4 : 3); assert.ok(g.itemDeck.length >= 3 * (n - 4), '物品牌堆不能只剩病毒'); assert.equal(g.itemDeck.length + n * SETUP[n].deal, 28 + n - 4);
     assert.deepEqual(g.funcDeck.map(c => c.k).sort(), ['inspect', 'inspect', 'shield', 'shield', 'steal', 'steal', 'viewer', 'viewer']); assert.equal([...g.markers.values()].filter(k => k === 'func').length, 8);
     for (const p of g.players) { assert.equal(p.hand.length, SETUP[n].deal); assert.ok(p.hand.every(c => CARDS[c.k][2] === 'tool' || ['knife', 'pistol'].includes(c.k))); }
   }
