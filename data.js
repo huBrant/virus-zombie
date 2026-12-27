@@ -23,10 +23,10 @@ const CARDS = {
   virus: ['病毒', 1, 'virus'],
   knife: ['刀子', 4, 'weapon'], pistol: ['手槍', 4, 'weapon'], sniper: ['狙擊槍', 1, 'weapon'], shotgun: ['散彈槍', 1, 'weapon'],
 };
-// 病毒張數是人數減 4；能發的牌有 28 張，4～5 人每人 5 張、6～7 人每人 4 張，沒發完的留在屋裡。標誌 31 個，剛好放滿圓圈：固定物品 12 個（見 HOMES），其他是 11 個物品、8 個功能
+// 病毒張數是人數減 4；能發的牌有 28 張，每人 4 張，沒發完的留在屋裡。標誌 31 個，剛好放滿圓圈：固定物品 12 個（見 HOMES），其他是 11 個物品、8 個功能
 const SETUP = {
-  4: { virus: 0, deal: 5, items: 11, funcs: 8 },
-  5: { virus: 1, deal: 5, items: 11, funcs: 8 },
+  4: { virus: 0, deal: 4, items: 11, funcs: 8 },
+  5: { virus: 1, deal: 4, items: 11, funcs: 8 },
   6: { virus: 2, deal: 4, items: 11, funcs: 8 },
   7: { virus: 3, deal: 4, items: 11, funcs: 8 },
 };
