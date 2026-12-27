@@ -253,7 +253,7 @@ body:has(.sheet) #toasts .pop,body:has(#layer>*) #toasts .pop{display:none}
   .chatp{position:static;height:665px;min-height:0}
   .bar{height:61px}
   .turnbox{padding:6px 8px}.acts{flex-wrap:wrap;gap:4px 8px;height:84px;align-content:flex-start}.tips,.tips:empty{display:flex;flex:0 0 100%;max-width:none;height:38px;max-height:38px;align-content:center}.btns{height:42px;max-width:100%}.btns.fixend{max-width:calc(100% - 96px)}
-  .dock{gap:4px;padding:4px 4px calc(4px + env(safe-area-inset-bottom))}.dock button{flex-direction:column;gap:0;height:50px;font-size:13px;line-height:18px}.dock .ico2{font-size:17px;line-height:20px}.dock .num,.dock .tab-new{position:absolute;top:2px;right:4px}
+  .dock{grid-template-columns:repeat(5,auto);gap:4px;padding:4px 4px calc(4px + env(safe-area-inset-bottom))}.dock button{flex-direction:column;gap:0;height:50px;font-size:13px;line-height:18px}.dock .ico2{font-size:17px;line-height:20px}.dock .num,.dock .tab-new{position:absolute;top:2px;right:4px}
   .game .talk .lines{max-height:19vh}.minec img{height:120px}.stamp{padding:2px 6px;border-width:2px;font-size:15px}.sheet[data-t=map]{width:100%}
 .phase{flex:1;flex-direction:column;align-items:flex-start;gap:3px}.bar .turn{line-height:18px;max-width:100%}.rounds{gap:1px;width:0;min-width:100%}.rounds i{font-size:12px;line-height:18px}
   /* iPhone 點進小於 16px 的輸入框會自動放大整頁，手機上固定 16px */

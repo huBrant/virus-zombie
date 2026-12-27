@@ -3,7 +3,7 @@ const D = window.DATA, $ = s => document.querySelector(s);
 const sock = io();
 let S = null, U = null, rooms = [], gameSel = null, backAt = '', mode = null, sel = null, place = null, placeLv = null, // place 是手動切換去看的房間，null 表示跟著目前輪到的人；placeLv 是那時的大小，null 表示照平常的大小
    got = 0, tapAt = null, // tapAt 上次點地圖的螢幕位置
-  tab = null; // 遊戲中下方橫列打開的資訊：items 物品、task 任務、map 地圖、people 遊戲玩家、log 遊戲紀錄
+  tab = null; // 遊戲中下方橫列打開的資訊：task 角色與任務、items 物品、map 地圖、people 遊戲玩家、log 遊戲紀錄
 let seen = { game: 0, log: 0, pend: 0, over: 0, turn: '', chat: 0 }, busy = false, loginErr = '';
 const seeGame = () => !!(S && S.game && (S.game.me || S.spec)); // 有遊戲畫面可看：玩家或觀戰者
 const gid = () => `${S.id}:${S.gameNo}`;
@@ -672,7 +672,7 @@ function seek() {
   return out;
 }
 // ---------- 下方橫列：按下後從底部打開對應的資訊，再按一次收起 ----------
-const TABS = [['items', '🎒', '物品'], ['task', '🎯', '任務'], ['map', '🗺️', '地圖'], ['people', '👥', '遊戲玩家'], ['log', '📜', '遊戲紀錄']];
+const TABS = [['task', '🎯', '角色與任務'], ['items', '🎒', '物品'], ['map', '🗺️', '地圖'], ['people', '👥', '遊戲玩家'], ['log', '📜', '遊戲紀錄']];
 function openTab(k) { tab = tab === k ? null : k; render(); const b = $(`.dock [data-t=${k}]`); if (b) b.focus({ preventScroll: true }); }
 function dock() {
   const m = G().me, l = L();
@@ -689,8 +689,8 @@ const TAB = {
     const m = G().me; if (!m) return h('p.muted', {}, '觀戰中看不到玩家的任務和身分。');
     const p = me(), r = D.roles[p.role], n = m.zombie ? m.zUses : m.hUses, lim = r[m.zombie ? 'z' : 'h'][1];
     return [h('div.mecard', {}, h('div.minec', {},
-      btn([img(`mission-${m.mission}`, D.missions[m.mission]), m.done && h('span.stamp', {}, '已完成')], () => zoom([`mission-${m.mission}`]), '', { title: '你的任務' }), btn(img(`role-${p.role}${p.revealed ? '-z' : ''}`, r.name), () => zoom([`role-${p.role}`, `role-${p.role}-z`]), '', { title: '你的角色' })),
-    h('div.meinfo', {}, h('div.me', { class: m.zombie ? 'zz' : 'hh' }, m.king ? '你是喪屍王' : m.zombie ? '你是喪屍' : '你是人類'), h('div', {}, '任務：', h('b', {}, D.missions[m.mission])), h('div', {}, '角色：', h('b', {}, r.name)),
+      btn(img(`role-${p.role}${p.revealed ? '-z' : ''}`, r.name), () => zoom([`role-${p.role}`, `role-${p.role}-z`]), '', { title: '你的角色' }), btn([img(`mission-${m.mission}`, D.missions[m.mission]), m.done && h('span.stamp', {}, '已完成')], () => zoom([`mission-${m.mission}`]), '', { title: '你的任務' })),
+    h('div.meinfo', {}, h('div.me', { class: m.zombie ? 'zz' : 'hh' }, m.king ? '你是喪屍王' : m.zombie ? '你是喪屍' : '你是人類'), h('div', {}, '角色：', h('b', {}, r.name)), h('div', {}, '任務：', h('b', {}, D.missions[m.mission])),
       m.zombie && !m.king && h('p.muted', {}, '你是喪屍，任務作廢。'), !m.zombie && where() && h('p', {}, where() + '。'),
       lim > 0 && lim < 9 && (!m.zombie || p.revealed) && h('div.muted', {}, `${r[m.zombie ? 'z' : 'h'][0]}剩 ${n} 次`), h('div.row', {}, m.slayer && !m.zombie && h('span.tag.g', {}, '已打死過喪屍'), m.cages > 0 && !m.zombie && h('span.tag.g', {}, '已用捕獸夾困住過喪屍'), m.lab > 0 && !m.zombie && h('span.tag.g', {}, `實驗室停留 ${m.lab}／5 回合`)))), homesTable()];
   },
