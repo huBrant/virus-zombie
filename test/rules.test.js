@@ -204,7 +204,7 @@ test('一定要載人：附近沒人不能宣告；全是喪屍就失敗、現�
   for (const [m, key, wrong, exit] of [[3, 'silver', 'gold', 'garage'], [6, 'gold', 'silver', 'heli']]) {
     const g = setup(), a = g.P.a, cell = M.exits[exit].cells[0], near = M.neighbors(cell); a.mission = m; a.pos = cell;
     g.give('a', wrong, 'circle'); assert.equal(g.legal(a).mission, null, '另一把鑰匙不行'); const [k] = g.give('a', key);
-    assert.ok(g.legal(a).mission.no, '4 步內沒有人'); assert.throws(() => g.act('a', { type: 'mission' }), /一定要載人/); assert.equal(a.acted, false, '不會用掉行動');
+    assert.ok(g.legal(a).mission.no, '4 步內沒有人'); assert.throws(() => g.act('a', { type: 'mission' }), /還沒現身的玩家/); assert.equal(a.acted, false, '不會用掉行動');
     // 躲著的喪屍也算角色牌是人類面的人，宣告後才知道
     g.P.c.pos = near[0]; assert.deepEqual(g.legal(a).mission.riders, ['c']); assert.ok(!JSON.stringify(g.legal(a).mission).includes('zombie'));
     g.act('a', { type: 'mission' }); assert.ok(!g.over && g.P.c.revealed && a.acted); assert.ok(a.hand.some(c => c.id === k), '鑰匙留著'); assert.equal(g.legal(a).max, 6, '沒走過就還能走');

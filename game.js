@@ -392,7 +392,7 @@ class Game {
     if (!m.need || !m.need.every(has) || !m.exits.some(near)) return null;
     if (!m.ride || !E) return E;
     const riders = this.riders(p).map(o => o.id); // 沒有人可以載時不能宣告，no 是給畫面顯示的原因
-    return riders.length ? { label: m.ride, riders } : { no: '一定要載人：4 步以內要有還沒現身的其他玩家，才能逃出' };
+    return riders.length ? { label: m.ride, riders } : { no: '4 步以內要有還沒現身的玩家，才能逃出' };
   }
 
   // ---------- 玩家指令 ----------
@@ -533,7 +533,7 @@ class Game {
     if (c.k !== 'virus') { p.hand.push(c); this.tell(p, `你拿到「${CARDS[c.k][0]}」`, { card: c.k }); return; }
     if (this.human(p) && this.has(p, 'antidote'))
       return this.ask(p, 'antidote', { why: '你抽到了病毒' }, { use: true }, r => { this.gainVirus(p, c, null, !!r.use); done(); });
-    if (p.zombie) this.tell(p, '你拿到「病毒」，隔 1 輪後可以在交易時傳給別人', { card: 'virus' });
+    if (p.zombie) this.tell(p, '你拿到「病毒」，隔 1 輪後可以交易給別人', { card: 'virus' });
     this.gainVirus(p, c, null, false); done();
   }
 

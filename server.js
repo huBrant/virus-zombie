@@ -72,7 +72,7 @@ class Room {
   constructor(id, game, defName) { Object.assign(this, { id, kind: game, defName, chatId: 1, gameNo: 0 }); this.reset(); }
   reset() {
     for (const m of [...this.members || [], ...this.specs || []]) if (m.sock) out(m);
-    Object.assign(this, { name: this.defName, members: [], specs: [], watchOpen: false, host: null, pw: null, capacity: this.kind.max, turnSec: 180, game: null, chat: [], key: '', turnKey: '', deadline: 0, left: 0, scored: false, voice: new Map() });
+    Object.assign(this, { name: this.defName, members: [], specs: [], watchOpen: false, host: null, pw: null, capacity: this.kind.max, turnSec: 180, game: null, chat: [], talk: [], key: '', turnKey: '', deadline: 0, left: 0, scored: false, voice: new Map() });
   }
   get playing() { return !!this.game && !this.game.over; }
   get stage() { return !this.members.length ? 'empty' : this.playing ? 'game' : this.game ? 'over' : 'waiting'; }
@@ -116,7 +116,8 @@ class Room {
     const o = this.members.find(m => !m.bot && m.sock);
     if (o) { this.host = o.id; this.say('', `房主轉移給 ${o.name}`, 1); } else if (!h) this.host = (this.members.find(m => !m.bot) || {}).id || null;
   }
-  say(name, text, sys) { this.chat.push({ id: this.chatId++, name, text, sys }); if (this.chat.length > 200) this.chat.shift(); }
+  // 兩個互不相通的頻道：chat 是等待房間的「房間聊天」，talk 是遊戲畫面的公開發言（每場重新開始）。系統訊息照當下是不是在遊戲中決定
+  say(name, text, sys, inGame = this.playing) { const a = inGame ? this.talk : this.chat; a.push({ id: this.chatId++, name, text, sys }); if (a.length > 200) a.shift(); }
   start() {
     if (this.game && !this.game.over) throw new RuleError('遊戲已經開始');
     if (this.members.length < this.kind.min) fail(`至少要 ${this.kind.min} 人（可以加入 AI 玩家）`);
@@ -126,7 +127,7 @@ class Room {
     }
     this.game = new Game(this.members, rng);
     this.voice.clear(); // 等待房間的語音到此結束，遊戲中要說話再開麥克風
-    this.gameNo++; this.scored = false; this.key = ''; this.idleAt = 0;
+    this.gameNo++; this.talk = []; this.scored = false; this.key = ''; this.idleAt = 0;
     for (const m of this.members) m.proxy = false;
   }
   // 時限：回合中等別人回應時，回合的時間會暫停
@@ -215,7 +216,7 @@ class Room {
       left: this.deadline ? Math.max(0, this.deadline - Date.now()) : null,
       watchOpen: this.watchOpen, spec: !!m.spec, watchers: this.specs.map(x => ({ id: x.id, name: x.name, on: !!x.sock })),
       voice: { ice: ICE, speakers: [...this.voice].map(([id, vid]) => ({ id, vid, name: this.voicer(id).name })) }, // push 會先清掉不在線的人
-      chat: this.chat.slice(-100), proxy: !!m.proxy, game,
+      chat: this.chat.slice(-100), talk: this.talk.slice(-100), proxy: !!m.proxy, game,
     };
   }
 }
@@ -352,7 +353,7 @@ io.on('connection', sock => {
   on('start', () => { const { r } = host(); r.start(); r.push(); });
   on('act', d => { const { r, m } = seated(); if (!r.game) fail('遊戲還沒開始'); if (m.proxy) fail('電腦代打中，請先取消代打'); r.game.act(m.id, d); r.push(); });
   on('respond', d => { const { r, m } = seated(); if (!r.game) fail('遊戲還沒開始'); if (m.proxy) fail('電腦代打中，請先取消代打'); r.game.respond(m.id, d.id, d.r); r.push(); });
-  on('chat', d => { const { r, m } = here(); if (m.spec && r.playing) fail('觀戰中不能發言'); const t = String(d.text || '').trim().slice(0, 200); if (t) { r.say(me, t); r.push(); } });
+  on('chat', d => { const { r, m } = here(); if (m.spec && r.playing) fail('觀戰中不能發言'); const t = String(d.text || '').trim().slice(0, 200); if (t) { r.say(me, t, 0, r.playing || (!!r.game && d.game === true)); r.push(); } });
   // 語音：等待房間、遊戲中、遊戲結束後都能開／關麥克風。聲音在玩家之間直接傳，這裡只轉送連線協調訊息
   on('voice', d => {
     const { r, m } = here(), want = !!d.on;

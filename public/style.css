@@ -131,7 +131,7 @@ body.photo,.dlg.wood{--wood:#5a3a22;--cream:#fbf2df;--cream2:#f1dfbd;--lamp:#e0a
 /* 遊戲：整個畫面剛好一頁，中間的地圖用掉剩下的全部空間 */
 .game{height:100vh;height:100dvh;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;overflow:hidden}.game .topbar,.game .bar{position:relative;top:0}
 .stage{position:relative;min-height:0;display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr)}
-.turnbox{grid-row:1;padding:8px 12px;background:rgba(var(--shade),.55);border-bottom:1px solid var(--line)}.turnbox.mine{box-shadow:inset 0 2px var(--amber)}.turnbox:has(>.acts:empty){display:none}.mapp{grid-row:2}.game .talk{grid-row:3}
+.turnbox{grid-row:1;padding:8px 12px;background:rgba(var(--shade),.55);border-bottom:1px solid var(--line)}.turnbox.mine{box-shadow:inset 0 2px var(--amber)}.mapp{grid-row:2}.game .talk{grid-row:3}
 .mapp{position:relative;min-width:0;min-height:0;overflow:hidden}
 /* 下方橫列與打開的資訊 */
 .dock{position:relative;z-index:7;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:var(--deep);border-top:1px solid var(--line)}
@@ -175,8 +175,11 @@ svg .glow{pointer-events:none}svg .glow.cur circle{animation:pulse 1.4s ease-in-
 @keyframes pulse{50%{opacity:.45}}
 @media (prefers-reduced-motion:reduce){svg .glow.cur circle{animation:none}.toast{animation:none!important}}
 .tr-move,.tr-to,.tr-at{fill:none;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}.tr-move{stroke:#d9730d}.tr-to{stroke:#c02a1a}.tr-at{stroke:#d9730d;stroke-dasharray:14 13}.d-cur{fill:#ffb020;stroke:var(--ink);stroke-width:14;pointer-events:none}
-/* 行動按鈕：在回合列下面排成一行，放不下才折行，不蓋住地圖 */
-.acts{display:flex;gap:6px 10px;flex-wrap:wrap;align-items:center;font-size:14px}
+/* 行動按鈕：在回合列下面，高度固定（沒有內容也留著），地圖的大小和位置才不會變。按鈕放不下就左右滑，邊緣變淡表示還有 */
+.acts{display:flex;gap:10px;align-items:center;height:42px;font-size:14px}
+.tips{display:flex;flex-wrap:wrap;gap:0 12px;align-items:center;flex:0 1 auto;max-width:50%;max-height:42px;overflow:hidden auto;scrollbar-width:none}.tips:empty,.btns:empty{display:none}
+.btns{display:flex;gap:8px;flex:0 1 auto;min-width:0;height:100%;align-items:center;overflow:auto hidden;scrollbar-width:none;--l:0px;--r:0px;-webkit-mask-image:linear-gradient(90deg,transparent,#000 var(--l),#000 calc(100% - var(--r)),transparent);mask-image:linear-gradient(90deg,transparent,#000 var(--l),#000 calc(100% - var(--r)),transparent)}.btns.more{--r:36px}.btns.less{--l:36px}
+.acts button{flex:none;white-space:nowrap}
 .acts .steps{display:flex;flex-wrap:wrap;gap:0 12px;line-height:20px}.acts .steps b{color:var(--green)}
 .acts .hint{font-weight:700;line-height:20px}.acts .warn{color:#fcd34d;font-size:12.5px;line-height:18px}.acts .back{border-style:dashed}
 .acts button{transition:opacity .15s .12s}.wait .acts button{opacity:.5}
@@ -188,6 +191,8 @@ svg .glow{pointer-events:none}svg .glow.cur circle{animation:pulse 1.4s ease-in-
 .game .talk .lines div{margin:2px 0}.game .talk .lines b{color:#ffd75a}.game .talk .lines .sys{color:#e9eef0;text-align:left}
 .game .talk .new-bar{position:static;border-radius:0}.game .voice-live{position:static;order:-1;border-radius:0 10px 0 0}.game .shut .lines{display:none}
 .game .say{margin:0}.game .say .mute{flex:1;margin:0}.say .flip,.t-zombie .say .flip{position:relative;flex:none;width:44px;padding:0;background:var(--paper);border-color:var(--line);color:var(--text)}.flip .tab-new{position:absolute;top:-7px;right:-4px}
+/* 寬螢幕：地圖左右本來就有空白，聊天放在左下的空白處，地圖才能用到整個高度 */
+@media (min-width:1100px){.mapp{grid-row:2/4}.game .talk{position:absolute;left:0;bottom:0;width:clamp(340px,26vw,400px);border-right:1px solid var(--line);border-radius:0 10px 0 0}.game .say input{min-width:0}}
 
 /* 遊戲：玩家小框 */
 .pl{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:14px 8px;padding-top:6px}
@@ -249,7 +254,7 @@ svg .glow{pointer-events:none}svg .glow.cur circle{animation:pulse 1.4s ease-in-
   .host-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%}.host-tools button{min-width:0;white-space:nowrap;padding-left:4px;padding-right:4px}
   .chatp{position:static;height:665px;min-height:0}
   .bar{height:61px}
-  .turnbox{padding:6px 8px}.acts .steps,.acts .warn{flex:1 1 100%}
+  .turnbox{padding:6px 8px}.acts{flex-wrap:wrap;gap:4px 8px;height:84px;align-content:flex-start}.tips,.tips:empty{display:flex;flex:0 0 100%;max-width:none;height:38px;max-height:38px;align-content:center}.btns{height:42px;max-width:100%}.btns:not(:last-child){max-width:calc(100% - 96px)}
   .dock{gap:4px;padding:4px 4px calc(4px + env(safe-area-inset-bottom))}.dock button{flex-direction:column;gap:0;height:50px;font-size:13px;line-height:18px}.dock .ico2{font-size:17px;line-height:20px}.dock .num,.dock .tab-new{position:absolute;top:2px;right:4px}
   .game .talk .lines{max-height:19vh}.minec img{height:120px}.where{flex-direction:column}.where .mini{width:100%;max-height:40vh}
 .phase{flex-direction:column;align-items:flex-start;gap:3px}.bar .turn{line-height:18px;max-width:100%}.rounds i{line-height:18px}

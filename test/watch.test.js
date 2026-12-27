@@ -42,7 +42,11 @@ test('觀戰：開放、上鎖、看不到秘密、不能操作、換座位、�
   assert.ok(X.state.spec && !g.me && !g.pending); assert.ok(g.logs.every(l => l.kind !== 'private'));
   assert.ok(!/"(zombie|mission|hand|know|infectedBy)"/.test(JSON.stringify(g.players)));
   for (const [e, d] of [['act', { type: 'end' }], ['respond', { id: 1, r: {} }], ['proxy', { on: true }]]) assert.match((await X.ask(e, d)).error, /觀戰/);
-  assert.match((await X.ask('chat', { text: '他是喪屍' })).error, /不能發言/); assert.match((await X.ask('spectate', { on: false })).error, /進行中/);
+  assert.match((await X.ask('chat', { text: '他是喪屍' })).error, /不能發言/);
+  // 房間聊天和遊戲中的公開發言互不相通
+  const has = (s, k, t) => s.state[k].some(x => x.text === t);
+  assert.ok(has(A, 'chat', '嗨') && !has(A, 'talk', '嗨'), '等待房間的話不會帶進遊戲');
+  await A.ask('chat', { text: '遊戲中' }); await wait(() => has(C, 'talk', '遊戲中')); assert.ok(!has(C, 'chat', '遊戲中'), '遊戲中的話不會回到房間聊天'); assert.match((await X.ask('spectate', { on: false })).error, /進行中/);
   assert.equal(room.members.length, 4);
   // 遊戲中房主只能移除觀戰者；觀戰者可以隨時離開、登出，斷線一陣子會移出
   const id = n => [...room.members, ...room.specs].find(m => m.name === n).id;
@@ -50,6 +54,11 @@ test('觀戰：開放、上鎖、看不到秘密、不能操作、換座位、�
   await X.ask('join', { room: R, password: 'k' }); assert.ok((await X.ask('leave')).ok); assert.equal(room.specs.length, 0);
   await X.ask('join', { room: R, password: 'k' }); assert.ok((await X.ask('logout')).ok); assert.equal(room.specs.length, 0);
   await B.ask('join', { room: R, password: 'k' }); B.disconnect(); await wait(() => room.specs.length === 0);
+  // 結束後：還在遊戲畫面說的話留在遊戲頻道，回到房間說的話在房間聊天；下一場的公開發言重新開始
+  room.game.over = { winner: 'human', reason: '', rows: [] }; room.push();
+  await A.ask('chat', { text: '結算', game: true }); await A.ask('chat', { text: '房間' }); await wait(() => has(C, 'talk', '結算') && has(C, 'chat', '房間'));
+  assert.ok(!has(C, 'chat', '結算') && !has(C, 'talk', '房間'));
+  assert.ok((await A.ask('start')).ok); await wait(() => !C.state.game.over); assert.ok(!has(C, 'talk', '遊戲中') && !has(C, 'talk', '結算') && has(C, 'chat', '房間'));
   // 結束後：座位滿時把房主轉移給觀戰者會互換座位；玩家都走了由觀戰者接手
   room.game.over = { winner: 'human', reason: '', rows: [] }; room.push();
   const Y = await make('戊'); assert.ok((await Y.ask('join', { room: R, password: 'k' })).ok);
