@@ -73,7 +73,7 @@ const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 const step = (a, d) => { const x = cells[a]; return at(x.f, x.c + DIRS[d][0], x.r + DIRS[d][1]); };
 // 兩個同樓層相鄰格是否相通（牆擋住、被鐵鍊封住的門也擋住）。roped：被封住的門，可以有好幾扇
 function open(a, b, roped) {
-  if (cells[a].room === cells[b].room) return true;
+  if (cells[a].room === cells[b].room) return isLift(a) === isLift(b) || cells[a].r === cells[b].r; // 電梯只有右邊是開口（左邊就是外牆），上下兩面是牆
   const d = doorOf.get(a + '-' + b);
   return d !== undefined && !(roped && roped.includes(d));
 }
@@ -93,8 +93,14 @@ function lineDist(a, b, roped) {
   while (x !== b) { const y = step(x, d); if (!open(x, y, roped)) return Infinity; x = y; n++; }
   return n;
 }
-// 走路可達範圍。stop：走進去就要停下的格子（狗便便）
-function reach(from, max, { roped, stop } = {}) {
+// 電梯可以走進去停下，但走進去的那個回合不能再走出來。本來就站在電梯裡的人可以走出來
+const leave = (a, b) => isLift(a) && !isLift(b);
+// 能一步走到 a 的相鄰格子（從終點往回算步數用），不穿過電梯。終點就在電梯裡時，那座電梯要能走進去
+const into = (a, roped, open) => neighbors(a, roped).filter(b => !leave(a, b) || open.has(cells[a].f));
+const openLifts = goals => new Set(goals.filter(isLift).map(c => cells[c].f));
+// 走路可達範圍，不穿過電梯。stop：走進去就要停下的格子（狗便便）。boxed：這回合才走進電梯，不能走出來
+function reach(from, max, { roped, stop, boxed } = {}) {
+  const free = isLift(from) && !boxed ? cells[from].f : -1;
   const best = new Map([[from, { d: 0 }]]);
   let q = [from];
   for (let n = 1; n <= max && q.length; n++) {
@@ -102,7 +108,7 @@ function reach(from, max, { roped, stop } = {}) {
     for (const a of q) {
       if (a !== from && stop && stop.has(a)) continue;
       const go = b => { if (!best.has(b)) { best.set(b, { d: n }); nq.push(b); } };
-      for (const b of neighbors(a, roped)) go(b);
+      for (const b of neighbors(a, roped)) if (!leave(a, b) || cells[a].f === free) go(b);
       if (stairTo.has(a)) go(stairTo.get(a));
     }
     q = nq;
@@ -112,10 +118,11 @@ function reach(from, max, { roped, stop } = {}) {
 // 從每一格走到最近目標的步數（一次算完）
 function distances(goals, roped) {
   const D = new Map(goals.map(g => [g, 0]));
+  const lift = openLifts(goals);
   let q = [...D.keys()];
   while (q.length) {
     const nq = [];
-    for (const a of q) for (const b of stairTo.has(a) ? [...neighbors(a, roped), stairTo.get(a)] : neighbors(a, roped))
+    for (const a of q) for (const b of stairTo.has(a) ? [...into(a, roped, lift), stairTo.get(a)] : into(a, roped, lift))
       if (!D.has(b)) { D.set(b, D.get(a) + 1); nq.push(b); }
     q = nq;
   }
@@ -123,7 +130,7 @@ function distances(goals, roped) {
 }
 const nearExit = (cell, key, roped) => exits[key].cells.some(c => c === cell || adjacent(cell, c, roped));
 
-// 電梯：每層樓同一個位置，占 4 格。平常和一般的格子一樣可以走，用電梯磁扣才能搭
+// 電梯：每層樓同一個位置，占 4 格，只有右邊是開口（見 open）。走進去的那個回合不能再走出來（見 leave）；要用電梯磁扣才能搭
 const lifts = FLOORS.map((F, f) => [[0, 3], [1, 3], [0, 4], [1, 4]].map(([c, r]) => at(f, c, r)));
 const isLift = c => lifts[cells[c].f].includes(c);
-module.exports = { lifts, isLift, FLOORS, cells, at, doors, doorOf, stairs, stairTo, spots, starts, exits, open, neighbors, adjacent, lineDist, reach, distances, step, nearExit };
+module.exports = { lifts, isLift, FLOORS, cells, at, doors, doorOf, stairs, stairTo, spots, starts, exits, open, neighbors, adjacent, lineDist, reach, distances, step, nearExit, leave, into, openLifts };

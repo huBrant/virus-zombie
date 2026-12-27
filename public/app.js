@@ -222,18 +222,19 @@ const FBOX = D.floors.map((F, f) => [ORG[f][0] - 14, ORG[f][1] - 14, F.w * C + 2
 const ALL = (() => { const r = Math.max(...FBOX.map(b => b[0] + b[2])), d = Math.max(...FBOX.map(b => b[1] + b[3])); return [112, 130, r - 102, d - 120]; })(); // 全部樓層，上面多留一行放樓層名稱
 const roomOf = c => ROOMS.find(r => r.name === D.cells[c].room);
 const STAIR = new Map(D.stairs.flatMap(([, a, b]) => [[a, b], [b, a]])); // 樓梯格 → 另一頭
+const LIFT = new Set(D.lifts.flat()); // 電梯只有右邊是開口；可以走進去，但這回合不能再走出來
 const EXIT = Object.values(D.exits); // 逃生出口只能逃出，不通往別的樓層
 const up = c => (D.cells[STAIR.get(c)].f < D.cells[c].f ? '↑' : '↓'); // 樓層由上往下編號
 const at = c => `${D.cells[c].room}（${D.floors[D.cells[c].f].name}）`;
 // 相通的房間：門或樓梯。[自己這側的格子, 對面的格子, 是不是樓梯]
 const LINKS = [...D.doors.flatMap(d => d.edges.map(e => [...e, false])), ...D.stairs.map(([, a, b]) => [a, b, true])].flatMap(([a, b, z]) => [[a, b, z], [b, a, z]]);
 // 走路：相鄰的格子（同房間、沒被封住的門、樓梯），用來畫走過去的路線和找最近的站位
-const NB = D.cells.map((q, c) => D.cells.flatMap((o, d) => (o.room === q.room && Math.abs(o.c - q.c) + Math.abs(o.r - q.r) === 1 ? [d] : [])));
+const NB = D.cells.map((q, c) => D.cells.flatMap((o, d) => (o.room === q.room && Math.abs(o.c - q.c) + Math.abs(o.r - q.r) === 1 && (LIFT.has(c) === LIFT.has(d) || o.r === q.r) ? [d] : [])));
 const GATES = D.doors.flatMap(d => d.edges.flatMap(([a, b]) => [[a, b, d.id], [b, a, d.id]]));
 const beside = c => [...NB[c], ...GATES.filter(([a, , id]) => a === c && !G().roped.includes(id)).map(x => x[1])];
 function route(from, to) {
   const prev = new Map([[from, null]]);
-  for (const c of prev.keys()) { if (c === to) break; for (const n of [...beside(c), ...(STAIR.has(c) ? [STAIR.get(c)] : [])]) if (!prev.has(n)) prev.set(n, c); }
+  for (const c of prev.keys()) { if (c === to) break; for (const n of [...beside(c), ...(STAIR.has(c) ? [STAIR.get(c)] : [])]) if (!prev.has(n) && !(LIFT.has(c) && !LIFT.has(n) && !(LIFT.has(from) && D.cells[c].f === D.cells[from].f))) prev.set(n, c); }
   if (!prev.has(to)) return [from, to];
   const p = []; for (let c = to; c !== null; c = prev.get(c)) p.unshift(c);
   return p;
@@ -350,8 +351,8 @@ function mapCtl(lv, room, can, gold) {
 }
 // 地圖切到別的地方時才出現的「回到」按鈕，和點到電梯、出口時的說明
 function mapNote() {
-  const { lv, room } = look(), home = roomOf(follow()), lift = sel !== null && D.lifts.flat().includes(sel), exit = sel !== null && EXIT.find(e => e.cells.includes(sel));
-  return [(lift || exit) && h('span.warn', {}, lift ? '電梯：要用電梯磁扣' : `出口（${exit.name}）：只能逃出`),
+  const { lv, room } = look(), home = roomOf(follow()), lift = sel !== null && LIFT.has(sel), exit = sel !== null && EXIT.find(e => e.cells.includes(sel));
+  return [(lift || exit) && h('span.warn', {}, lift ? (L() && L().moves.includes(sel) && !(LIFT.has(me().pos) && D.cells[sel].f === D.cells[me().pos].f) ? '⚠ 走進電梯後，這回合不能再走出來' : '電梯：要用電梯磁扣才能搭') : `出口（${exit.name}）：只能逃出`),
     lv !== 'all' && (lv === 'floor' ? home.f !== room.f : home !== room) && btn(cam === 'me' && canCam() ? '回到我的位置' : '回到輪到的人', () => { place = null; render(); }, 'back')];
 }
 // 這回合（還沒動作就用上一位）的路線：箭頭是走到哪裡，紅線是對誰做事，圓圈是拿取或放置的格子
@@ -400,6 +401,7 @@ function whyNot(c) {
   if (c === from) return '你在這裡';
   if (!l.max) return '這回合不能再走';
   if (who) return `${who.name} 在那裡，不能停`;
+  if (l.boxed && !LIFT.has(c)) return '這回合走進電梯，不能再走出來';
   const n = route(from, c).length - 1;
   if (n === 1 && !beside(from).includes(c) && STAIR.get(from) !== c) return '門被封住';
   return n > l.max ? `太遠，要走 ${n} 步` : '被狗便便擋住';
@@ -489,8 +491,13 @@ function doTrade(t) {
   confirmBox(`和 ${P(t).name} 交易？`, '不管有沒有成交，都會用掉這回合的行動。', '提出交易', () => act({ type: 'trade', target: t }), 'go');
 }
 const chooseTarget = (title, ids, f) => (ids.length === 1 ? f(ids[0]) : pickPlayers(title, ids, f));
-function takeAt(c) {
-  act({ type: 'take', cell: c });
+const takeAt = c => act({ type: 'take', cell: c }), pickAt = c => act({ type: 'pickup', cell: c });
+const pileText = c => `撿牌（${G().piles.find(x => x[0] === c)[1]} 張）`;
+// 拿取：標誌和掉落的牌都是用 1 次行動。同一格兩種都有時先問拿哪一個
+function grabAt(c) {
+  const l = L(), t = l.takes.includes(c);
+  if (!t || !l.piles.includes(c)) return t ? takeAt(c) : pickAt(c);
+  dialog('pick', [h('h2', {}, '拿哪一個？'), h('div.choice', {}, btn('拿標誌', () => { close(); takeAt(c); }), btn(pileText(c), () => { close(); pickAt(c); })), foot(btn('取消', close))]);
 }
 function onMap(cells, text, f) { if (cells.length === 1) return f(cells[0]); setMode({ cells, text, cb: f }); }
 
@@ -514,18 +521,18 @@ function actions() {
   const a = [], z = [], end = btn('結束回合', () => (!m.moved && !m.acted ? confirmBox('直接結束回合？', '你還沒移動，也沒行動。', '結束回合', () => act({ type: 'end' }), 'go') : act({ type: 'end' })), m.acted && !l.moves.length && !l.wait && !l.takes.length ? 'go' : '');
   const lastStep = m.moved && l.max > 0 && ((l.mission && !l.mission.no) || l.bite.length > 0 || Object.keys(l.weapons).length > 0) && h('span.warn', {}, '⚠ 攻擊、咬人或執行任務後，就不能再走');
   // 走到旁邊再接著做：選最近、沒有狗便便的格子
-  const goThen = (label, cells, then, c = 'go') => { const to = cells.filter(x => l.moves.includes(x) && !g.traps.includes(x)).sort((x, y) => l.dist[x] - l.dist[y])[0]; if (to !== undefined) z.push(btn(`${label}（${l.dist[to]} 步，剩 ${l.max - l.dist[to]} 步）`, () => act({ type: 'move', cell: to }, then), c)); };
+  const goThen = (label, cells, then, c = 'go') => { const to = cells.filter(x => l.moves.includes(x) && !g.traps.includes(x)).sort((x, y) => LIFT.has(x) - LIFT.has(y) || l.dist[x] - l.dist[y])[0]; if (to !== undefined) z.push(btn(`${label}（${l.dist[to]} 步，剩 ${l.max - l.dist[to]} 步）`, () => act({ type: 'move', cell: to }, then), c)); };
   const hid = !me().revealed, grab = hid && !m.acted;
   if (sel !== null) {
     const who = g.players.find(p => p.pos === sel);
     if (l.moves.includes(sel)) z.push(btn(`走過去（${l.dist[sel]} 步，${g.traps.includes(sel) ? '會踩到狗便便' : `剩 ${l.max - l.dist[sel]} 步`}）`, () => act({ type: 'move', cell: +sel }), 'go'));
     if (STAIR.has(sel)) stairBtn(sel, z);
     const c = sel, isPile = g.piles.some(x => x[0] === c);
-    if (l.takes.includes(c)) z.push(btn('拿標誌', () => takeAt(c), 'go')); else if (grab && g.markers.includes(c)) goThen('走過去拿標誌', [c, ...beside(c)], () => L() && L().takes.includes(c) && takeAt(c));
-    if (l.piles.includes(c)) z.push(btn('撿牌', () => act({ type: 'pickup', cell: c }), 'go')); else if (grab && isPile) goThen('走過去撿牌', [c, ...beside(c)], () => L() && L().piles.includes(c) && act({ type: 'pickup', cell: c }));
+    if (l.takes.includes(c)) z.push(btn('拿標誌', () => takeAt(c), 'go')); else if (grab && !l.bare && g.markers.includes(c)) goThen('走過去拿標誌', [c, ...beside(c)], () => L() && L().takes.includes(c) && takeAt(c));
+    if (l.piles.includes(c)) z.push(btn(pileText(c), () => pickAt(c), 'go')); else if (grab && isPile) goThen('走過去' + pileText(c), [c, ...beside(c)], () => L() && L().piles.includes(c) && pickAt(c));
     if (who && who.id !== S.you) {
       if (Object.values(l.weapons).some(t => t.includes(who.id))) z.push(btn(`攻擊 ${who.name}`, () => doAttack([who.id]), 'bad'));
-      if (l.trade.includes(who.id)) z.push(btn(`和 ${who.name} 交易`, () => doTrade(who.id), 'go')); else if (hid && !m.acted && !who.revealed && m.hand.length && !me().now.lock && !who.next.lock) goThen(`走過去和 ${who.name} 交易`, beside(c), () => L() && L().trade.includes(who.id) && doTrade(who.id));
+      if (l.trade.includes(who.id)) z.push(btn(`和 ${who.name} 交易`, () => doTrade(who.id), 'go')); else if (hid && !m.acted && !who.revealed && m.hand.some(c => c.k !== 'virus' || g.round >= c.got + 2) && !me().now.lock && !who.next.lock) goThen(`走過去和 ${who.name} 交易`, beside(c), () => L() && L().trade.includes(who.id) && doTrade(who.id));
       if (l.bite.includes(who.id)) z.push(btn(`咬 ${who.name}`, () => act({ type: 'bite', target: who.id }), 'bad')); else if (!hid && !m.acted && !who.revealed) goThen(`走過去咬 ${who.name}`, beside(c), () => L() && L().bite.includes(who.id) && act({ type: 'bite', target: who.id }), 'bad');
     }
     if (z.length) return [h('span.hint', {}, `${D.cells[sel].room}${l.moves.includes(sel) && !g.traps.includes(sel) ? '：再點一次走過去' : ''}`), lastStep, ...z, btn('取消', () => { sel = null; render(); })];
@@ -535,8 +542,8 @@ function actions() {
   if (l.mission && l.mission.no) a.push(h('span.warn', {}, l.mission.no));
   else if (l.mission && l.mission.riders) a.push(btn(l.mission.label, () => confirmBox(l.mission.label + '？', `4 步以內還沒現身的人：${l.mission.riders.map(id => P(id).name).join('、')}。其中有人類就逃出成功；都是喪屍就失敗，他們會現身，你的鑰匙留著。`, '宣告逃出', () => act({ type: 'mission' }), 'go'), 'go'));
   else if (l.mission) a.push(btn(l.mission.label, () => act({ type: 'mission' }), 'go'));
-  if (l.takes.length) a.push(btn('拿標誌', () => onMap(l.takes, '點要拿的標誌', takeAt)));
-  if (l.piles.length) a.push(btn('撿牌', () => onMap(l.piles, '點要撿的牌', c => act({ type: 'pickup', cell: c }))));
+  const grabs = [...new Set([...l.takes, ...l.piles])];
+  if (grabs.length) a.push(btn('拿取', () => onMap(grabs, `點要拿的${!l.piles.length ? '標誌' : l.takes.length ? '標誌或牌' : '牌'}`, grabAt)));
   if (l.trade.length) a.push(btn('交易', () => chooseTarget('和誰交易？', l.trade, doTrade)));
   if (Object.keys(l.weapons).length) a.push(btn('攻擊', () => doAttack()));
   if (l.bite.length) a.push(btn(m.bites ? '再咬 1 次' : '咬人', () => { const go = t => act({ type: 'bite', target: t }); pickPlayers(me().revealed ? '咬誰？' : '咬誰？（咬了就會現身）', l.bite, go); }, 'bad'));
@@ -544,7 +551,7 @@ function actions() {
   if (l.ability) { const r = D.roles[me().role][m.zombie ? 'z' : 'h']; a.push(btn(`能力：${r[0]}`, () => useIt(l.ability, r[0], { type: 'ability' }), '', { title: r[2] })); }
   for (const d of l.unrope || []) a.push(btn(l.unrope.length > 1 ? `拆除鐵鍊（${D.doors[d].name}）` : '拆除鐵鍊', () => act({ type: 'unrope', door: d })));
   if (l.flip) a.push(btn('現身', () => confirmBox('要現身嗎？', '可以用喪屍能力，但不能再拿取和交易，手牌只剩能量飲料能用，任務物品會掉在腳下。' + (m.king ? '也不能再用翻牌轉化和交流轉化。' : '') + '現身後不能反悔。', '現身', () => act({ type: 'reveal' }))));
-  return [no || h('span.steps', {}, h('b', {}, l.halt === 'trap' ? '踩到狗便便，不能再走' : l.halt ? '行動後不能再走' : l.max ? `還能走 ${l.max} 步` : l.used ? '步數走完了' : '這回合不能移動'), !l.moves.length && l.max > 0 && !l.wait && h('span', {}, '旁邊沒有空格'), h('span', {}, `${m.acted ? '已經行動過' : '還能行動 1 次'}${l.extra ? '（拿標誌多抽 1 張）' : ''}`)), lastStep, ...a,
+  return [no || h('span.steps', {}, h('b', {}, l.halt === 'trap' ? '踩到狗便便，不能再走' : l.halt ? '行動後不能再走' : l.max ? (l.boxed ? '在電梯裡，下回合才能走出來' : `還能走 ${l.max} 步`) : l.used ? '步數走完了' : '這回合不能移動'), !l.moves.length && l.max > 0 && !l.wait && h('span', {}, '旁邊沒有空格'), h('span', {}, `${m.acted ? '已經行動過' : '還能行動 1 次'}${l.extra ? '（拿標誌多抽 1 張）' : ''}`)), lastStep, ...a,
     back, end];
 }
 // 固定物品在哪些房間：where 是一句話，homesTable 是全部的表，自己任務要找的排在最上面、標成金色

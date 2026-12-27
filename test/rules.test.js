@@ -125,7 +125,7 @@ test('交易傳病毒：不能退回、隔 1 輪才能再傳、2 分', () => {
   g.ok('c'); assert.ok(!g.P.d.zombie, '兩邊都確認才生效'); g.ok('d');
   assert.ok(g.P.d.zombie && !g.P.d.revealed); assert.deepEqual(g.P.d.hand.map(c => c.k), ['virus']);
   assert.equal(g.P.c.hand.length, 1); assert.equal(g.P.c.know.d, 'zombie'); assert.ok(!g.view('a').logs.some(l => /病毒/.test(l.text)));
-  g.turn('d'); g.ask2('d', 'c'); assert.throws(() => g.say('d', { put: v }), /第 7 輪/);
+  g.give('d', 'knife'); g.turn('d'); g.ask2('d', 'c'); assert.throws(() => g.say('d', { put: v }), /第 7 輪/);
 });
 test('交易：先問對方，不同意或取消都不換牌；牌放上去對方才看得到', () => {
   const g = setup(), tips = id => g.view(id).logs.filter(l => l.tip).map(l => l.tip); g.turn('b'); const [k, w] = g.give('b', 'knife', 'web'), [m] = g.give('a', 'medkit');
@@ -150,6 +150,21 @@ test('交易：換了牌要重新確認，看到舊內容的確認無效；提�
   g.say('b', { put: k }); g.ok('b'); g.say('a', { put: m }); assert.ok(!g.view('b').pending.data.ok, '對方換牌後要重新確認');
   g.ok('b'); g.say('b', { ok: false }); g.ok('a'); assert.ok(g.pending); g.ok('b'); assert.equal(g.pending, null); assert.equal(g.P.a.hand[0].k, 'knife');
 });
+test('交易：手上只有還不能傳的病毒時不能提出，隔 1 輪後就可以', () => {
+  const g = setup(), a = g.P.a; assert.deepEqual(g.legal(a).trade, [], '沒有牌');
+  a.hand.push({ id: 700, k: 'virus', got: g.round }); assert.deepEqual(g.legal(a).trade, []); assert.throws(() => g.act('a', { type: 'trade', target: 'b' })); assert.equal(a.acted, false);
+  g.give('a', 'web'); assert.ok(g.legal(a).trade.includes('b')); a.hand.pop();
+  g.round += 2; assert.ok(g.legal(a).trade.includes('b'));
+});
+
+test('拿取：標誌一定是空的時候不能拿；還有牌或固定物品就可以；掉落的牌不受影響', () => {
+  const g = setup(), a = g.P.a, [c, d] = M.neighbors(a.pos, []); g.markers.clear(); g.markers.set(c, 'item'); g.piles.set(d, [{ id: 701, k: 'web' }]);
+  assert.deepEqual([g.legal(a).takes, g.legal(a).piles], [[c], [d]]);
+  g.itemDeck = []; g.funcDeck = []; assert.deepEqual([g.legal(a).takes, g.legal(a).piles, g.legal(a).bare], [[], [d], true]);
+  g.markers.set(M.at(1, 1, 1), { id: 702, k: 'rope' }); assert.deepEqual(g.legal(a).takes, [c], '固定物品還沒找完，不能洩漏這個是空的');
+  a.acted = true; assert.deepEqual([g.legal(a).takes, g.legal(a).piles], [[], []]); a.acted = false; a.revealed = true; assert.deepEqual([g.legal(a).takes, g.legal(a).piles], [[], []]);
+});
+
 test('交易時間到：沒有病毒就取消，放了病毒就直接完成；別人看不出差別', () => {
   let g = setup(); g.turn('c'); const [k] = g.give('c', 'knife'); g.ask2('c', 'd'); g.say('c', { put: k }); g.timeout();
   assert.equal(g.pending, null); assert.equal(g.P.c.hand.length, 1); assert.ok(!g.over);
@@ -255,12 +270,12 @@ test('明星的粉絲應援：拿 1 個標誌抽 2 張，用掉 1 次行動；�
   g.act('a', { type: 'take', cell: near[0] }); assert.equal(a.hand.length, 2); assert.ok(a.hand.every(c => CARDS[c.k][2] === 'func')); assert.equal(g.funcDeck.length, 6);
   assert.equal(a.acted, true); assert.deepEqual(g.legal(a).takes, []); assert.throws(() => g.act('a', { type: 'take', cell: near[1] }));
 });
-test('粉絲應援：那種牌抽完改抽另一種；全部抽完後，剩下的標誌是空的，拿了還是用掉行動', () => {
+test('粉絲應援：那種牌抽完改抽另一種；全部抽完後，還有固定物品沒找到時仍可以拿，拿到空的也用掉行動', () => {
   const g = setup(), a = g.P.a; a.role = 'locksmith'; g.markers.clear(); const near = M.neighbors(a.pos); for (const c of near) g.markers.set(c, 'func');
   g.funcDeck.length = 1; g.itemDeck = [{ id: 701, k: 'rope' }]; assert.ok(near.length > 1);
   g.act('a', { type: 'ability' }); g.act('a', { type: 'take', cell: near[0] }); assert.equal(a.hand.length, 2); assert.equal(g.markers.size, near.length - 1);
   assert.ok(g.logs.some(l => l.text.includes('抽了 1 張功能卡、1 張物品卡')));
-  g.turn('a'); g.act('a', { type: 'take', cell: near[1] }); assert.equal(a.hand.length, 2); assert.ok(a.acted); assert.equal(g.markers.has(near[1]), false); assert.ok(g.logs.some(l => l.text.includes('裡面沒有牌')));
+  g.markers.set(M.at(1, 1, 1), { id: 702, k: 'hook' }); g.turn('a'); g.act('a', { type: 'take', cell: near[1] }); assert.equal(a.hand.length, 2); assert.ok(a.acted); assert.equal(g.markers.has(near[1]), false); assert.ok(g.logs.some(l => l.text.includes('裡面沒有牌')));
 });
 test('固定物品的標誌：直接拿到那張牌；粉絲應援多抽的那張從物品卡抽，沒有牌就只拿固定物品', () => {
   for (const [use, left, want] of [[false, 1, ['rope']], [true, 1, ['rope', 'medkit']], [true, 0, ['rope']]]) {
@@ -300,7 +315,7 @@ test('武術家格擋：完全擋下咬人，直接變成喪屍的也能擋，�
 });
 test('喪屍上班族的消極：咬傷的人下一回合移動 −3，沒咬傷就沒有', () => {
   for (const [ks, slow] of [[[], 3], [['vest', 'shield'], 0]]) {
-    const g = setup(), d = g.P.d, b = g.P.b; Object.assign(d, { role: 'alchemist', zombie: true }); at(g, 'd', 1, 3); at(g, 'b', 1, 2); g.give('b', ...ks); g.turn('d'); g.dice = [3]; g.act('d', { type: 'bite', target: 'b' }); g.ans(ks.length ? { use: 'shield' } : {});
+    const g = setup(), d = g.P.d, b = g.P.b; Object.assign(d, { role: 'alchemist', zombie: true }); at(g, 'd', 1, 1); at(g, 'b', 1, 2); g.give('b', ...ks); g.turn('d'); g.dice = [3]; g.act('d', { type: 'bite', target: 'b' }); g.ans(ks.length ? { use: 'shield' } : {});
     assert.equal(b.next.slow, slow); assert.equal(b.zombie, false); assert.equal(g.legal(d).ability, null);
   }
 });
@@ -337,7 +352,7 @@ test('科學家：感染時用急救箱調劑解除；變成喪屍後擲出 5 �
   const g = setup(), a = g.P.a; a.role = 'mage'; a.hUses = 1; a.poison = { by: 'c', toxic: false }; assert.equal(g.legal(a).ability, null, '沒有急救箱'); g.give('a', 'medkit');
   g.act('a', { type: 'ability' }); assert.equal(a.poison, null); assert.equal(a.hand.length, 0); assert.equal(g.legal(a).ability, null);
   for (const [role, direct] of [['mage', true], ['alchemist', false]]) {
-    const z = setup(), d = z.P.d, b = z.P.b; Object.assign(d, { role, zombie: true }); at(z, 'd', 1, 3); at(z, 'b', 1, 2); z.turn('d'); z.dice = [5]; z.act('d', { type: 'bite', target: 'b' }); z.ans({}); assert.equal(b.zombie, direct, role);
+    const z = setup(), d = z.P.d, b = z.P.b; Object.assign(d, { role, zombie: true }); at(z, 'd', 1, 1); at(z, 'b', 1, 2); z.turn('d'); z.dice = [5]; z.act('d', { type: 'bite', target: 'b' }); z.ans({}); assert.equal(b.zombie, direct, role);
   }
 });
 test('移動加減：麻醉槍、消極、能量飲料、運動鞋', () => {
@@ -416,6 +431,32 @@ test('電梯磁扣：在任何地方用，到任何一層沒有人的電梯格�
   assert.deepEqual(g.legal(a).cards[s].cells, M.lifts.flat().filter(c => c !== g.P.b.pos)); assert.throws(() => g.act('a', { type: 'use', card: s, cell: g.P.b.pos })); assert.throws(() => g.act('a', { type: 'use', card: s, cell: M.stairs[0][1] }), /不能選/);
   const max = g.legal(a).max; g.act('a', { type: 'use', card: s, cell: M.at(0, 1, 3) }); assert.equal(a.pos, M.at(0, 1, 3)); assert.equal(a.hand.length, 0); assert.equal(g.legal(a).max, max, '之後還能走剩下的步數');
   assert.ok(g.legal(a).moves.every(c => !M.isLift(c) || M.cells[c].f === 0), '走路不能搭電梯');
+});
+test('電梯：只有右邊是開口，可以走進去停下，但這回合不能再走出來；下一回合或搭到別層後可以走出來', () => {
+  const g = setup(), a = g.P.a, L2 = M.lifts[2], out = m => m.moves.filter(c => !M.isLift(c)); for (const p of 'bcd') at(g, p, 11, 'bcd'.indexOf(p) + 5);
+  // 只有右邊是開口，每層樓都一樣；牆也擋住攻擊、交易和直線距離
+  for (const [f, l] of M.lifts.entries()) { assert.deepEqual(l.flatMap(c => M.neighbors(c).filter(x => !M.isLift(x)).map(x => [c, x])), [[l[1], M.at(f, 2, 3)], [l[3], M.at(f, 2, 4)]]); for (const r of [3, 4]) assert.equal(M.lineDist(M.at(f, 0, r), M.at(f, 3, r)), 3); }
+  assert.equal(M.lineDist(M.at(4, 1, 2), M.at(4, 1, 3)), Infinity); assert.equal(M.lineDist(M.at(4, 1, 2), M.at(4, 1, 5)), Infinity);
+  { const h = setup(); at(h, 'a', 1, 2); at(h, 'b', 1, 3); at(h, 'c', 11, 5); at(h, 'd', 11, 6); const [k] = h.give('a', 'knife'); assert.deepEqual([h.legal(h.P.a).weapons[k], h.legal(h.P.a).trade], [undefined, []]); at(h, 'a', 2, 3); assert.deepEqual([h.legal(h.P.a).weapons[k], h.legal(h.P.a).trade], [['b'], ['b']]); }
+  // 走進電梯要繞到右邊
+  at(g, 'a', 1, 5, 4); let m = g.legal(a); for (const c of M.lifts[4]) assert.ok(m.moves.includes(c)); assert.equal(m.dist[M.at(4, 1, 2)], 5, '要繞過電梯，不是 3 步'); assert.equal(m.dist[M.at(4, 1, 4)], 3, '從右邊進去');
+  // 走進去後只能在電梯裡走動，收回就恢復；下一回合可以走出來
+  at(g, 'a', 2, 3); g.act('a', { type: 'move', cell: L2[1] }); m = g.legal(a); assert.ok(m.boxed && m.max === 5); assert.deepEqual([...m.moves].sort((x, y) => x - y), L2.filter(c => c !== a.pos)); assert.throws(() => g.act('a', { type: 'move', cell: M.at(2, 2, 3) }));
+  g.act('a', { type: 'move', cell: L2[3] }); assert.deepEqual(out(g.legal(a)), []); g.act('a', { type: 'undo' }); assert.ok(g.legal(a).boxed); g.act('a', { type: 'undo' }); assert.ok(!g.legal(a).boxed && out(g.legal(a)).length);
+  g.act('a', { type: 'move', cell: L2[2] }); g.act('a', { type: 'end' }); g.turnIdx = g.players.length - 1; g.pending = null; g.act(g.cur.id, { type: 'end' }); assert.equal(g.cur, a); m = g.legal(a); assert.ok(!m.boxed && out(m).length); assert.equal(m.dist[M.at(2, 2, 4)], 2);
+  // 走出來再走進去，一樣不能再出來；從電梯出發也不能穿過別層的電梯
+  g.act('a', { type: 'move', cell: M.at(2, 2, 4) }); g.act('a', { type: 'move', cell: L2[3] }); assert.deepEqual(out(g.legal(a)), []);
+  // 走進電梯後用磁扣：搭到的那一層可以走出來
+  const [s] = g.give('a', 'scroll'); g.act('a', { type: 'use', card: s, cell: M.at(0, 1, 3) }); assert.ok(!g.legal(a).boxed && out(g.legal(a)).length);
+  { const h = setup(), x = h.P.a; for (const p of 'bcd') at(h, p, 11, 'bcd'.indexOf(p) + 5); at(h, 'a', 0, 3, 4); x.now.bonus = 20; const r = h.legal(x); assert.ok(r.moves.includes(M.at(3, 1, 3))); h.act('a', { type: 'move', cell: M.at(3, 1, 3) }); assert.deepEqual(out(h.legal(x)), []); }
+  // 往回算的步數不穿過電梯；每一格都走得到
+  const D = M.distances([M.at(4, 1, 2)]); assert.equal(D.get(M.at(4, 1, 5)), 5); assert.equal(D.get(M.at(4, 1, 4)), 4); const all = M.reach(M.at(2, 3, 2), 99); assert.equal(all.size, M.cells.length);
+  for (const c of [M.at(0, 11, 8), M.at(4, 11, 8), M.at(1, 0, 8), M.at(1, 0, 4)]) assert.equal(M.distances([c]).get(M.at(2, 3, 2)), all.get(c).d);
+  // 4 步內的人在電梯裡也算
+  assert.ok(M.reach(M.at(2, 2, 3), 4).has(L2[2]) && M.reach(L2[2], 4).has(M.at(2, 2, 3))); assert.equal(M.reach(M.at(4, 1, 5), 4).has(M.at(4, 1, 2)), false);
+  // 誘惑：可以拉進電梯、拉出電梯，不能隔著電梯的牆拉
+  const k = setup(), z = k.P.a; for (const p of 'cd') at(k, p, 11, 'cd'.indexOf(p) + 5); Object.assign(z, { role: 'locksmith', zombie: true, revealed: true, zUses: 1 }); at(k, 'b', 0, 3); at(k, 'a', 3, 3); assert.deepEqual(k.legal(z).ability.players, ['b']);
+  at(k, 'a', 0, 3); at(k, 'b', 3, 3); assert.deepEqual(k.legal(z).ability.players, ['b']); at(k, 'a', 1, 5, 4); at(k, 'b', 1, 2, 4); assert.equal(k.legal(z).ability, null);
 });
 test('公開動作路線：移動、對象、拿取，收回時一起拿掉，不含秘密', () => {
   const g = setup(), a = g.P.a, from = a.pos, last = () => g.view('b').trails.at(-1); g.act('a', { type: 'end' }); g.turn('a'); g.trails.at(-1).ev.length = 0;

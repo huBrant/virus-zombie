@@ -45,7 +45,7 @@ class Game {
       hUses: ROLES[roles[i]].h[1], zUses: ROLES[roles[i]].z[1],
       now: fx(), next: fx(), skipNext: false, trapped: 0, shieldTurn: -1,
       kills: 0, kingKills: 0, killedZombie: false, vaccine: false, slayer: false, cages: 0, lab: 0, flipUsed: false, found: [], // found 自己在哪些房間找到固定物品：[代號, 房間]
-      moved: false, steps: 0, halt: '', acted: false, extra: 0, // steps 這回合走了幾步；halt 不能再走的原因（trap 踩到狗便便、act 走過之後攻擊）；extra 粉絲應援：這回合拿取標誌時多抽幾張
+      moved: false, steps: 0, halt: '', boxed: false, acted: false, extra: 0, // boxed 這回合走進電梯，不能再走出來；steps 這回合走了幾步；halt 不能再走的原因（trap 踩到狗便便、act 走過之後攻擊）；extra 粉絲應援：這回合拿取標誌時多抽幾張
       bites: 0, know: {},
     }));
     this.itemDeck = this.shuffle([...tools, ...rest]);
@@ -111,7 +111,7 @@ class Game {
     this.turnNo++; this.undos = [];
     this.trails = [...this.trails.slice(-1), { id: p.id, ev: [] }]; // 這回合和上一回合的公開動作，給畫面畫路線
     p.now = p.next; p.next = fx();
-    p.moved = p.acted = false; p.halt = ''; p.steps = p.bites = p.extra = 0;
+    p.moved = p.acted = p.boxed = false; p.halt = ''; p.steps = p.bites = p.extra = 0;
     this.log(`輪到 ${p.name}`, 'turn');
     if (p.skipNext) {
       p.skipNext = false;
@@ -293,15 +293,17 @@ class Game {
   // ---------- 合法行動 ----------
   legal(p) {
     if (this.over || this.pending || p !== this.cur || p.out) return null;
-    const L = { moves: [], takes: [], piles: [], weapons: {}, bite: [], trade: [], cards: {}, unrope: false, flip: p.zombie && !p.revealed, kingFlip: [], ability: null, mission: null, max: p.halt ? 0 : Math.max(0, this.moveMax(p) - p.steps), used: p.steps, halt: p.halt, extra: p.extra, dist: {} }; // max 還能走幾步；dist 走到各格要幾步
+    const L = { moves: [], takes: [], piles: [], weapons: {}, bite: [], trade: [], cards: {}, unrope: false, flip: p.zombie && !p.revealed, kingFlip: [], ability: null, mission: null, max: p.halt ? 0 : Math.max(0, this.moveMax(p) - p.steps), used: p.steps, halt: p.halt, boxed: p.boxed, extra: p.extra, dist: {} }; // max 還能走幾步；dist 走到各格要幾步
     const act = !p.acted, hid = !p.revealed;
     if (L.max) {
-      for (const [c, o] of M.reach(p.pos, L.max, { roped: this.roped, stop: this.traps }))
+      for (const [c, o] of M.reach(p.pos, L.max, { roped: this.roped, stop: this.traps, boxed: p.boxed }))
         if (c !== p.pos && !this.occupied(c)) { L.moves.push(c); L.dist[c] = o.d; }
     }
     const here = [p.pos, ...M.neighbors(p.pos, this.roped)];
     if (act && hid) {
-      L.takes = here.filter(c => this.markers.has(c));
+      // 兩疊牌都抽完、固定物品也都被找到（紀錄都看得到），剩下的標誌一定是空的，不用浪費行動
+      L.bare = !this.itemDeck.length && !this.funcDeck.length && ![...this.markers.values()].some(k => k.k);
+      L.takes = L.bare ? [] : here.filter(c => this.markers.has(c));
       L.piles = here.filter(c => this.piles.has(c));
     }
     if (act && hid) {
@@ -313,7 +315,8 @@ class Game {
         });
         if (t.length) L.weapons[c.id] = t;
       }
-      if (p.hand.length && !p.now.lock) L.trade = this.within(p, p.role === 'merchant' && !p.zombie ? 3 : 1, o => !o.revealed && !o.next.lock); // 被封殺的人，到他下一回合結束前別人也不能找他交易
+      // 提出的人至少要放 1 張，手上只有還不能傳的病毒時不能交易
+      if (p.hand.some(c => this.canGive(c)) && !p.now.lock) L.trade = this.within(p, p.role === 'merchant' && !p.zombie ? 3 : 1, o => !o.revealed && !o.next.lock); // 被封殺的人，到他下一回合結束前別人也不能找他交易
       if (p.king && this.round >= 5 && !p.flipUsed) L.kingFlip = this.within(p, 2, o => !o.revealed);
       L.mission = this.missionReady(p);
     }
@@ -444,7 +447,7 @@ class Game {
       case 'move': {
         inside(L.moves, a.cell, '走不到那一格');
         p.moved = true; p.steps += L.dist[a.cell]; if (p.acted) p.bites = 0;
-        const from = M.cells[p.pos], to = M.cells[a.cell];
+        const from = M.cells[p.pos], to = M.cells[a.cell]; if (M.isLift(a.cell) && !(M.isLift(p.pos) && from.f === to.f)) p.boxed = true;
         this.log(from.room === to.room ? `${p.name} 在${to.room}移動` : `${p.name} 從${from.room}走到${to.room}`);
         this.enter(p, a.cell, true);
         return;
@@ -637,10 +640,11 @@ class Game {
     const u = [...new Set(ids)];
     for (const id of u) {
       const c = p.hand.find(c => c.id === id) || fail('你沒有這張牌');
-      if (c.k === 'virus' && this.round < c.got + 2) fail(`病毒第 ${c.got + 2} 輪起才能傳`);
+      if (!this.canGive(c)) fail(`病毒第 ${c.got + 2} 輪起才能傳`);
     }
     return u;
   }
+  canGive(c) { return c.k !== 'virus' || this.round >= c.got + 2; } // 病毒拿到後隔 1 輪才能傳
   // 先問對方要不要交易（看不到牌）。同意後雙方各有物品格，放上去的牌對方才看得到；雙方都確認才交換
   trade(p, t) {
     this.log(`${p.name} 想和 ${t.name} 交易`);
@@ -710,7 +714,7 @@ class Game {
       case 'energy': p.now.bonus += 5; p.next.bonus += 5; return;
       case 'medkit': p.hp = Math.min(p.maxHp, p.hp + 2); return;
       case 'antidote': p.poison = null; return;
-      case 'scroll': p.pos = a.cell; return;
+      case 'scroll': p.pos = a.cell; p.boxed = false; return;
       case 'trap': this.traps.add(a.cell); return;
       case 'chain': this.roped.push(a.door); this.ropeCards.push(card); this.log(`${p.name} 用鐵鍊封住${M.doors[a.door].name}`); return;
       case 'web': t.next.web = true; return;

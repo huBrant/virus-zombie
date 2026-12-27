@@ -30,11 +30,11 @@ function exitGoals(v) { // 現在可以前往的出口
 }
 // 走到最近目標的步數；avoid 是要繞開的格子（狗便便）
 function walk(goals, roped, avoid = []) {
-  const no = new Set(avoid), D = new Map(goals.map(c => [c, 0]));
+  const no = new Set(avoid), D = new Map(goals.map(c => [c, 0])), lift = M.openLifts(goals);
   let q = [...D.keys()];
   while (q.length) {
     const nq = [];
-    for (const a of q) for (const b of M.stairTo.has(a) ? [...M.neighbors(a, roped), M.stairTo.get(a)] : M.neighbors(a, roped))
+    for (const a of q) for (const b of M.stairTo.has(a) ? [...M.into(a, roped, lift), M.stairTo.get(a)] : M.into(a, roped, lift))
       if (!D.has(b) && !no.has(b)) { D.set(b, D.get(a) + 1); nq.push(b); }
     q = nq;
   }
