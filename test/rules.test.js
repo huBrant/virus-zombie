@@ -355,11 +355,12 @@ test('咬到未現身的喪屍：擲出 1 對方也要現身；咬人類擲出 1
   g.turn('c'); g.dice = [1, 1]; g.act('c', { type: 'bite', target: 'd' }); assert.ok(d.revealed); assert.equal(d.hp, 5); assert.equal(g.pending, null);
   g.act('c', { type: 'bite', target: 'b' }); assert.equal(g.P.b.revealed, false); assert.equal(g.P.b.hp, 7);
 });
-test('喪屍殺手 4 人局立刻逃出；前 4 輪打死要等第 5 輪', () => {
+test('喪屍殺手：前 4 輪打死也算，第 5 輪起要到大門用行動逃出，4 人局也不會立刻逃出', () => {
   const g = setup(4, 4); g.P.a.mission = 10; g.P.c.king = false; g.P.c.mission = 7; g.P.c.hp = 1; const [c] = g.give('a', 'pistol'); g.dice = [3];
   g.act('a', { type: 'attack', card: c, target: 'c' }); g.ans({}); assert.ok(g.P.c.out && !g.over);
   for (const p of ['a', 'b', 'd']) g.act(p, { type: 'end' });
-  assert.equal(g.P.a.escaped, 1); assert.ok(!g.over); assert.equal(g.cur.id, 'b', '輪到自己時立刻逃出，換下一位');
+  const a = g.P.a; assert.equal(g.cur, a); assert.equal(g.round, 5); assert.ok(a.done && !a.escaped, '不會立刻逃出'); a.pos = M.at(0, 5, 0); assert.equal(g.legal(a).mission, null, '要走到大門');
+  a.pos = M.exits.gate.cells[0]; g.act('a', { type: 'mission' }); assert.equal(a.escaped, 1); assert.ok(!g.over);
 });
 test('科學家：感染時用急救箱調劑解除；變成喪屍後擲出 5 就直接變成喪屍，上班族不行', () => {
   const g = setup(), a = g.P.a; a.role = 'mage'; a.hUses = 1; a.poison = { by: 'c', toxic: false }; assert.equal(g.legal(a).ability, null, '沒有急救箱'); g.give('a', 'medkit');
@@ -549,11 +550,11 @@ test('做到任務會通知自己 1 次並標記已完成；東西沒了就取�
 });
 test('任務 10、11：現身的喪屍都出局也算完成，不管是誰打死的，至少要 1 隻；躲著的不算，又有喪屍現身就取消', () => {
   for (const [n, m] of [[4, 10], [4, 11], [6, 10], [6, 11]]) {
-    const g = setup(n), { a, b, c } = g.P; a.mission = m; b.zombie = true; const now = n === 4 && m === 10;
+    const g = setup(n), { a, b, c } = g.P; a.mission = m; b.zombie = true;
     g.checkTasks(); assert.ok(!a.done, '還沒有喪屍現身'); g.reveal(c); g.checkTasks(); assert.ok(!a.done); g.kill(c); g.checkTasks(); assert.ok(a.done, 'b 還躲著，不用管'); assert.ok(g.view('a').me.done); assert.equal(g.view('a').logs.filter(l => l.text === '你完成任務了').length, 1);
     g.reveal(b); g.checkTasks(); assert.ok(!a.done, '又有喪屍現身'); g.kill(b); g.checkTasks(); assert.ok(a.done);
     g.turn('d'); g.act('d', { type: 'end' }); for (let i = 0; i < n && g.cur !== a && !a.escaped; i++) g.act(g.cur.id, { type: 'end' });
-    assert.equal(a.escaped, now ? 1 : 0, '4 人局的任務 10 輪到自己時立刻逃出'); if (now) continue;
+    assert.equal(a.escaped, 0, '不會立刻逃出');
     assert.equal(g.legal(a).mission, null, '要走到大門'); a.pos = M.exits.gate.cells[0]; g.act('a', { type: 'mission' }); assert.equal(a.escaped, 1);
   }
 });
@@ -570,7 +571,7 @@ test('喪屍捕手：用捕獸夾困住 1 次，第 5 輪起到大門用行動�
   const g = setup(4, 5); Object.assign(g.P.a, { mission: 11, role: 'priest' }); g.reveal(g.P.c); at(g, 'a', 3, 2); at(g, 'c', 4, 2); g.act('a', { type: 'ability', target: 'c' }); assert.equal(g.P.c.trapped, 1); assert.equal(g.P.a.cages, 0); assert.ok(!go(g));
   g.P.c.skipNext = false; at(g, 'a', 3, 2); assert.equal(g.legal(g.P.a).ability, null, '被困過的，拘留無效');
 });
-test('終結病毒：帶病毒血清在實驗室連續停留 5 回合就逃出；離開、失去病毒血清重新算；4～5 人局不發', () => {
+test('終結病毒：帶病毒血清在實驗室連續停留 5 回合就逃出；離開、失去病毒血清重新算；4～7 人局都會發到任務 5、12', () => {
   const start = () => { const g = setup(6, 5); g.P.a.mission = 12; g.give('a', 'antidote'); at(g, 'a', 3, 3, 4); return g; };
   const stay = (g, n) => { for (let i = 0; i < n; i++) { g.turn('a'); g.act('a', { type: 'end' }); } };
   let g = start(); stay(g, 4); assert.equal(g.P.a.lab, 4); assert.ok(!g.over && !g.P.a.escaped); assert.equal(g.view('b').me.lab, 0); stay(g, 1); assert.equal(g.P.a.escaped, 1);
@@ -578,7 +579,7 @@ test('終結病毒：帶病毒血清在實驗室連續停留 5 回合就逃出�
   g = start(); stay(g, 4); const kept = g.P.a.hand.splice(0); stay(g, 1); assert.equal(g.P.a.lab, 0); g.P.a.hand.push(...kept); stay(g, 4); assert.ok(!g.over && !g.P.a.escaped, '沒有病毒血清不算');
   g = start(); stay(g, 4); g.P.a.zombie = true; stay(g, 1); assert.ok(!g.over && !g.P.a.escaped, '變成喪屍就作廢');
   g = start(); g.round = 4; stay(g, 5); assert.ok(!g.over && !g.P.a.escaped, '第 5 輪起才能逃出'); g.round = 5; stay(g, 1); assert.equal(g.P.a.escaped, 1);
-  for (let i = 0; i < 60; i++) assert.ok(!new Game(['a', 'b', 'c', 'd', 'e'].map(id => ({ id, name: id }))).players.some(p => p.mission === 5 || p.mission === 12));
+  for (const n of [4, 5, 6, 7]) { const seen = new Set(); for (let i = 0; i < 200; i++) { const l = new Game([...'abcdefg'].slice(0, n).map(id => ({ id, name: id }))).players.map(p => p.mission); assert.equal(new Set(l).size, n); assert.ok(l.includes(2), '每場都有喪屍王'); l.forEach(m => seen.add(m)); } assert.equal(seen.size, 12, `${n} 人局 12 種任務都會出現`); }
 });
 test('物品在哪個房間的表：依離大廳起始格的步數，近的排前面', () => {
   const far = M.starts.map(c => M.reach(c, 99)), steps = r => Math.min(...M.spots.filter(c => M.cells[c].room === r).flatMap(c => far.map(d => d.get(c).d)));

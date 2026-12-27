@@ -43,13 +43,13 @@ const HOMES = [ // 依離大廳起始格的步數排，近的在前面；同一�
 // 任務編號和規則書、任務牌一致。need：要帶的物品；look：不在 need 裡、但也要找的牌
 const MISSIONS = {
   1: { name: '垂降逃生', need: ['rope', 'hook'], exits: ['heli'] },
-  2: { name: '喪屍王' },
+  2: { name: '喪屍之王' },
   3: { name: '啟動汽車', need: ['silver'], exits: ['garage'] },
-  4: { name: '密道', look: ['map1'] },
-  5: { name: '逃出生天', look: ['sniper'] },
+  4: { name: '秘密通道', look: ['map1'] },
+  5: { name: '劫後餘生', look: ['sniper'] },
   6: { name: '啟動直升機', need: ['gold'], exits: ['heli'] },
   7: { name: '垂降下水道', need: ['rope', 'hook'], exits: ['sewer'] },
-  8: { name: '砸開大門', need: ['gloves', 'hammer'], exits: ['gate'] },
+  8: { name: '逃出生天', need: ['gloves', 'hammer'], exits: ['gate'] },
   9: { name: '物資收藏家', look: ['silver', 'gold', 'rope', 'hook', 'gloves', 'hammer', 'circle', 'map1'] },
   10: { name: '喪屍殺手', look: ['sniper'] },
   11: { name: '喪屍捕手', look: ['circle'] },

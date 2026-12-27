@@ -31,7 +31,7 @@ class Game {
     }
     this.shuffle(cards);
     const roles = this.shuffle(Object.keys(ROLES));
-    const pool = Object.keys(MISSIONS).map(Number).filter(m => m !== 2 && (this.n >= 6 || (m !== 5 && m !== 12)));
+    const pool = Object.keys(MISSIONS).map(Number).filter(m => m !== 2);
     const missions = this.shuffle([2, ...this.shuffle(pool).slice(0, this.n - 1)]);
     const cellsAt = this.shuffle([...M.starts]);
     this.players = players.map((p, i) => ({
@@ -117,7 +117,6 @@ class Game {
       this.releaseCircles(p);
       return this.nextTurn();
     }
-    this.instantEscape(p);
   }
   // 任務 10 打死 1 隻喪屍、任務 11 用捕獸夾困住喪屍 1 次，或是現身的喪屍都出局，算是做到了
   shownDead() { const z = this.players.filter(o => o.revealed); return z.length > 0 && z.every(o => o.out); } // 至少要 1 隻；打死的喪屍一定現身，還沒現身的不算
@@ -145,8 +144,6 @@ class Game {
       if (p.done && !was && !this.over) this.tell(p, '你完成任務了');
     }
   }
-  // 4～5 人局的任務 10：做到就立刻逃出，不用走到出口
-  instantEscape(p) { if (this.n <= 5 && p.mission === 10 && this.round >= 5 && !p.now.lock && this.hunted(p)) this.escape(p); }
   releaseCircles(p) {
     for (const c of this.circles.filter(c => c.victim === p.id)) this.drop(c.cell, [c.card]);
     this.circles = this.circles.filter(c => c.victim !== p.id);
@@ -387,8 +384,7 @@ class Game {
       }
       case 5: return near('gate') && this.goal(p) ? E : null;
       case 9: return near('duct') && this.goal(p) ? E : null;
-      case 10: return this.n >= 6 && this.hunted(p) && near('gate') ? E : null;
-      case 11: return this.hunted(p) && near('gate') ? E : null;
+      case 10: case 11: return this.hunted(p) && near('gate') ? E : null;
     }
     return m.need && this.goal(p) && m.exits.some(near) ? E : null;
   }
@@ -491,7 +487,7 @@ class Game {
         inside(L.kingFlip, a.target, '不在轉化距離內');
         spend(); stay(); p.flipUsed = true;
         const t = target();
-        this.log(`${p.name} 翻開「喪屍王」任務牌，轉化 ${t.name}！`, 'zombie', null, `${p.name} 轉化 ${t.name}`, [[p, '轉化', 'r'], [t, '被轉化', 'r']]);
+        this.log(`${p.name} 翻開「喪屍之王」任務牌，轉化 ${t.name}！`, 'zombie', null, `${p.name} 轉化 ${t.name}`, [[p, '轉化', 'r'], [t, '被轉化', 'r']]);
         this.reveal(p);
         if (t.zombie) this.reveal(t);
         else { t.zombie = true; t.infectedBy = { by: p.id, how: 'infect' }; this.reveal(t, true); this.checkEnd(); }
@@ -558,7 +554,7 @@ class Game {
       this.reveal(t); this.kill(t);
       if (t.king) p.kingKills++; else p.kills++;
       p.slayer = true;
-      return this.instantEscape(p);
+      return;
     }
     this.log(`${t.name} 是人類！攻擊者也要一起出局`, 'dead');
     this.kill(t); this.kill(p);
