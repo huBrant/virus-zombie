@@ -130,8 +130,8 @@ body.photo,.dlg.wood{--wood:#5a3a22;--cream:#fbf2df;--cream2:#f1dfbd;--lamp:#e0a
 
 /* 遊戲：整個畫面剛好一頁，中間的地圖用掉剩下的全部空間 */
 .game{height:100vh;height:100dvh;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;overflow:hidden}.game .topbar,.game .bar{position:relative;top:0}
-.stage{position:relative;min-height:0;display:grid;grid-template:minmax(0,1fr) auto/270px minmax(0,1fr)}
-.side{grid-row:1/3;min-height:0;overflow-y:auto;scrollbar-width:thin;padding:10px;font-size:13px;border-right:1px solid var(--line);background:rgba(var(--shade),.55)}.side.mine{box-shadow:inset 3px 0 var(--amber)}
+.stage{position:relative;min-height:0;display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr)}
+.turnbox{grid-row:1;padding:8px 12px;background:rgba(var(--shade),.55);border-bottom:1px solid var(--line)}.turnbox.mine{box-shadow:inset 0 2px var(--amber)}.turnbox:has(>.acts:empty){display:none}.mapp{grid-row:2}.game .talk{grid-row:3}
 .mapp{position:relative;min-width:0;min-height:0;overflow:hidden}
 /* 下方橫列與打開的資訊 */
 .dock{position:relative;z-index:7;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:var(--deep);border-top:1px solid var(--line)}
@@ -156,7 +156,7 @@ body.photo,.dlg.wood{--wood:#5a3a22;--cream:#fbf2df;--cream2:#f1dfbd;--lamp:#e0a
 .gp-title button{height:26px;padding:0 8px;font-size:12.5px;line-height:1;white-space:nowrap}.gp-title .proxy{width:92px;padding:0}
 .floors{display:flex;gap:4px;margin-bottom:6px}.floors button{flex:1;padding:4px 2px;font-size:12.5px;white-space:nowrap}
 .where{display:flex;gap:14px;align-items:flex-start}.where .mini{width:min(330px,55%);max-height:52vh;flex:none;border:1px solid var(--line);border-radius:8px;background:var(--deep)}
-.mapctl{margin-top:8px}.mapctl .wtext{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;min-height:26px}
+.mapctl{margin-bottom:10px;font-size:13px}.mapctl button{min-height:36px;font-size:14px}
 .wtext{min-width:0;line-height:1.6;font-size:13px}.wtext button{padding:4px 10px;margin-top:3px;font-size:12.5px}.floors .can{border-color:var(--green);color:var(--green);box-shadow:0 0 0 1px var(--green) inset}.w-me b{color:#7dd3fc}.w-sel b{color:#fdba74}
 .mr{fill:#37314f;stroke:#8b83ab;stroke-width:12;cursor:pointer}.mr.can{fill:#1f7a5c}.mr.on{fill:#b8892a;stroke-width:22}
 .d-o,.d-me,.d-sel{pointer-events:none;stroke:#fff;stroke-width:12}.d-o{fill:#14121f}.d-me{fill:#1f7ab8}.d-sel{fill:#e06a00}
@@ -171,17 +171,14 @@ svg.map.lv-all .names{display:none}
 svg .mv{fill:#1f8a63;opacity:.36}
 svg .sel{fill:none;stroke:#e08a00;stroke-width:7}
 svg .pickc{fill:#f0a020;opacity:.5}
-svg .turnring{fill:none;stroke:#f0a020;stroke-width:8;animation:pulse 1.4s infinite}
-@keyframes pulse{50%{stroke-opacity:.35}}
-@media (prefers-reduced-motion:reduce){svg .turnring{animation:none}.toast{animation:none!important}}
-.nowbox{background:var(--deep);border:1px solid var(--line);border-radius:10px;padding:6px 8px;margin-bottom:6px;display:grid;gap:5px}.nowbox.mine{border-color:var(--amber)}
-.nowp{display:grid;grid-template-columns:30px minmax(0,1fr);gap:6px;align-items:start;line-height:18px}.nowp img{width:30px;height:30px;border-radius:50%;border:1px solid #6b6390}
-.nowbox ol{margin:0;padding-left:16px;overflow-wrap:anywhere}.nowbox .floors{margin:0}
-.tr-move,.tr-to,.tr-at{fill:none;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}.tr-move{stroke:#d9730d}.tr-to{stroke:#c02a1a}.tr-at{stroke:#d9730d}.d-cur{fill:#ffb020;stroke:var(--ink);stroke-width:14;pointer-events:none}
-/* 行動按鈕：電腦在地圖左邊，手機在回合列下面，都不蓋住地圖 */
-.acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:14px}.side .acts>button{flex:1 1 100%}
-.acts .steps{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:0 12px;line-height:20px}.acts .steps b{color:var(--green)}
-.acts .hint{font-weight:700;line-height:20px}.acts .warn{flex:1 1 100%;color:#fcd34d;font-size:12.5px;line-height:18px}.acts .back{border-style:dashed}
+svg .glow{pointer-events:none}svg .glow.cur circle{animation:pulse 1.4s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.45}}
+@media (prefers-reduced-motion:reduce){svg .glow.cur circle{animation:none}.toast{animation:none!important}}
+.tr-move,.tr-to,.tr-at{fill:none;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}.tr-move{stroke:#d9730d}.tr-to{stroke:#c02a1a}.tr-at{stroke:#d9730d;stroke-dasharray:14 13}.d-cur{fill:#ffb020;stroke:var(--ink);stroke-width:14;pointer-events:none}
+/* 行動按鈕：在回合列下面排成一行，放不下才折行，不蓋住地圖 */
+.acts{display:flex;gap:6px 10px;flex-wrap:wrap;align-items:center;font-size:14px}
+.acts .steps{display:flex;flex-wrap:wrap;gap:0 12px;line-height:20px}.acts .steps b{color:var(--green)}
+.acts .hint{font-weight:700;line-height:20px}.acts .warn{color:#fcd34d;font-size:12.5px;line-height:18px}.acts .back{border-style:dashed}
 .acts button{transition:opacity .15s .12s}.wait .acts button{opacity:.5}
 
 /* 遊戲中的聊天：紀錄透明疊在地圖下緣，用「送出」右邊的按鈕收放 */
@@ -252,11 +249,10 @@ svg .turnring{fill:none;stroke:#f0a020;stroke-width:8;animation:pulse 1.4s infin
   .host-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%}.host-tools button{min-width:0;white-space:nowrap;padding-left:4px;padding-right:4px}
   .chatp{position:static;height:665px;min-height:0}
   .bar{height:61px}
-  .stage{grid-template:auto minmax(0,1fr) auto/minmax(0,1fr)}.side{grid-row:auto;overflow:visible;padding:6px 8px;border-right:0;border-bottom:1px solid var(--line)}.side.mine{box-shadow:inset 0 2px var(--amber)}.side .acts>button{flex:0 1 auto}.side .floors{margin-bottom:4px}.mapctl{margin-top:4px}
+  .turnbox{padding:6px 8px}.acts .steps,.acts .warn{flex:1 1 100%}
   .dock{gap:4px;padding:4px 4px calc(4px + env(safe-area-inset-bottom))}.dock button{flex-direction:column;gap:0;height:50px;font-size:13px;line-height:18px}.dock .ico2{font-size:17px;line-height:20px}.dock .num,.dock .tab-new{position:absolute;top:2px;right:4px}
   .game .talk .lines{max-height:19vh}.minec img{height:120px}.where{flex-direction:column}.where .mini{width:100%;max-height:40vh}
 .phase{flex-direction:column;align-items:flex-start;gap:3px}.bar .turn{line-height:18px;max-width:100%}.rounds i{line-height:18px}
-  .nowbox.mine,.wide-only,.acts:empty{display:none}.nowbox{grid-template-columns:minmax(0,1fr) auto;align-items:start;margin-bottom:4px}.nowbox .floors{grid-area:1/2/span 2;flex-direction:column}.nowbox .floors button{padding:4px 8px}.mapctl{display:flex;flex-wrap:wrap;gap:4px 8px}.mapctl .floors{flex:3;margin:0;gap:3px}.mapctl .floors+.floors{flex:4}.mapctl .floors button{padding:4px 0;min-width:0}.mapctl .wtext{min-height:0;flex:1 1 100%}.mapctl .wtext:has(>.wide-only:only-child){display:none}
   .toast img{height:76px}#toasts:has(.toast~.toast) img{height:52px}
   /* iPhone 點進小於 16px 的輸入框會自動放大整頁，手機上固定 16px */
   input,.login-card input,.dlg input:not([type=checkbox]){font-size:16px}
@@ -313,9 +309,9 @@ body.t-zombie{color:var(--text);background:radial-gradient(ellipse 60% 42% at 8%
 /* 遊戲中 */
 .t-zombie .bar{background:var(--tape) left bottom/100% 4px no-repeat,linear-gradient(90deg,#0a1014,#1c2930 60%,#4a2212);border-bottom-color:#0a1014}
 .t-zombie .rounds i{background:#33434c}.t-zombie .rounds i.shut{background:#7a2216;color:#ffd7cc}.t-zombie .time.low{background:rgba(179,38,30,.75)}
-.t-zombie .minec img,.t-zombie .hand img,.t-zombie .nowp img{border-color:#5d6f78}
+.t-zombie .minec img,.t-zombie .hand img{border-color:#5d6f78}
 .t-zombie .mr{fill:#33434c;stroke:#7f939c}.t-zombie .mr.can{fill:#1f7a5c}.t-zombie .mr.on{fill:#b8892a}.t-zombie .d-o{fill:#0f161a}
-.t-zombie svg .door rect{stroke:#7f939c}.t-zombie svg .door.can rect{stroke:var(--green)}.t-zombie svg .mapout{fill:#0d1519}
+.t-zombie svg .door rect{stroke:#7f939c}.t-zombie svg .door.can rect{stroke:var(--green)}.t-zombie svg .mapout{fill:#0d1519}.t-zombie .stage{background:#0d1519}
 .t-zombie .p.you{border-color:#efe6d2;box-shadow:0 0 10px rgba(239,230,210,.4)}.t-zombie .p.cur{border-color:var(--amber);box-shadow:0 0 0 2px var(--amber) inset}
 .t-zombie .toast.bad{background:#7a2216}.t-zombie .tag.r,.t-zombie .lines .hit,.t-zombie .lines .dead{color:#ffab98}
 .say button.mic,.t-zombie .say button.mic{flex:none;width:44px;padding:0;font-size:24px;line-height:1;background:var(--paper);border-color:var(--line)}.say button.mic.on,.t-zombie .say button.mic.on{background:#e11d48;border-color:#e11d48;color:#fff}
