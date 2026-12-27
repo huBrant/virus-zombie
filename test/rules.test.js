@@ -475,7 +475,8 @@ test('電梯：只有右邊是開口，可以走進去停下，但這回合不�
 });
 test('公開動作路線：移動、對象、拿取，收回時一起拿掉，不含秘密', () => {
   const g = setup(), a = g.P.a, from = a.pos, last = () => g.view('b').trails.at(-1); g.act('a', { type: 'end' }); g.turn('a'); g.trails.at(-1).ev.length = 0;
-  const c = g.legal(a).moves[0]; g.act('a', { type: 'move', cell: c }); assert.deepEqual(last().ev, [{ k: 'move', a: from, b: c }]);
+  const c = g.legal(a).moves[0]; g.act('a', { type: 'move', cell: c }); assert.deepEqual(last().ev, [{ k: 'move', a: from, b: c, path: M.way(from, c, 6, { stop: g.traps }) }]);
+  { const path = last().ev[0].path; assert.equal(path[0], from); assert.equal(path.at(-1), c); assert.equal(path.length - 1, a.steps); path.slice(1).forEach((x, i) => assert.ok(M.neighbors(path[i]).includes(x) || M.stairTo.get(path[i]) === x, '一格一格走')); }
   g.act('a', { type: 'undo' }); assert.deepEqual(last().ev, []);
   const [w] = g.give('a', 'web'); g.act('a', { type: 'use', card: w, target: 'b' }); assert.deepEqual(last().ev, [{ k: 'to', a: from, b: g.P.b.pos }]);
   g.markers.set(from, 'card'); g.act('a', { type: 'take', cell: from }); assert.deepEqual(last().ev[1], { k: 'at', b: from });

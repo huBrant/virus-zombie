@@ -234,15 +234,17 @@ const LINKS = [...D.doors.flatMap(d => d.edges.map(e => [...e, false])), ...D.st
 const NB = D.cells.map((q, c) => D.cells.flatMap((o, d) => (o.room === q.room && Math.abs(o.c - q.c) + Math.abs(o.r - q.r) === 1 && (LIFT.has(c) === LIFT.has(d) || o.r === q.r) ? [d] : [])));
 const GATES = D.doors.flatMap(d => d.edges.flatMap(([a, b]) => [[a, b, d.id], [b, a, d.id]]));
 const beside = c => [...NB[c], ...GATES.filter(([a, , id]) => a === c && !G().roped.includes(id)).map(x => x[1])];
-function route(from, to) {
+// traps：會停下的狗便便，路線不穿過去。找路的順序和 map.js 的 reach 一樣（上、右、下、左、樓梯），走路動畫才會和箭頭走同一條
+const turn = (a, b) => { const A = D.cells[a], B = D.cells[b]; return B.r < A.r ? 0 : B.c > A.c ? 1 : B.r > A.r ? 2 : 3; };
+function route(from, to, traps = []) {
   const prev = new Map([[from, null]]);
-  for (const c of prev.keys()) { if (c === to) break; for (const n of [...beside(c), ...(STAIR.has(c) ? [STAIR.get(c)] : [])]) if (!prev.has(n) && !(LIFT.has(c) && !LIFT.has(n) && !(LIFT.has(from) && D.cells[c].f === D.cells[from].f))) prev.set(n, c); }
+  for (const c of prev.keys()) { if (c === to) break; if (c !== from && traps.includes(c)) continue; for (const n of [...beside(c).sort((x, y) => turn(c, x) - turn(c, y)), ...(STAIR.has(c) ? [STAIR.get(c)] : [])]) if (!prev.has(n) && !(LIFT.has(c) && !LIFT.has(n) && !(LIFT.has(from) && D.cells[c].f === D.cells[from].f))) prev.set(n, c); }
   if (!prev.has(to)) return [from, to];
   const p = []; for (let c = to; c !== null; c = prev.get(c)) p.unshift(c);
   return p;
 }
 const walks = new Map(), calm = matchMedia('(prefers-reduced-motion:reduce)'); // 正在走的棋子
-function startWalk(id, from, to) { const path = route(from, to); walks.set(id, { path, t: performance.now(), ms: path.length > 14 ? 500 : 150 + 55 * path.length }); }
+function startWalk(id, from, to, way) { const path = way || route(from, to, G().traps); walks.set(id, { path, t: performance.now(), ms: path.length > 14 ? 500 : 150 + 55 * path.length }); }
 function walkOn(id, pos, el) { // 畫面重畫時，從走到一半的地方接著走
   const w = walks.get(id); if (!w) return;
   const now = performance.now() - w.t, n = w.path.length - 1;
@@ -339,21 +341,19 @@ function mapView(whole) {
   const lit = g.over ? null : P(g.current), self = me();
   if (lit && lit.pos !== null) glow(lit, 'cur', R * (lit === self ? 2.5 : 2.1));
   if (self && self.pos !== null) glow(self, 'me', R * (lit === self ? 1.7 : 2));
-  const tags = [], bars = [], crowns = []; // 名字和血條最後才放，不被旁邊的人蓋住
+  const tags = [], bars = []; // 名字和血條最後才放，不被旁邊的人蓋住
   for (const p of [...g.players].sort((a, b) => top(a) - top(b))) if (p.pos !== null) {
-    const [x, y] = xy(p.pos), cx = x + C / 2, cy = y + C / 2, you = p.id === S.you;
+    const [x, y] = xy(p.pos), cx = x + C / 2, cy = y + C / 2, you = p.id === S.you, king = crowned(p);
     const pawn = s('g', { 'pointer-events': 'none' },
       s('clipPath', { id: pre + 'cp' + p.seat }, s('circle', { cx, cy, r: R })),
       s('image', { href: pic(`pawn-${p.role}${p.revealed ? '-z' : ''}`), x: cx - R, y: cy - R, width: 2 * R, height: 2 * R, 'clip-path': `url(#${pre}cp${p.seat})` }),
       s('circle', { cx, cy, r: R, fill: 'none', stroke: you ? '#0a84ff' : p === lit ? '#ffa800' : p.revealed ? '#4d6a3c' : '#1f2623', 'stroke-width': you || p === lit ? 7 : 4 }));
-    const tag = s('g', { 'pointer-events': 'none' }, (you || lv !== 'all' || u < 3) && label(cx, cy + R + px(5, 6), you ? '你' : p.name, px(12, 20), you ? { fill: '#14608f' } : {}));
+    const tag = s('g', { 'pointer-events': 'none' }, (you || king || lv !== 'all' || u < 3) && label(cx, cy + R + px(5, 6), (king ? '👑' : '') + (you ? '你' : lv !== 'all' || u < 3 ? p.name : ''), px(12, 20), you ? { fill: '#14608f' } : {}));
     const bar = s('g', { 'pointer-events': 'none' }, ...(lv === 'all' ? [] : hpBar(p, cx - R, cy + R + px(5, 6) + px(3, 5), 2 * R, px(7, 11))));
-    const low = g.players.some(o => o.pos !== null && xy(o.pos)[0] === x && Math.abs(xy(o.pos)[1] + C - y) < 1); // 上面那格有人：皇冠往下移到左邊，不蓋住他的名字和血條
-    const crown = crowned(p) && s('g', { 'pointer-events': 'none' }, s('path', { class: 'kcrown', d: 'M-15 9L-18 -7L-8 0L0 -12L8 0L18 -7L15 9z', transform: `translate(${cx - R * (low ? 1 : 0.72)} ${cy - R * (low ? 0.05 : 0.8)}) rotate(${low ? -10 : -24}) scale(${Math.max(R / 31, px(0.62)) * (low ? 0.8 : 1)})` })); // 戴在左上角，右上角留給掉落的牌
-    for (const e of [pawn, tag, bar, crown]) if (e) walkOn(p.id, p.pos, e);
-    svg.append(pawn); tags.push(tag); bars.push(bar); if (crown) crowns.push(crown);
+    for (const e of [pawn, tag, bar]) walkOn(p.id, p.pos, e);
+    svg.append(pawn); tags.push(tag); bars.push(bar);
   }
-  svg.append(...tags, ...bars, ...crowns);
+  svg.append(...tags, ...bars);
   for (const [c, n] of g.piles) if (lv === 'all' || stood.has(c)) svg.append(pileMark(c, n, stood.has(c) && R));
   // 選到的格子：橘框加圖釘，縮小時也看得到
   if (sel !== null) { const [x, y] = xy(sel), k = Math.max(1, u / 2); svg.append(sq(sel, 'sel', 5), s('path', { class: 'pin', d: `M${x + C / 2} ${y + 14}l${-15 * k} ${-24 * k}a${17 * k} ${17 * k} 0 1 1 ${30 * k} 0z` })); }
@@ -407,11 +407,18 @@ function mapNote() {
 function drawTrail(svg, k) {
   const ts = G().trails, t = ts[ts.length - 1].ev.length ? ts[ts.length - 1] : ts[0], mid = c => xy(c).map(v => v + C / 2);
   for (const e of t.ev) {
-    const [X, Y] = mid(e.b);
-    if (e.k === 'at') { svg.append(s('circle', { cx: X, cy: Y, r: 33, class: 'tr-at', 'stroke-width': 5 * k })); continue; }
-    const [x, y] = mid(e.a), d = Math.hypot(X - x, Y - y) || 1, ux = (X - x) / d, uy = (Y - y) / d, w = 11 * k, ex = X - ux * 34, ey = Y - uy * 34; // 箭頭停在格子邊，不蓋住棋子
-    svg.append(s('path', { d: `M${x} ${y}L${ex} ${ey}M${ex - ux * w - uy * w} ${ey - uy * w + ux * w}L${ex} ${ey}L${ex - ux * w + uy * w} ${ey - uy * w - ux * w}`, class: 'tr-' + e.k, 'stroke-width': 5 * k }));
+    const ring = c => { const [cx, cy] = mid(c); svg.append(s('circle', { cx, cy, r: 33, class: 'tr-at', 'stroke-width': 5 * k })); };
+    if (e.path) { // 移動：沿著走過的格子轉彎。上下樓的地方斷開，兩層樓各畫一段；一開始就站在樓梯上時圈出樓梯
+      const legs = [[]]; for (const c of e.path) { const g = legs[legs.length - 1]; if (g.length && D.cells[c].f !== D.cells[g[g.length - 1]].f) legs.push([c]); else g.push(c); }
+      for (const g of legs) if (g.length > 1) svg.append(arrow(g.map(mid), 'tr-move', k)); else if (g === legs[0]) ring(g[0]);
+    } else if (e.k === 'to') svg.append(arrow([mid(e.a), mid(e.b)], 'tr-to', k));
+    else ring(e.b); // 拿取、放置、搭電梯到的格子
   }
+}
+// 經過這些點的箭頭，停在最後一格的邊上，不蓋住棋子
+function arrow(ps, cls, k) {
+  const [[x, y], [X, Y]] = ps.slice(-2), d = Math.hypot(X - x, Y - y) || 1, ux = (X - x) / d, uy = (Y - y) / d, w = 11 * k, ex = X - ux * 34, ey = Y - uy * 34;
+  return s('path', { d: `M${ps.slice(0, -1).map(p => p.join(' ')).join('L')}L${ex} ${ey}M${ex - ux * w - uy * w} ${ey - uy * w + ux * w}L${ex} ${ey}L${ex - ux * w + uy * w} ${ey - uy * w - ux * w}`, class: cls, 'stroke-width': 5 * k });
 }
 function tapCell(c, lv, room, e) {
   // 同一個位置再點一下，一定算同一格
@@ -440,7 +447,7 @@ function whyNot(c) {
   if (n === 1 && !beside(from).includes(c) && STAIR.get(from) !== c) return '門被封住';
   return n > l.max ? `太遠，要走 ${n} 步` : '被狗便便擋住';
 }
-// 喪屍王的皇冠：現身後大家都看得到，還沒現身時只有自己看得到
+// 喪屍王名字前面的皇冠：現身後大家都看得到，還沒現身時只有自己看得到
 const crowned = p => p.king || (p.id === S.you && G().me && G().me.king);
 const status = p => [
   p.out && (p.escaped ? ['已逃出', 'g'] : ['出局', '']), p.revealed && !p.out && [p.king ? '喪屍王' : '喪屍', 'r'], p.poison && [`感染 −${p.poison}`, 'r'], p.skip && ['下一回合跳過', 'y'],
@@ -450,7 +457,7 @@ function players() {
   const g = G(), my = g.me && me() && !me().out && !g.over;
   return h('div.plp', {}, h('div.gp-title', {}, h('span.muted', {}, `在場 ${g.players.filter(p => !p.out).length} / ${g.players.length} 人`), my && btn(S.proxy ? '取消代打' : '🤖 電腦代打', () => proxy(!S.proxy), 'proxy')), h('div.pl', {}, g.players.map(p => {
     const m = S.members.find(x => x.id === p.id), k = g.me && g.me.know[p.id];
-    return btn([img(`pawn-${p.role}${p.revealed ? '-z' : ''}`), crowned(p) && h('span.kcrown', { role: 'img', 'aria-label': '喪屍王', title: p.king ? '喪屍王' : '喪屍王（只有你看得到）' }, '👑'), h('b', {}, p.name, p.id === S.you && '（你）'), h('span.hp', { title: '血量' }, p.out ? '' : `♥ ${p.hp}`),
+    return btn([img(`pawn-${p.role}${p.revealed ? '-z' : ''}`), h('b', {}, crowned(p) && h('span', { role: 'img', 'aria-label': '喪屍王', title: p.king ? '喪屍王' : '喪屍王（只有你看得到）' }, '👑'), p.name, p.id === S.you && '（你）'), h('span.hp', { title: '血量' }, p.out ? '' : `♥ ${p.hp}`),
       h('span.st', {}, h('span', {}, `${D.roles[p.role].name}・${p.cards} 張`), p.pos !== null && h('span.loc', {}, `📍 ${D.cells[p.pos].room}`), m && !m.on && h('span.tag', {}, '離線'), m && m.ai && h('span.tag.y', {}, '電腦代打'), k && !p.revealed && !p.out && h('span.tag.r', { title: '只有你知道' }, k === 'king' ? '你知道：喪屍王' : '你知道：喪屍'), status(p).map(([t, c]) => h('span.tag', { class: c }, t)))],
     () => zoom([`role-${p.role}`, `role-${p.role}-z`], h('p', { style: 'margin:0' }, `${p.name}（左：人類能力，右：喪屍能力）`), (g.me ? g.me.peeks : []).filter(x => x.id === p.id).map(x => btn(`第 ${x.round} 輪的查看結果`, () => showPeek(x))), p.pos !== null && btn(`在地圖上看：${at(p.pos)}`, () => { close(); goRoom(D.cells[p.pos].room); }, 'go')), 'p' + (p.id === S.you ? ' you' : '') + (p.id === g.current ? ' cur' : '') + (p.revealed ? ' z' : '') + (p.out ? ' out' : ''));
   })));
@@ -856,7 +863,7 @@ sock.on('state', x => {
   if (!x) { const had = S; S = null; Voice.sync(); if (had) wipe(); if (U) render(); return; }
   const typing = document.activeElement && document.activeElement.id === 'say', had = S;
   if (!had || had.id !== x.id) { if (had) wipe(); if (!had && dlgKey) { dlgKey = null; $('#layer').replaceChildren(); } }
-  if (had && had.game && x.game && had.id === x.id && had.gameNo === x.gameNo) for (const p of x.game.players) { const o = had.game.players.find(q => q.id === p.id); if (o && o.pos !== null && p.pos !== null && o.pos !== p.pos) startWalk(p.id, o.pos, p.pos); }
+  if (had && had.game && x.game && had.id === x.id && had.gameNo === x.gameNo) for (const p of x.game.players) { const o = had.game.players.find(q => q.id === p.id); if (o && o.pos !== null && p.pos !== null && o.pos !== p.pos) { const e = (x.game.trails.at(-1).ev.filter(v => v.k === 'move').at(-1)) || {}; startWalk(p.id, o.pos, p.pos, e.a === o.pos && e.b === p.pos && e.path); } }
   S = x; gameSel = x.id.replace(/\d+$/, ''); Voice.sync();
   if (!U) return;
   if (seeGame()) { news(); paint(); later(); } else { paint(); if (typing && $('#say')) $('#say').focus(); }

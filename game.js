@@ -403,9 +403,10 @@ class Game {
     if (a.type === 'undo') return this.undo(p);
     const snap = a.type === 'move' && this.snapshot(), turn = this.turnNo;
     const trail = this.trails[this.trails.length - 1], from = p.pos, t = a.target !== undefined && this.byId(a.target), tp = t && t !== p ? t.pos : null;
+    const path = a.type === 'move' && M.way(from, a.cell, this.moveMax(p), { roped: this.roped, stop: this.traps, boxed: p.boxed });
     this.run(p, a);
     this.checkTasks();
-    if (p.pos !== from) trail.ev.push({ k: 'move', a: from, b: p.pos });
+    if (p.pos !== from) trail.ev.push({ k: 'move', a: from, b: p.pos, ...(path && { path }) }); // 搭電梯沒有 path
     else if (tp !== null) trail.ev.push({ k: 'to', a: from, b: tp });
     else if (Number.isInteger(a.cell)) trail.ev.push({ k: 'at', b: a.cell });
     if (snap && turn === this.turnNo && !this.pending && !this.over) this.undos.push(snap); else this.undos = [];
