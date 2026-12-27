@@ -46,24 +46,17 @@ function send(ev, data, ok) {
 // 送出動作。走路先在自己的畫面走過去，不等伺服器；伺服器不同意時再退回來。then：成功後接著做的事
 function act(a, then) {
   if (busy) return;
-  let old = null, climb = false;
+  let old = null;
   mode = sel = place = null;
   if (a.type === 'move' && L()) {
     old = S; S = structuredClone(S);
     const g = G(), l = L(), n = l.dist[a.cell], p = me();
-    climb = !then && STAIR.has(a.cell) && !route(p.pos, a.cell).includes(STAIR.get(a.cell)); // 剛從樓梯另一頭過來的不算
     startWalk(p.id, p.pos, a.cell); p.pos = a.cell; g.me.moved = true;
     g.me.legal = { ...l, moves: [], takes: [], piles: [], weapons: {}, bite: [], trade: [], cards: {}, unrope: false, kingFlip: [], ability: null, mission: null, max: l.max - n, used: l.used + n, wait: true };
     render();
   }
   const mid = S;
-  send('act', a, (r, e) => { if (e) { if (old && S === mid) { S = old; render(); } } else if (then) then(); else if (climb) setTimeout(() => lookUp(a.cell), (walks.get(S.you) || { ms: 0 }).ms + 200); });
-}
-// 走到樓梯後還有步數：等棋子走到，地圖自動切到樓梯另一頭，可以直接點那邊的格子。這段時間已經做了別的事，或另一頭走不過去，就不切
-function lookUp(c) {
-  const l = S && seeGame() && !G().over && L(), to = STAIR.get(c), room = D.cells[to].room;
-  if (!l || l.wait || mode || sel !== null || place || tab || dlgKey || me().pos !== c || !l.moves.some(x => D.cells[x].room === room)) return;
-  place = room; placeLv = null; render();
+  send('act', a, (r, e) => { if (e) { if (old && S === mid) { S = old; render(); } } else if (then) then(); });
 }
 
 // ---------- 對話框 ----------
@@ -566,6 +559,11 @@ function onPlayer(t) {
   }
   return out;
 }
+// 這回合剛走到樓梯格（不是從另一頭過來的），而且走得到另一頭那個房間：傳回另一頭的格子
+function climb() {
+  const c = me().pos, to = STAIR.get(c), t = G().trails[G().trails.length - 1], e = t && t.ev.filter(x => x.k === 'move').pop();
+  return to !== undefined && G().me.moved && e && e.b === c && !route(e.a, c).includes(to) && L().moves.some(x => D.cells[x].room === D.cells[to].room) ? to : null;
+}
 // 走樓梯：直接走到另一頭
 function stairBtn(c, out) {
   const l = L(), to = STAIR.get(c);
@@ -609,10 +607,12 @@ function actions() {
   if (l.flip) a.push(btn('現身', () => confirmBox('要現身嗎？', '可以用喪屍能力，但不能再拿取和交易，任務物品會掉在腳下。' + (m.king ? '也不能再用翻牌轉化。' : '') + '現身後不能反悔。', '現身', () => act({ type: 'reveal' }))));
   // 移動：亮起能走的格子，點了就直接走，走錯可以取消。地圖維持原本的大小（near），別的房間用旁邊的房名切過去。不能走時反灰，按了說明原因
   const stuck = l.halt === 'trap' ? '踩到狗便便，不能再走' : l.halt ? '行動後不能再走' : !l.max ? (l.used ? '步數走完了' : '這回合不能移動') : l.boxed ? '在電梯裡，下回合才能走出來' : !l.moves.length && '旁邊沒有空格';
+  const go2 = climb(), pick = to => { sel = null; setMode({ text: '點要走到的格子', cells: l.moves, near: true, move: true, cb: c => { if (g.traps.includes(c)) sel = c; else act({ type: 'move', cell: c }); } }); if (to) goRoom(to); };
+  // 剛走到樓梯、還有步數：移動換成上樓／下樓，按了走到另一頭，地圖跟著切過去。另一頭有人站著時不能停，改成切過去選要走到的格子
   a.push(stuck ? btn(`移動(${l.max}步)`, () => toast(stuck), 'off', { 'aria-disabled': 'true', title: stuck })
-    : btn(`移動(${l.max}步)`, () => { sel = null; setMode({ text: '點要走到的格子', cells: l.moves, near: true, move: true, cb: c => { if (g.traps.includes(c)) sel = c; else act({ type: 'move', cell: c }); } }); }));
+    : go2 !== null ? btn(up(me().pos) === '↑' ? '上樓' : '下樓', () => (l.moves.includes(go2) ? act({ type: 'move', cell: go2 }) : pick(D.cells[go2].room)), 'go') : btn(`移動(${l.max}步)`, () => pick()));
   if (back) a.push(back); // 把上一次移動退回去；用了牌或做了別的事之後就不能退
-  if (STAIR.has(me().pos)) stairBtn(me().pos, a);
+  if (go2 === null && STAIR.has(me().pos)) stairBtn(me().pos, a);
   if (Object.keys(l.cards).length) a.push(btn('使用', () => doUse()));
   if (l.trade.length) a.push(btn('交易', () => chooseTarget('和誰交易？', l.trade, doTrade)));
   const grabs = [...new Set([...l.takes, ...l.piles])];
