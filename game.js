@@ -27,7 +27,7 @@ class Game {
     const cards = [...many('knife', 4), ...many('pistol', 4)], fixed = { sniper: many('sniper', 1), shotgun: many('shotgun', 1) }; // cards 開局會發的牌：刀子、手槍、其他物品和功能卡混在一起
     for (const [k, [, n, type]] of Object.entries(CARDS)) {
       if (type === 'tool' || type === 'func') cards.push(...many(k, k === 'antidote' && cfg.antidote || n));
-      if (type === 'task') fixed[k] = many(k, cfg.single.includes(k) ? 1 : n); // 任務物品每種 2 張，4 人局只有 1 張
+      if (type === 'task') fixed[k] = many(k, n); // 任務物品每種 2 張
     }
     this.shuffle(cards);
     const roles = this.shuffle(Object.keys(ROLES));
@@ -201,7 +201,7 @@ class Game {
   infect(t, by) {
     t.zombie = true; t.infectedBy = { by: by ? by.id : null, how: 'infect' };
     if (by) { this.learn(t, by); this.learn(by, t); }
-    this.tell(t, by ? `你被 ${by.name} 轉化，現在是未現身的喪屍。原本的任務作廢，手牌只能持有、不能用` : '竟然是病毒！你現在是未現身的喪屍。原本的任務作廢，手牌只能持有、不能用', { alert: 1 });
+    this.tell(t, by ? `你被 ${by.name} 轉化，現在是未現身的喪屍。原本的任務作廢，手牌不能用，但還能交易` : '竟然是病毒！你現在是未現身的喪屍。原本的任務作廢，手牌不能用，但還能交易', { alert: 1 });
     this.checkEnd();
   }
   // 拿到病毒牌。useAntidote 已由玩家決定

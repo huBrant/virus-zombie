@@ -56,8 +56,8 @@ module.exports = n => { for (const mode of ['bot', 'random']) test(`${mode} ${n}
   for (let i = 0; i < N; i++) {
     const g = new Game(Array.from({ length: n }, (_, k) => ({ id: 'p' + k, name: 'P' + k })));
     const S = SETUP[n];
-    const total = g.deck.length + n * S.deal + 22 - S.single.length, spare = 19 + S.single.length - g.deck.length;
-    assert.equal(spare, { 4: 5, 5: -3, 6: 3, 7: 7 }[n]); // 5 人局會剩 3 張牌留在牌堆；其他人數的牌比標誌少，有些標誌是空的
+    const total = g.deck.length + n * S.deal + 22, spare = 19 - g.deck.length;
+    assert.equal(spare, { 4: -5, 5: -3, 6: 3, 7: 7 }[n]); // 4、5 人局會剩 5、3 張牌留在牌堆；6、7 人局的牌比標誌少，有些標誌是空的
     let steps = 0;
     while (!g.over) {
       assert.ok(++steps < 6000, '遊戲卡住');
