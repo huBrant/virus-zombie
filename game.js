@@ -248,9 +248,9 @@ class Game {
         const v = this.players.filter(o => o.infectedBy && o.infectedBy.by === p.id);
         const b = v.filter(o => o.infectedBy.how === 'bite').length, i = v.length - b;
         add(`撕咬成喪屍 ${b} 人`, b * 3); add(`轉化 ${i} 人`, i * 2);
-        if (winner === 'zombie' && !p.out) { add('喪屍族獲勝', p.king ? 3 : 4); }
+        if (winner === 'zombie' && !p.out) { add('喪屍族獲勝', p.king ? 3 : 6); }
       } else if (p.escaped || !p.out) {
-        if (p.escaped) add(`第 ${p.escaped} 個逃出`, Math.max(1, 11 - 2 * p.escaped)); // 9、7、5、3、1，之後都是 1
+        if (p.escaped) add(`第 ${p.escaped} 個逃出`, Math.max(4, 9 - p.escaped)); // 8、7、6、5、4，之後都是 4
         add(`打死喪屍 ${p.kills} 隻`, p.kills * 3); add('打死喪屍王', p.kingKills * 5);
       }
       return { id: p.id, items, score: items.reduce((s, x) => s + x[1], 0), titles: [] };
