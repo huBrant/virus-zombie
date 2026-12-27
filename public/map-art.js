@@ -49,7 +49,7 @@ const MapArt = (() => {
     toilet: () => R(0, 0, 18, 46, '#f7f7f0', `rx="5" ${L(2.5)}`) + '<ellipse cx="37" cy="23" rx="22" ry="18" fill="#f7f7f0" ' + L(2.5) + '/><ellipse cx="38" cy="23" rx="13" ry="10" fill="#7fb4bb" ' + L(2) + '/>',
     bigbed: () => R(0, 0, 122, 118, '#6d4a2c', L()) + R(8, 8, 106, 102, '#49677f', L(2)) + R(8, 52, 106, 58, '#5d7f99', L(2)) + R(14, 13, 42, 28, '#f6f0de', L(2)) + R(66, 13, 42, 28, '#f6f0de', L(2)),
     night: () => R(0, 0, 38, 38, '#8a5f38', L()) + O(19, 19, 11, '#f8e3a0', L(2)),
-    rug: (a, b) => `<ellipse rx="${a}" ry="${b}" fill="#a56f72" ${L(3, '#7d4a50')}/><ellipse rx="${a - 16}" ry="${b - 14}" fill="none" ${L(3, '#dcb95e')}/>`,
+    rug: (a, b, fill = '#a56f72', edge = '#7d4a50') => `<ellipse rx="${a}" ry="${b}" fill="${fill}" ${L(3, edge)}/><ellipse rx="${a - 16}" ry="${b - 14}" fill="none" ${L(3, '#dcb95e')}/>`,
     scope: () => Pa('M0 0l-24 34M0 0l24 34M0 0v38', 'none', L(5, '#6d4a2c')) + Pa('M-36 12l64-46 13 18-64 46z', '#49677f', L()) + Pa('M28 -34l10-7 13 18-10 7z', '#dcb95e', L(2.5)),
     boxes: () => R(0, 14, 50, 42, '#c39a63', L()) + Pa('M0 28h50M25 14v14', 'none', L(2)) + R(54, 24, 38, 32, '#b98d55', L()) + Pa('M54 35h38', 'none', L(2)),
     pipes: w => [['#8f979a', 0, 15], ['#b8683f', 21, 11], ['#5f8f8a', 38, 13]].map(([c, y, h]) => R(0, y, w, h, c, L(2.5)) + Array.from({ length: Math.max(1, Math.floor(w / 120)) }, (_, i) => R(50 + i * 120, y - 3, 12, h + 6, c, L(2.5))).join('')).join(''),
@@ -70,6 +70,7 @@ const MapArt = (() => {
     monitorsH: () => `<g transform="translate(250 0) rotate(90)">${PART.monitors()}</g>`,
     server: () => R(0, 0, 118, 48, '#39444a', L()) + [0, 1, 2].map(i => R(7 + i * 37, 7, 30, 34, '#20292d', L(2)) + O(15 + i * 37, 15, 3, '#8fd06a') + O(25 + i * 37, 15, 3, '#e8c66a') + Pa(`M${12 + i * 37} 26h20M${12 + i * 37} 33h20`, 'none', L(2, '#6f7b80'))).join(''),
     carpetV: (w, h) => R(0, 0, w, h, '#b4594c') + Pa(`M7 0v${h}M${w - 7} 0v${h}`, 'none', L(3, '#e0b45c')) + Pa(`M0 0v${h}M${w} 0v${h}`, 'none', L(2, '#7d2f26')),
+    rugRect: (a, b) => R(-a, -b, 2 * a, 2 * b, '#a3b562', L(3, '#5f7034')) + R(10 - a, 10 - b, 2 * a - 20, 2 * b - 20, 'none', L(3, '#dcb95e')),
     rugBig: () => PART.rug(196, 128) + `<ellipse rx="112" ry="56" fill="#b98487" ${L(2, '#7d4a50')}/>`,
     sofa: () => R(0, 0, 136, 50, '#4f6a5b', `rx="12" ${L()}`) + R(16, 15, 50, 31, '#6b8a78', `rx="6" ${L(2)}`) + R(70, 15, 50, 31, '#6b8a78', `rx="6" ${L(2)}`),
     start: () => Pa('M0 -12l12 12-12 12-12-12z', GREEN),
@@ -106,7 +107,7 @@ const MapArt = (() => {
   };
   // 擺放位置：[樓層, 欄, 列, 零件, ...參數]。欄列以格為單位，可以有小數；樓層由上往下 0～4
   const LAYOUT = [
-    [2, 2, 5, 'carpetV', 2 * C, 4 * C], [2, 4.8, 2.9, 'rugBig'], [1, 5.5, 6.75, 'rug', 138, 72], [1, 3.75, 1.4, 'rug', 130, 38], [4, 6, 6.28, 'water'], [4, 8.35, 0.05, 'waterV', 6.2 * C],
+    [2, 2, 5, 'carpetV', 2 * C, 4 * C], [2, 4.8, 2.9, 'rugBig'], [1, 5.5, 6.75, 'rug', 138, 72, '#9a9ea3', '#62676d'], [1, 3.75, 1.35, 'rugRect', 126, 35], [4, 6, 6.28, 'water'], [4, 8.35, 0.05, 'waterV', 6.2 * C],
     [3, 3.1, 1.12, 'lines'], [3, 3.1, 3.32, 'lines'],
     // 三樓
     [0, 2.6, 0.55, 'zone', 6.8 * C, 6.9 * C], [0, 6, 4, 'pad'], [0, 6, 4, 'heli'], [0, 2.6, 8.7, 'lamp'], [0, 6, 8.7, 'lamp'], [0, 9.8, 8.7, 'lamp'], [0, 6, 0.3, 'lamp'], [0, 9.8, 0.3, 'lamp'],
@@ -156,7 +157,7 @@ const MapArt = (() => {
     D.floors.forEach((F, f) => { const [x, y] = ORG[f]; let d = ''; for (let c = 1; c < F.w; c++) d += `M${x + c * C} ${y}v${F.h * C}`; for (let r = 1; r < F.h; r++) d += `M${x} ${y + r * C}h${F.w * C}`; g += Pa(d, 'none', `stroke="${INK}" stroke-opacity=".34" stroke-width="2"`); });
     g += LAYOUT.filter(x => !rugs(x)).map(put).join('');
     // 樓梯
-    for (const [n, a, b] of D.stairs) for (const c of [a, b]) { const [x, y] = xy(c); g += R(x + 4, y + 4, C - 8, C - 8, '#f6f0de', L()) + Pa([1, 2, 3, 4, 5].map(i => `M${x + 6} ${y + 4 + i * 10.7}h${C - 12}`).join(''), 'none', L(2.5, '#9aa094')) + O(x + C / 2, y + C / 2, 22, INK) + T(x + C / 2, y + C / 2 + 10, n, 28, '#fff', `font-family="${SERIF}"`); }
+    for (const [n, a, b] of D.stairs) for (const c of [a, b]) { const [x, y] = xy(c); g += R(x + 4, y + 4, C - 8, C - 8, '#5c3820', L()) + Pa([1, 2, 3, 4, 5].map(i => `M${x + 6} ${y + 4 + i * 10.7}h${C - 12}`).join(''), 'none', L(2.5, '#a87c52')) + O(x + C / 2, y + C / 2, 22, INK, L(2, '#e8d5b0')) + T(x + C / 2, y + C / 2 + 10, n, 28, '#fff', `font-family="${SERIF}"`); }
     // 牆、門
     D.floors.forEach((F, f) => F.rooms.forEach(([, a, b, c, d]) => { const [x, y] = pos(f, a, b); g += R(x, y, (c - a + 1) * C, (d - b + 1) * C, 'none', `stroke="${INK}" stroke-width="14"`); }));
     for (const d of D.doors) for (const [a, b] of d.edges) { const [x, y] = xy(a), [X, Y] = xy(b); g += X > x ? R(X - 7, Y + 7, 14, C - 14, '#d18f3f', L()) : R(X + 7, Y - 7, C - 14, 14, '#d18f3f', L()); }
