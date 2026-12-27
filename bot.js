@@ -75,7 +75,7 @@ function seal(v, me, chain, own) { // own：自己要去的地方，不能擋到
     const back = own.length ? walk(own, shut, v.traps) : null;
     for (const c of spots) {
       if (back && steps(back, c) > was + 2) continue;
-      const D = walk([c], shut, v.traps); // 封住後，追來的喪屍下一回合都咬不到自己
+      const D = walk([c], shut, v.traps); // 封住後，追來的喪屍下一回合都撕咬不到自己
       if (Math.min(...near.map(([p]) => steps(D, p.pos))) < 9) continue;
       const cost = c === me.pos ? 0 : L.dist[c];
       if (!best || cost < best.cost) best = { cost, a: cost ? { type: 'move', cell: c } : { type: 'use', card: chain.id, door: d.id } };
@@ -217,7 +217,7 @@ function decide(v) {
     const c = moveToward(v, goals, L.moves);
     if (c !== null) return { type: 'move', cell: c };
   }
-  // 要結束了：擋住追來的人；快被咬死又擋不住，就搭電梯離開
+  // 要結束了：擋住追來的人；快被撕咬死又擋不住，就搭電梯離開
   if (!z) {
     const trap = card('trap'), a = trap && snare(v, me, trap, sure ? goals : []);
     if (a) return a;

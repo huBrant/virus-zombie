@@ -115,11 +115,11 @@ test('喪屍王第 5 輪起咬 2 次、7 點；毫髮無傷擋整個回合', () 
   assert.equal(g.P.b.hp, 7); assert.ok(!g.P.b.poison && !g.P.b.zombie);
   assert.throws(() => g.act('c', { type: 'bite', target: 'b' }));
 });
-test('喪屍王前 2 輪不能攻擊，第 5 輪前不能翻牌轉化', () => {
+test('喪屍王前 2 輪不能攻擊，第 5 輪前不能同類轉化', () => {
   const g = setup(4, 2); g.turn('c'); g.give('c', 'knife');
   const L = g.legal(g.P.c); assert.deepEqual([L.bite, L.weapons, L.kingFlip], [[], {}, []]);
 });
-test('翻牌轉化：直接現身、無法防禦', () => {
+test('同類轉化：直接現身、無法防禦', () => {
   const g = setup(); g.turn('c'); g.give('d', 'shield', 'antidote', 'hook');
   g.act('c', { type: 'kingFlip', target: 'd' });
   assert.ok(g.P.d.revealed && g.P.c.revealed); assert.equal(g.piles.get(g.P.d.pos).length, 1); assert.equal(g.P.c.hp, 14);
@@ -516,7 +516,7 @@ test('下方的精簡文字：拿取標誌時不寫是物品卡還是功能卡�
 test('下方的精簡文字：每一種可以使用的牌都寫出效果', () => {
   const say = (k, o = {}, before) => { const g = setup(); at(g, 'a', 3, 2); at(g, 'b', 4, 2); g.turn('a'); const [c] = g.give('a', k); g.give('b', 'knife'); if (before) before(g); const u = g.legal(g.P.a).cards[c]; g.act('a', { type: 'use', card: c, ...(u.players && { target: u.players[0] }), ...(u.cells && { cell: u.cells[0] }), ...(u.doors && { door: u.doors[0] }), ...o }); return g.view('d').logs.filter(l => l.pop)[0].pop; };
   assert.equal(say('web'), 'A 對 B 使用麻醉槍，使其下一回合最多走 2 步'); assert.equal(say('needle'), 'A 對 B 使用電擊槍，使其下一回合不能移動'); assert.equal(say('steal'), 'A 對 B 使用順手牽羊，抽走 1 張牌');
-  assert.equal(say('viewer'), 'A 對 B 使用身分查驗，查看其身分、手牌和任務'); assert.equal(say('inspect'), 'A 對 B 使用情報交流，互看身分和任務'); assert.match(say('scroll'), /^A 用電梯磁扣，到.+的電梯$/); assert.equal(say('trap'), 'A 用狗便便，放在地上');
+  assert.equal(say('viewer'), 'A 對 B 使用身分查驗，查看其身分、手牌和任務'); assert.equal(say('inspect'), 'A 對 B 使用情報交流，查看其身分，並互看任務'); assert.match(say('scroll'), /^A 用電梯磁扣，到.+的電梯$/); assert.equal(say('trap'), 'A 用狗便便，放在地上');
   assert.equal(say('antidote', {}, g => { g.P.a.poison = { by: 'c' }; }), 'A 用病毒血清，解除感染'); assert.equal(say('circle', { target: 'c' }, g => { at(g, 'c', 3, 3); g.P.c.revealed = true; }), 'A 對 C 使用捕獸夾，使其跳過下一回合');
   assert.match(say('chain', {}, g => { const d = Object.entries(M.doors).find(([, x]) => x.edges.length); g.P.a.pos = d[1].edges[0][0]; }), /^A 用鐵鍊封住/);
 });
@@ -529,7 +529,7 @@ test('頭像上飛出的字：動作和結果各寫在誰頭上、什麼顏色�
   g = setup(); at(g, 'a', 3, 2); at(g, 'c', 4, 2); at(g, 'b', 2, 2); const hit = (roll, use, target = 'c') => { g.turn('a'); const [k] = g.give('a', 'knife'); g.dice = [roll]; g.act('a', { type: 'attack', card: k, target }); if (g.pending) g.ans(use || {}); return ups(g); };
   assert.deepEqual(hit(1), ['ar 攻擊', 'cw 沒打中']); g.give('b', 'shield'); assert.deepEqual(hit(4, { use: 'shield' }, 'b'), ['ar 攻擊', 'bg 擋下']); assert.deepEqual(hit(4), ['ar 攻擊', 'cr -4🩸']);
   const bite = roll => { g.turn('c'); g.dice = [roll]; g.act('c', { type: 'bite', target: 'a' }); if (g.pending) g.ans({}); };
-  bite(1); assert.deepEqual(ups(g), ['cr 撕咬', 'aw 沒咬中']); bite(3); assert.deepEqual(ups(g, 2), ['cr 撕咬', 'ar -7🩸', 'ar 變成喪屍']);
+  bite(1); assert.deepEqual(ups(g), ['cr 撕咬', 'aw 沒撕咬到']); bite(3); assert.deepEqual(ups(g, 2), ['cr 撕咬', 'ar -7🩸', 'ar 變成喪屍']);
   g = setup(); g.deck = [{ id: 701, k: 'viewer' }, { id: 702, k: 'medkit' }]; at(g, 'a', 3, 2); g.turn('a'); Object.assign(g.P.a, { role: 'locksmith', hUses: 1 }); g.markers.clear(); g.markers.set(g.P.a.pos, 'card'); g.act('a', { type: 'ability' }); g.act('a', { type: 'take', cell: g.P.a.pos });
   assert.deepEqual(ups(g), ['ao 拿取', 'ab +2🃏']); assert.ok(!/身分查驗|急救箱/.test(JSON.stringify(g.view('b').logs)));
 });
@@ -599,7 +599,9 @@ test('鐵鍊：全場同時最多封 2 扇；封過的門不能再封；拆的�
   a.pos = M.doors[y].edges[0][0]; g.act('a', { type: 'use', card: r2, door: y }); assert.deepEqual(g.view('b').roped, [x, y]);
   for (const d of [x, y]) for (const [p, q] of M.doors[d].edges) assert.ok(!M.adjacent(p, q, g.roped) && M.adjacent(p, q, []), '2 扇都不能通過');
   a.pos = M.doors.find(d => d.id !== x && d.id !== y).edges[0][0]; assert.equal(g.cardUse(a, 'chain'), null, '第 3 扇不能封'); assert.ok(a.hand.some(c => c.id === r3));
-  g.turn('a'); a.pos = M.doors[x].edges[0][0]; assert.ok(g.legal(a).unrope.includes(x)); g.act('a', { type: 'unrope', door: x }); assert.deepEqual(g.roped, [y]); assert.ok(a.hand.some(c => c.id === r1) && !a.hand.some(c => c.id === r2));
+  g.turn('a'); a.pos = M.doors[x].edges[0][0]; assert.ok(g.legal(a).unrope.includes(x)); g.act('a', { type: 'unrope', door: x }); assert.deepEqual(g.roped, [y]); assert.ok(a.hand.some(c => c.id === r1) && !a.hand.some(c => c.id === r2)); assert.ok(g.logs.some(l => /^A 拆除了.+的鐵鍊並收走$/.test(l.text)));
+  const z = g.P.c; z.revealed = true; g.turn('c'); z.pos = M.doors[y].edges[0][0]; g.act('c', { type: 'unrope', door: y }); assert.deepEqual(g.roped, []); // 已現身的喪屍是破門，鐵鍊掉在腳下
+  assert.ok(g.logs.some(l => /^C 破開.+的門，鐵鍊掉在他腳下$/.test(l.text)) && g.piles.get(z.pos).some(c => c.id === r2) && !z.hand.length);
 });
 test('鐵鍊：拆掉後收到手上，可以再封；2 雙運動鞋只加 2；2 張防彈衣只減 2，手套不減', () => {
   const g = setup(); const [r1] = g.give('a', 'chain'); g.P.a.pos = M.doors[0].edges[0][0];

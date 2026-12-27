@@ -103,7 +103,7 @@ body.photo,.dlg.wood{--wood:#5a3a22;--cream:#fbf2df;--cream2:#f1dfbd;--lamp:#e0a
 /* 聊天室：固定高度，訊息多時在框內捲動 */
 .chatp{position:sticky;top:110px;height:calc(100vh - 130px);min-height:420px}
 .talk{height:100%;display:flex;flex-direction:column}
-.tabs{display:flex;gap:6px;margin-bottom:8px}.tabs button,.tabs button{flex:1;padding:4px 10px;font-size:13px}.tabs .sel,.floors button.sel{background:linear-gradient(180deg,#fcd34d,#e8b23a);border-color:#fbbf24;color:#222}
+.tabs{display:flex;gap:6px;margin-bottom:8px}.tabs button,.tabs button{flex:1;padding:4px 10px;font-size:13px}.tabs .sel,.acts button.sel,.floors button.sel{background:linear-gradient(180deg,#fcd34d,#e8b23a);border-color:#fbbf24;color:#222}
 .lwrap{position:relative;flex:1;min-height:0;display:flex}.voice-on .lines{padding-top:calc(var(--vh,32px) + 12px)}
 .lines{scrollbar-color:#55656d transparent;scrollbar-width:thin;flex:1;min-width:0;min-height:0;overflow-y:auto;background:var(--deep);border-radius:10px;padding:8px;font-size:14px;overflow-wrap:anywhere}
 .lines div{margin:4px 0}.lines .round{font:700 15px/normal var(--serif);color:var(--gold);margin-top:8px}
