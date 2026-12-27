@@ -199,7 +199,7 @@ function roomView() {
       h('div.cap', {}, h('span', {}, 'AI 玩家'), host ? h('span.capctl', {}, btn(bots ? '移除AI' : '點選加入', () => setAI(bots ? 0 : 1), bots ? 'sel' : '', { disabled: !bots && aiMax < 1, title: !bots && aiMax < 1 ? '遊戲人數已滿，請先調高遊戲人數' : '' }), bots > 0 && count(bots, setAI, 0, aiMax)) : h('b', {}, bots ? `${bots} 位` : '無')),
       h('ul.members', {}, all.map(row))),
     h('div.panel', {}, h('h2', {}, '遊戲設定'), lack && h('p.err', {}, `⚠️ 至少需要 ${S.min} 名玩家`),
-      h('label.set', {}, h('span', {}, '每回合時限'), h('select', { disabled: !host, onchange: e => send('opts', { turnSec: +e.target.value }) }, [[90, '90 秒'], [120, '2 分鐘'], [180, '3 分鐘'], [300, '5 分鐘'], [0, '不限時']].map(([v, t]) => h('option', { value: v, selected: v === S.turnSec }, t)))),
+      h('label.set', {}, h('span', {}, '每回合時限'), h('select', { disabled: !host, onchange: e => send('opts', { turnSec: +e.target.value }) }, [[90, '90 秒'], [120, '2 分鐘'], [180, '3 分鐘'], [300, '5 分鐘'], [0, '不限時']].map(([v, t]) => h('option', { value: v, selected: v === S.turnSec }, t)))), h('p.muted', { style: 'margin:0' }, '交易固定最多 1 分 30 秒，選「不限時」也一樣。'),
       h('div.infos', {}, btn('📖 遊戲規則', showRules), btn('🃏 角色介紹', showRoles)))),
   h('div.panel.chatp', {}, talk(true))));
   document.title = S.name + ' - 喪屍病毒';
@@ -655,7 +655,7 @@ function showIntro() {
     h('p', { style: 'margin:0' }, m.king ? '混在人群裡，第 3 輪起可以咬人，第 5 輪起可以轉化別人。讓所有人都逃不出去。' : (m.mission === 12 || (m.mission === 10 && G().players.length < 6) ? '做到任務，第 5 輪起就會立刻逃出，不用走到出口。' : '找到任務要的東西，第 5 輪起走到出口逃出。') + '多跟人交易，但有人是喪屍王。', ' 紅色的「?」是可以拿的標誌。'), where() && h('p', { style: 'margin:0' }, h('b', {}, where() + '。')), h('p.muted', { style: 'margin:0' }, where() ? '地圖上有金框的房間就是要找的地方，只有你看得到。' : '', '點自己的任務牌，可以看每樣物品在哪個房間。'), foot(btn('開始', close, 'go'))], { wide: 1 });
 }
 function showOver() {
-  const g = G(), o = g.over, host = S.host === S.you;
+  const g = G(), o = g.over, host = S.host === S.you; $('#toasts').replaceChildren(); // 先前的通知也收掉
   const rows = [...o.rows].sort((a, b) => b.score - a.score);
   dialog('over', [h('h2', {}, o.winner === 'human' ? '人類隊獲勝' : '喪屍族獲勝'), h('p', { style: 'margin:0' }, o.reason), h('div.scroll', {}, h('table.score', {}, h('tr', {}, [['名次'], ['玩家'], ['身分與任務', 'role'], ['得分', 'got-h'], ['累計', 'sum-h']].map(([t, c]) => h('th', { class: c || '' }, t))), rows.map(r => {
     const p = P(r.id), by = p.infectedBy, m = S.members.find(x => x.id === r.id);
@@ -685,9 +685,9 @@ function news() {
   }
   for (const x of g.logs) if (x.id > seen.log) {
     if (x.quiet) continue;
-    if (x.tip) toast(x.tip); // 對方不同意或取消交易
+    if (x.tip && !g.over) toast(x.tip); // 對方不同意或取消交易。遊戲結束就不再跳通知，不蓋住結算
     if (x.peek) queue.push(() => showPeek(x.peek)); else if (x.alert) queue.push(() => dialog('alert', [h('h2', {}, '你變成喪屍了'), h('p', { style: 'margin:0' }, x.text + '。別露出破綻，你現在跟喪屍族一起贏。'), foot(btn('知道了', close, 'go'))]));
-    else if (x.card) toast(x.text, 0, 'card-' + x.card); else if (x.kind === 'private') toast(x.text); else if (x.kind === 'zombie') toast(x.text, 1);
+    else if (g.over) continue; else if (x.card) toast(x.text, 0, 'card-' + x.card); else if (x.kind === 'private') toast(x.text); else if (x.kind === 'zombie') toast(x.text, 1);
   }
   seen.log = last;
   const turn = `${g.turnNo}:${g.waiting}`;
