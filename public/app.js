@@ -1,7 +1,7 @@
 'use strict';
 const D = window.DATA, $ = s => document.querySelector(s);
 const sock = io();
-let S = null, U = null, rooms = [], gameSel = null, backAt = '', mode = null, sel = null, zoomLv = innerWidth <= 860 ? 'room' : 'floor', place = null, cam = 'me', // cam：me 看自己，cur 跟著輪到的人。 地圖大小；place 是手動切換去看的房間，null 表示跟著自己
+let S = null, U = null, rooms = [], gameSel = null, backAt = '', mode = null, sel = null, place = null, placeLv = null, // place 是手動切換去看的房間，null 表示跟著目前輪到的人；placeLv 是那時的大小，null 表示照平常的大小
    got = 0, tapAt = null, // tapAt 上次點地圖的螢幕位置
   tab = null; // 遊戲中下方橫列打開的資訊：items 物品、task 任務、map 地圖、people 遊戲玩家、log 遊戲紀錄
 let seen = { game: 0, log: 0, pend: 0, over: 0, turn: '', chat: 0 }, busy = false, loginErr = '';
@@ -249,36 +249,42 @@ function walkOn(id, pos, el) { // 畫面重畫時，從走到一半的地方接�
   el.animate(w.path.flatMap((c, i) => (i && STAIR.get(c) === w.path[i - 1] ? [at2(w.path[i - 1], i), at2(c, i)] : [at2(c, i)])), { duration: w.ms }).currentTime = now;
 }
 const HALL = D.cells.findIndex(q => q.room === '大廳');
-// 開始在地圖上選格子：現在的畫面已經看得到所有選項就不動，看不到才切回自己的位置
+// 開始在地圖上選格子：現在的畫面已經看得到所有選項就不動，看不到才切回目前輪到的人（選格子的就是他）
 const setMode = m => {
   const { lv, room } = look(), cells = m.cells || (m.doors || []).flatMap(d => D.doors[d].edges.flat());
   if (lv !== 'all' && !cells.every(c => (lv === 'floor' ? D.cells[c].f === room.f : D.cells[c].room === room.name))) place = null;
   mode = m; tab = null; render();
 };
-const canCam = () => me() && me().pos !== null; // 觀戰或出局的人固定跟著輪到的人
-const follow = () => { const p = cam === 'me' && canCam() ? me() : P(G().current); return p.pos === null ? HALL : p.pos; }; 
+const follow = () => { const p = P(G().current); return p.pos === null ? HALL : p.pos; }; // 中間的地圖跟著目前輪到的人
+const baseLv = () => (innerWidth <= 860 ? 'room' : 'floor'); // 平常的大小：手機看一個房間，電腦看一個樓層
 // 目前看的地方：lv 是大小（all 全部、floor 樓層、room 房間），room 是看的房間。要在地圖上選格子時，自動換成看得到所有選項的大小
 function look() {
   const room = place ? ROOMS.find(r => r.name === place) : roomOf(follow());
-  let lv = zoomLv;
-  if (mode && mode.cells && lv !== 'all') {
+  let lv = (place && placeLv) || baseLv();
+  if (mode && mode.cells && !mode.near) { // near：已經從全部地圖點進其中一個房間
     if (mode.cells.some(c => D.cells[c].f !== room.f)) lv = 'all';
     else if (lv === 'room' && mode.cells.some(c => D.cells[c].room !== room.name)) lv = 'floor';
   }
   return { lv, room };
 }
-const goRoom = n => { place = n; zoomLv = 'room'; tab = null; render(); };
+const goRoom = n => { place = n; placeLv = tab = null; render(); };
 const reachable = () => { const l = L(); return new Set(l && !mode ? l.moves.map(c => D.cells[c].room) : []); };
 
-function mapView() {
-  const g = G(), l = L(), { lv, room } = look(), can = reachable(), gold = seek();
+// 「地圖」打開後的全部地圖有多大：電腦右邊留給文字，手機把文字放在下面
+function wholeSize() {
+  const st = $('.stage'), small = innerWidth <= 860, w = Math.min(st.clientWidth, 900) - 32 - (small ? 0 : 214), t = st.clientHeight - (small ? 146 : 104), H = Math.max(240, Math.min(t, w * ALL[3] / ALL[2]));
+  return [H * ALL[2] / ALL[3], H];
+}
+let art2 = null; // 地圖美術的第二份，給「地圖」用
+function mapView(whole) {
+  const g = G(), l = L(), now = look(), { room } = now, lv = whole ? 'all' : now.lv, size = whole && wholeSize(), pre = whole ? 'w-' : '', can = reachable(), gold = seek();
   const box = lv === 'all' ? ALL : lv === 'floor' ? FBOX[room.f] : [room.x - C * 0.8, room.y - C * 0.8, room.w + C * 1.6, room.h + C * 1.6];
   // 地圖框實際的大小
-  const m = $('.mapp'), wide = m.clientWidth, chat = $('.game .talk'), over = getComputedStyle(chat).position === 'absolute';
+  const m = $('.mapp'), wide = whole ? size[0] : m.clientWidth, chat = $('.game .talk'), over = getComputedStyle(chat).position === 'absolute';
   // 寬螢幕的聊天疊在地圖左下的空白處；地圖太寬會碰到聊天時，才把聊天那一行的高度讓出來
-  const hit = over && (wide - Math.min(wide, m.clientHeight * box[2] / box[3])) / 2 < chat.offsetWidth, tall = m.clientHeight - (hit ? chat.offsetHeight : 0);
+  const hit = over && (wide - Math.min(wide, m.clientHeight * box[2] / box[3])) / 2 < chat.offsetWidth, tall = whole ? size[1] : m.clientHeight - (hit ? chat.offsetHeight : 0);
   const u = Math.max(box[2] / wide, box[3] / tall), px = (n, min = 0) => Math.max(min, n * u); // 螢幕上的 n 像素換算成地圖單位，縮小時字才不會太小
-  const svg = s('svg', { class: 'map lv-' + lv, viewBox: box.join(' '), preserveAspectRatio: innerWidth > 860 ? 'xMidYMid' : 'xMidYMin', style: `height:${tall}px`, role: 'img', 'aria-label': '遊戲地圖' }, MapArt.node());
+  const svg = s('svg', { class: 'map lv-' + lv + (whole ? ' whole' : ''), viewBox: box.join(' '), preserveAspectRatio: innerWidth > 860 ? 'xMidYMid' : 'xMidYMin', style: `height:${tall}px` + (whole ? `;width:${wide}px` : ''), role: 'img', 'aria-label': whole ? '全部地圖，點房間切換' : '遊戲地圖' }, whole ? art2 || (art2 = MapArt.node().cloneNode(true)) : MapArt.node());
   const sq = (c, cls, i = 3) => { const [x, y] = xy(c); return s('rect', { x: x + i, y: y + i, width: C - 2 * i, height: C - 2 * i, class: cls }); };
   const label = (x, y, t, size, a = {}) => s('text', { x, y, 'text-anchor': 'middle', 'font-size': size, 'font-weight': 700, stroke: '#fff', 'stroke-width': size / 3.6, 'paint-order': 'stroke', ...a }, t);
   for (const c of g.markers) { const [x, y] = xy(c); svg.append(s('circle', { cx: x + C / 2, cy: y + C / 2, r: 27, fill: '#9b3820', stroke: '#1f2623', 'stroke-width': 4 }), s('text', { x: x + C / 2, y: y + C / 2 + 12, 'text-anchor': 'middle', 'font-size': 34, 'font-weight': 700, fill: '#fff' }, '?')); }
@@ -297,16 +303,16 @@ function mapView() {
   // 棋子：全部地圖時畫大一點；先畫別人，自己和目前行動的人在最上面
   const R = lv === 'all' ? Math.max(33, Math.min(px(10), 56)) : 31, top = p => (p.id === S.you ? 2 : p.id === g.current ? 1 : 0);
   // 發光：藍光是自己，金光是目前輪到的人；輪到自己時兩種一起亮。光暈墊在所有棋子下面，不蓋住旁邊的人
-  svg.append(s('defs', {}, ...[['me', '#0a84ff'], ['cur', '#ffa800']].map(([k, c]) => s('radialGradient', { id: 'glow-' + k }, ...[[0.45, 1], [0.68, 0.75], [1, 0]].map(([o, v]) => s('stop', { offset: o, 'stop-color': c, 'stop-opacity': v }))))));
-  const glow = (p, k, r) => { const [x, y] = xy(p.pos), e = s('g', { class: 'glow ' + k }, s('circle', { cx: x + C / 2, cy: y + C / 2, r, fill: `url(#glow-${k})` })); walkOn(p.id, p.pos, e); svg.append(e); };
+  svg.append(s('defs', {}, ...[['me', '#0a84ff'], ['cur', '#ffa800']].map(([k, c]) => s('radialGradient', { id: pre + 'glow-' + k }, ...[[0.45, 1], [0.68, 0.75], [1, 0]].map(([o, v]) => s('stop', { offset: o, 'stop-color': c, 'stop-opacity': v }))))));
+  const glow = (p, k, r) => { const [x, y] = xy(p.pos), e = s('g', { class: 'glow ' + k }, s('circle', { cx: x + C / 2, cy: y + C / 2, r, fill: `url(#${pre}glow-${k})` })); walkOn(p.id, p.pos, e); svg.append(e); };
   const lit = g.over ? null : P(g.current), self = me();
   if (lit && lit.pos !== null) glow(lit, 'cur', R * (lit === self ? 2.5 : 2.1));
   if (self && self.pos !== null) glow(self, 'me', R * (lit === self ? 1.7 : 2));
   for (const p of [...g.players].sort((a, b) => top(a) - top(b))) if (p.pos !== null) {
     const [x, y] = xy(p.pos), cx = x + C / 2, cy = y + C / 2, you = p.id === S.you;
     const pawn = s('g', { 'pointer-events': 'none' },
-      s('clipPath', { id: 'cp' + p.seat }, s('circle', { cx, cy, r: R })),
-      s('image', { href: pic(`pawn-${p.role}${p.revealed ? '-z' : ''}`), x: cx - R, y: cy - R, width: 2 * R, height: 2 * R, 'clip-path': `url(#cp${p.seat})` }),
+      s('clipPath', { id: pre + 'cp' + p.seat }, s('circle', { cx, cy, r: R })),
+      s('image', { href: pic(`pawn-${p.role}${p.revealed ? '-z' : ''}`), x: cx - R, y: cy - R, width: 2 * R, height: 2 * R, 'clip-path': `url(#${pre}cp${p.seat})` }),
       s('circle', { cx, cy, r: R, fill: 'none', stroke: you ? '#0a84ff' : p === lit ? '#ffa800' : p.revealed ? '#4d6a3c' : '#1f2623', 'stroke-width': you || p === lit ? 7 : 4 }),
       (you || lv !== 'all' || u < 3) && label(cx, cy + R + px(5, 6), you ? '你' : p.name, px(12, 20), you ? { fill: '#14608f' } : {}));
     walkOn(p.id, p.pos, pawn); svg.append(pawn);
@@ -341,19 +347,16 @@ function mapView() {
 
   return svg;
 }
-// 地圖的大小和樓層：放在下方「地圖」打開的資訊裡，選了就收起來看地圖
-function mapCtl(lv, room, can, gold) {
-  const home = roomOf(follow()), on = lv !== 'all';
-  const seg = (k, t) => btn(t, () => { if (zoomLv !== k && k === 'room' && sel !== null) place = D.cells[sel].room; zoomLv = k; tab = null; render(); }, lv === k ? 'sel' : '', { 'aria-pressed': lv === k });
-  return h('div.mapctl', {}, h('div.floors', {}, seg('all', '小 全部'), seg('floor', '中 樓層'), seg('room', '大 房間')),
-    h('div.floors', {}, D.floors.map((F, f) => btn(F.short, () => { place = f === home.f ? null : ROOMS.find(r => r.f === f).name; zoomLv = 'floor'; tab = null; render(); }, on && f === room.f ? 'sel' : ROOMS.some(r => r.f === f && can.has(r.name)) ? 'can' : '', { 'aria-pressed': on && f === room.f, 'aria-label': F.name, title: F.name }))),
-    h('div', {}, '目前看：', h('b', {}, lv === 'all' ? '全部房間' : lv === 'floor' ? D.floors[room.f].name : `${room.name}（${D.floors[room.f].name}）`), lv === 'room' && gold.has(room.name) && h('span.w-seek', {}, '，可能有：', h('b', {}, gold.get(room.name).join('、')))));
+// 「地圖」上面的樓層：亮黃色是自己在的樓層，點了就把中間的地圖切過去
+function floorBtns() {
+  const home = roomOf(follow()), mine = me() && me().pos !== null ? D.cells[me().pos].f : -1;
+  return h('div.floors', {}, D.floors.map((F, f) => btn(F.short, () => { place = f !== home.f ? ROOMS.find(r => r.f === f).name : baseLv() === 'floor' ? null : home.name; placeLv = 'floor'; tab = null; render(); }, f === mine ? 'here' : '', { 'aria-label': F.name + (f === mine ? '，你在這裡' : ''), title: F.name })));
 }
 // 地圖切到別的地方時才出現的「回到」按鈕，和點到電梯、出口時的說明
 function mapNote() {
   const { lv, room } = look(), home = roomOf(follow()), lift = sel !== null && LIFT.has(sel), exit = sel !== null && EXIT.find(e => e.cells.includes(sel));
   return [(lift || exit) && h('span.warn', {}, lift ? (L() && L().moves.includes(sel) && !(LIFT.has(me().pos) && D.cells[sel].f === D.cells[me().pos].f) ? '⚠ 走進電梯後，這回合不能再走出來' : '電梯：要用電梯磁扣才能搭') : `出口（${exit.name}）：只能逃出`),
-    lv !== 'all' && (lv === 'floor' ? home.f !== room.f : home !== room) && btn(cam === 'me' && canCam() ? '回到我的位置' : '回到輪到的人', () => { place = null; render(); }, 'back')];
+    lv !== 'all' && (lv !== baseLv() && place || (lv === 'floor' ? home.f !== room.f : home !== room)) && btn(G().current === S.you ? '回到我的位置' : '回到輪到的人', () => { place = null; if (mode) mode.near = false; render(); }, 'back')];
 }
 // 這回合（還沒動作就用上一位）的路線：箭頭是走到哪裡，紅線是對誰做事，圓圈是拿取或放置的格子
 function drawTrail(svg, k) {
@@ -365,19 +368,6 @@ function drawTrail(svg, k) {
     svg.append(s('path', { d: `M${x} ${y}L${ex} ${ey}M${ex - ux * w - uy * w} ${ey - uy * w + ux * w}L${ex} ${ey}L${ex - ux * w + uy * w} ${ey - uy * w - ux * w}`, class: 'tr-' + e.k, 'stroke-width': 5 * k }));
   }
 }
-// 小地圖：現在看的房間、走得到的房間、所有人的位置。點一下切換
-function mini(room, lv, can, gold) {
-  const g = G(), v = s('svg', { class: 'mini', viewBox: ALL.join(' '), role: 'img', 'aria-label': '小地圖，點房間切換' });
-  for (const r of ROOMS) v.append(s('rect', { x: r.x, y: r.y, width: r.w, height: r.h, class: 'mr' + (can.has(r.name) ? ' can' : '') + ((lv === 'floor' ? r.f === room.f : r === room) ? ' on' : ''), onclick: () => { if (mode) return; if (zoomLv === 'all') return goRoom(r.name); place = r.name; tab = null; render(); } }, s('title', {}, r.name)));
-  for (const r of ROOMS) if (gold.has(r.name)) v.append(s('rect', { x: r.x + 22, y: r.y + 22, width: r.w - 44, height: r.h - 44, class: 'mseek' }));
-  const dot = (c, cls, r) => { const [x, y] = xy(c); v.append(s('circle', { cx: x + C / 2, cy: y + C / 2, r, class: cls })); };
-  for (const p of g.players) if (p.pos !== null && p.id !== S.you) dot(p.pos, 'd-o', 42);
-  drawTrail(v, 4);
-  if (P(g.current).pos !== null && g.current !== S.you) dot(P(g.current).pos, 'd-cur', 56);
-  if (me() && me().pos !== null) dot(me().pos, 'd-me', 52);
-  if (sel !== null) dot(sel, 'd-sel', 46);
-  return v;
-}
 function tapCell(c, lv, room, e) {
   // 同一個位置再點一下，一定算同一格
   const spot = e && e.detail ? { x: e.clientX, y: e.clientY, k: lv + room.name } : null;
@@ -385,14 +375,14 @@ function tapCell(c, lv, room, e) {
   const name = D.cells[c].room;
   if (mode && mode.cells) {
     const same = mode.cells.filter(x => D.cells[x].room === name), hit = mode.cells.includes(c) ? c : lv === 'all' && same.length === 1 ? same[0] : null; // 全部地圖格子很小，點到那個房間就算
-    if (hit !== null) { const m = mode; mode = null; m.cb(hit); render(); } else if (lv === 'all' && same.length) { place = name; zoomLv = 'floor'; render(); }
+    if (hit !== null) { const m = mode; mode = tab = null; m.cb(hit); render(); } else if (lv === 'all' && same.length) { mode.near = true; goRoom(name); }
     return;
   }
   if (mode) return;
   if (lv === 'all' || (lv === 'room' && name !== room.name)) return goRoom(name);
   if (S.spec) return;
   if (sel === c && L() && L().moves.includes(c) && !G().traps.includes(c)) return act({ type: 'move', cell: c }); // 同一格點兩次：直接走，走錯可以收回
-  if (!place) place = room.name; // 畫面停在點的地方
+  if (!place && L()) { place = room.name; placeLv = lv; } // 自己的回合，畫面停在點的地方
   sel = sel === c ? null : c; tapAt = spot; render();
 }
 // 點了走不到的格子：說明原因
@@ -595,23 +585,21 @@ const TAB = {
       lim > 0 && lim < 9 && (!m.zombie || p.revealed) && h('div.muted', {}, `${r[m.zombie ? 'z' : 'h'][0]}剩 ${n} 次`), h('div.row', {}, m.vaccine && !m.zombie && h('span.tag.g', {}, '已抵銷過病毒'), m.slayer && !m.zombie && h('span.tag.g', {}, '已打死過喪屍'), m.cages > 0 && !m.zombie && h('span.tag.g', {}, '已用捕獸夾困住過喪屍'), m.lab > 0 && !m.zombie && h('span.tag.g', {}, `實驗室停留 ${m.lab}／5 回合`)))), homesTable()];
   },
   map() {
-    const { lv, room } = look(), can = reachable(), gold = seek(), mine = me(), near = new Set(LINKS.filter(([a]) => D.cells[a].room === room.name).map(([, b]) => D.cells[b].room));
-    const chips = mode ? [] : ROOMS.filter(r => r !== room && (can.has(r.name) || (lv === 'room' && near.has(r.name)))).sort((a, b) => can.has(b.name) - can.has(a.name));
-    return [mapCtl(lv, room, can, gold), h('div.where', {}, mini(room, lv, can, gold), h('div.wtext', {}, h('p.muted', {}, '點房間切換地圖。藍點是你，黃點是輪到的人。'),
-      canCam() && h('div.floors', {}, [['me', '跟著我'], ['cur', '跟著輪到的人']].map(([c, t]) => btn(t, () => { cam = c; place = tab = null; render(); }, cam === c ? 'sel' : '', { 'aria-pressed': cam === c }))),
-      mine && mine.pos !== null && h('div.w-me', {}, '你在：', h('b', {}, at(mine.pos))),
+    const can = reachable(), gold = seek(), chips = ROOMS.filter(r => can.has(r.name));
+    return [floorBtns(), h('div.where', {}, mapView(true), h('div.wtext', {}, h('p.muted', {}, '點房間或樓層，中間的地圖就切過去看。'),
       gold.size > 0 && h('div.w-seek', {}, '金框可能有：', h('b', {}, G().me.mission === 9 ? '任務物品' : [...new Set([...gold.values()].flat())].join('、'))),
-      chips.length > 0 && h('div.chips', {}, h('span', {}, can.size ? '綠色走得到：' : '相通的房間：'), chips.map(r => btn(r.name, () => goRoom(r.name), can.has(r.name) ? 'can' : '')))))];
+      chips.length > 0 && h('div.chips', {}, h('span', {}, '綠色走得到：'), chips.map(r => btn(r.name, () => goRoom(r.name), 'can')))))];
   },
   people: players,
   log: () => [G().me && h('p.muted', {}, '🔒 開頭的只有你看得到'), h('div.logw', {}, box('log', logLines()))],
 };
+const youAt = () => (tab === 'map' && me() && me().pos !== null ? `你在：${at(me().pos)}` : ''); // 「地圖」標題後面
 function sheet() { // 已經打開的只換內容，捲動位置不動
   const old = $('.sheet'), a = at2.log, was = a.open; a.open = tab === 'log';
   if (was && !a.open) a.seen = Math.max(a.seen, lastId('log'));
   if (!tab) { if (old) old.remove(); return mark('log'); }
-  if (old && old.dataset.t === tab) { if (tab === 'log') return fill('log', logLines()); const b = old.querySelector('.sbody'), y = b.scrollTop; b.replaceChildren(...h('div', {}, TAB[tab]()).childNodes); b.scrollTop = y; return mark('log'); }
-  const name = TABS.find(t => t[0] === tab)[2], e = h('section.sheet', { 'data-t': tab, 'aria-label': name }, h('div.shead', {}, h('h2', {}, name), btn('✕', () => openTab(null), 'ghost', { 'aria-label': '關閉' })), h('div.sbody', {}, TAB[tab]()));
+  if (old && old.dataset.t === tab) { if (tab === 'log') return fill('log', logLines()); const b = old.querySelector('.sbody'), y = b.scrollTop; b.replaceChildren(...h('div', {}, TAB[tab]()).childNodes); b.scrollTop = y; old.querySelector('.youat').textContent = youAt(); return mark('log'); }
+  const name = TABS.find(t => t[0] === tab)[2], e = h('section.sheet', { 'data-t': tab, 'aria-label': name }, h('div.shead', {}, h('h2', {}, name), h('span.youat', {}, youAt()), btn('✕', () => openTab(null), 'ghost', { 'aria-label': '關閉' })), h('div.sbody', {}, TAB[tab]()));
   if (old) old.replaceWith(e); else $('.stage').append(e);
   if (tab === 'log') toEnd('log'); else mark('log');
 }
@@ -734,8 +722,10 @@ function news() {
     else if (g.over) continue; else if (x.card) toast(x.text, 0, 'card-' + x.card); else if (x.kind === 'private') toast(x.text); else if (x.kind === 'zombie') toast(x.text, 1);
   }
   seen.log = last;
-  const turn = `${g.turnNo}:${g.waiting}`;
-  if (turn !== seen.turn) { mode = sel = null; if (!me() || cam === 'cur' || g.waiting === S.you) place = null; if (dlgKey && ['pick', 'cards', 'confirm'].includes(dlgKey)) { dlgKey = null; $('#layer').replaceChildren(); } if (!S.proxy && g.current === S.you && g.waiting === S.you && !g.pending && !g.over && !seen.turn.startsWith(g.turnNo + ':')) toast('輪到你了'); seen.turn = turn; }
+  const turn = `${g.turnNo}:${g.waiting}`, cur = P(g.current);
+  // 自己走到畫面外：地圖跟過去
+  if (cur.pos !== seen.pos) { if (place && cur.id === S.you && cur.pos !== null && !mode) { const v = look(), q = D.cells[cur.pos]; if (v.lv === 'floor' ? q.f !== v.room.f : q.room !== v.room.name) place = null; } seen.pos = cur.pos; }
+  if (turn !== seen.turn) { mode = sel = place = null; if (dlgKey && ['pick', 'cards', 'confirm'].includes(dlgKey)) { dlgKey = null; $('#layer').replaceChildren(); } if (!S.proxy && g.current === S.you && g.waiting === S.you && !g.pending && !g.over && !seen.turn.startsWith(g.turnNo + ':')) toast('輪到你了'); seen.turn = turn; }
 }
 function clock() {
   const e = $('#time'), k = $('.tleft'); if (!e || !S) return;

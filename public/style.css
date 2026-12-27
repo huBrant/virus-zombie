@@ -139,7 +139,7 @@ body.photo,.dlg.wood{--wood:#5a3a22;--cream:#fbf2df;--cream2:#f1dfbd;--lamp:#e0a
 .dock .num{font:700 11px/17px sans-serif;min-width:17px;padding:0 4px;border-radius:9px;background:var(--line);color:var(--text);text-align:center}.dock .num.can{background:var(--amber);color:#222}.dock .tab-new,.flip .tab-new{font-style:normal;margin:0}
 .sheet{position:absolute;z-index:6;left:50%;bottom:0;transform:translateX(-50%);width:min(680px,100%);max-height:100%;display:flex;flex-direction:column;padding:10px 14px 14px;border:1px solid var(--line);border-bottom:0;border-radius:14px 14px 0 0;background:var(--paper);box-shadow:0 -8px 28px rgba(0,0,0,.5);animation:rise .16s ease-out}
 @keyframes rise{from{opacity:0;transform:translate(-50%,16px)}}@media (prefers-reduced-motion:reduce){.sheet{animation:none}}
-.shead{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}.shead h2{font-size:17px;color:var(--gold)}.shead button{width:36px;height:32px;padding:0}
+.shead{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}.shead h2{font-size:17px;color:var(--gold);white-space:nowrap}.youat{flex:1;min-width:0;margin-left:12px;font-size:14px;font-weight:600;color:#7dd3fc}.shead button{width:36px;height:32px;padding:0}
 .sbody{min-height:0;overflow-y:auto;scrollbar-width:thin}.sbody p{margin:0 0 8px;font-size:13px}
 /* 物品與任務 */
 .mecard{display:flex;gap:14px;align-items:flex-start;margin-bottom:10px}.minec{display:flex;gap:6px;flex:none}
@@ -155,11 +155,9 @@ body.photo,.dlg.wood{--wood:#5a3a22;--cream:#fbf2df;--cream2:#f1dfbd;--lamp:#e0a
 .gp-title{display:flex;align-items:center;justify-content:space-between;gap:8px;height:26px;margin-bottom:10px}.panel .gp-title h2{margin:0}
 .gp-title button{height:26px;padding:0 8px;font-size:12.5px;line-height:1;white-space:nowrap}.gp-title .proxy{width:92px;padding:0}
 .floors{display:flex;gap:4px;margin-bottom:6px}.floors button{flex:1;padding:4px 2px;font-size:12.5px;white-space:nowrap}
-.where{display:flex;gap:14px;align-items:flex-start}.where .mini{width:min(330px,55%);max-height:52vh;flex:none;border:1px solid var(--line);border-radius:8px;background:var(--deep)}
-.mapctl{margin-bottom:10px;font-size:13px}.mapctl button{min-height:36px;font-size:14px}
-.wtext{min-width:0;line-height:1.6;font-size:13px}.wtext button{padding:4px 10px;margin-top:3px;font-size:12.5px}.floors .can{border-color:var(--green);color:var(--green);box-shadow:0 0 0 1px var(--green) inset}.w-me b{color:#7dd3fc}.w-sel b{color:#fdba74}
-.mr{fill:#37314f;stroke:#8b83ab;stroke-width:12;cursor:pointer}.mr.can{fill:#1f7a5c}.mr.on{fill:#b8892a;stroke-width:22}
-.d-o,.d-me,.d-sel{pointer-events:none;stroke:#fff;stroke-width:12}.d-o{fill:#14121f}.d-me{fill:#1f7ab8}.d-sel{fill:#e06a00}
+.where{display:flex;gap:14px;align-items:flex-start}svg.map.whole{position:static;flex:none;border-radius:8px}.sheet[data-t=map]{width:fit-content;max-width:100%}.sheet[data-t=map] .wtext{width:200px}
+.game .floors .here{background:#ffd93b;border-color:#ffe680;color:#1f1a05;font-weight:700}
+.wtext{min-width:0;line-height:1.6;font-size:13px}.wtext button{padding:4px 10px;margin-top:3px;font-size:12.5px}
 .chips{display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin-bottom:5px;font-weight:600}.chips button{padding:4px 8px;font-size:12.5px}.chips .can{background:#047857;border-color:var(--green);color:#fff}
 svg .door{cursor:pointer}svg .door rect{fill:var(--paper);stroke:#8b83ab;stroke-width:3}svg .door text{font-weight:700;fill:var(--text)}svg .door.can rect{fill:#047857;stroke:var(--green)}svg .door.can text{fill:#fff}
 svg .pin{fill:#e06a00;stroke:#fff;stroke-width:4}
@@ -256,7 +254,7 @@ svg .glow{pointer-events:none}svg .glow.cur circle{animation:pulse 1.4s ease-in-
   .bar{height:61px}
   .turnbox{padding:6px 8px}.acts{flex-wrap:wrap;gap:4px 8px;height:84px;align-content:flex-start}.tips,.tips:empty{display:flex;flex:0 0 100%;max-width:none;height:38px;max-height:38px;align-content:center}.btns{height:42px;max-width:100%}.btns:not(:last-child){max-width:calc(100% - 96px)}
   .dock{gap:4px;padding:4px 4px calc(4px + env(safe-area-inset-bottom))}.dock button{flex-direction:column;gap:0;height:50px;font-size:13px;line-height:18px}.dock .ico2{font-size:17px;line-height:20px}.dock .num,.dock .tab-new{position:absolute;top:2px;right:4px}
-  .game .talk .lines{max-height:19vh}.minec img{height:120px}.where{flex-direction:column}.where .mini{width:100%;max-height:40vh}
+  .game .talk .lines{max-height:19vh}.minec img{height:120px}.where{flex-direction:column;gap:8px;align-items:center}.sheet[data-t=map]{width:100%}.sheet[data-t=map] .wtext{width:100%}
 .phase{flex-direction:column;align-items:flex-start;gap:3px}.bar .turn{line-height:18px;max-width:100%}.rounds i{line-height:18px}
   .toast img{height:76px}#toasts:has(.toast~.toast) img{height:52px}
   /* iPhone 點進小於 16px 的輸入框會自動放大整頁，手機上固定 16px */
@@ -315,7 +313,7 @@ body.t-zombie{color:var(--text);background:radial-gradient(ellipse 60% 42% at 8%
 .t-zombie .bar{background:var(--tape) left bottom/100% 4px no-repeat,linear-gradient(90deg,#0a1014,#1c2930 60%,#4a2212);border-bottom-color:#0a1014}
 .t-zombie .rounds i{background:#33434c}.t-zombie .rounds i.shut{background:#7a2216;color:#ffd7cc}.t-zombie .time.low{background:rgba(179,38,30,.75)}
 .t-zombie .minec img,.t-zombie .hand img{border-color:#5d6f78}
-.t-zombie .mr{fill:#33434c;stroke:#7f939c}.t-zombie .mr.can{fill:#1f7a5c}.t-zombie .mr.on{fill:#b8892a}.t-zombie .d-o{fill:#0f161a}
+
 .t-zombie svg .door rect{stroke:#7f939c}.t-zombie svg .door.can rect{stroke:var(--green)}.t-zombie svg .mapout{fill:#0d1519}.t-zombie .stage{background:#0d1519}
 .t-zombie .p.you{border-color:#efe6d2;box-shadow:0 0 10px rgba(239,230,210,.4)}.t-zombie .p.cur{border-color:var(--amber);box-shadow:0 0 0 2px var(--amber) inset}
 .t-zombie .toast.bad{background:#7a2216}.t-zombie .tag.r,.t-zombie .lines .hit,.t-zombie .lines .dead{color:#ffab98}
@@ -338,8 +336,7 @@ table.homes { width: 100%; border-collapse: collapse; font-size: 15px; }
 table.homes th, table.homes td { padding: 4px 8px; text-align: left; border-bottom: 1px solid var(--line); }
 table.homes .on td { font-weight: 700; color: var(--gold); }
 /* 自己要找的房間：金框（深色底線讓淺色地板上也看得清楚） */
-.seek0,.seek,.mseek { fill: none; pointer-events: none; }
+.seek0,.seek { fill: none; pointer-events: none; }
 .seek0 { stroke: #1f2623; }
 .seek { stroke: #ffc928; }
-.mseek { stroke: #ffd75a; stroke-width: 20; }
 .w-seek b { color: #ffd75a; }
