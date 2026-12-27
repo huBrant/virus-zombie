@@ -194,7 +194,8 @@ svg .glow{pointer-events:none}svg .glow.cur circle{animation:pulse 1.4s ease-in-
 .pl{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:14px 8px;padding-top:6px}
 .p{display:grid;grid-template-columns:1fr 1fr;align-content:center;gap:1px 6px;min-width:0;min-height:112px;padding:6px;border-radius:12px;background:var(--deep);text-align:center}
 .p.you{border-color:#a78bfa;box-shadow:0 0 10px rgba(167,139,250,.55)}
-.p img{width:30px;height:30px;justify-self:end}
+.p img{grid-area:1/1;width:30px;height:30px;justify-self:end}.p .kcrown{grid-area:1/1;justify-self:end;align-self:start;margin:-6px 20px 0 0;font-size:16px;line-height:18px;transform:rotate(-24deg)}
+svg .kcrown{fill:#ffcc2e;stroke:#1f2623;stroke-width:3;stroke-linejoin:round}
 .p b{grid-area:2/1/3/3;font-size:12.5px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .p .hp{grid-area:1/2;align-self:center;justify-self:start;font-size:19px;font-weight:800;color:var(--red);white-space:nowrap}
 .p .st{grid-area:3/1/4/3;display:flex;flex-wrap:wrap;justify-content:center;gap:1px 4px;font-size:12px;min-width:0}.p .tag{font-size:11px;padding:0 6px;max-width:100%;white-space:normal;text-align:center;border-radius:9px}
@@ -252,7 +253,7 @@ body:has(.sheet) #toasts .pop,body:has(#layer>*) #toasts .pop{display:none}
   .host-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%}.host-tools button{min-width:0;white-space:nowrap;padding-left:4px;padding-right:4px}
   .chatp{position:static;height:665px;min-height:0}
   .bar{height:61px}
-  .turnbox{padding:6px 8px}.acts{flex-wrap:wrap;gap:4px 8px;height:84px;align-content:flex-start}.tips,.tips:empty{display:flex;flex:0 0 100%;max-width:none;height:38px;max-height:38px;align-content:center}.btns{height:42px;max-width:100%}.btns:not(:last-child){max-width:calc(100% - 96px)}
+  .turnbox{padding:6px 8px}.acts{flex-wrap:wrap;gap:4px 8px;height:84px;align-content:flex-start}.tips,.tips:empty{display:flex;flex:0 0 100%;max-width:none;height:38px;max-height:38px;align-content:center}.btns{height:42px;max-width:100%}.btns.fixend{max-width:calc(100% - 96px)}
   .dock{gap:4px;padding:4px 4px calc(4px + env(safe-area-inset-bottom))}.dock button{flex-direction:column;gap:0;height:50px;font-size:13px;line-height:18px}.dock .ico2{font-size:17px;line-height:20px}.dock .num,.dock .tab-new{position:absolute;top:2px;right:4px}
   .game .talk .lines{max-height:19vh}.minec img{height:120px}.stamp{padding:2px 6px;border-width:2px;font-size:15px}.sheet[data-t=map]{width:100%}
 .phase{flex:1;flex-direction:column;align-items:flex-start;gap:3px}.bar .turn{line-height:18px;max-width:100%}.rounds{gap:1px;width:0;min-width:100%}.rounds i{font-size:12px;line-height:18px}

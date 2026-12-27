@@ -29,7 +29,7 @@ app.get('/data.js', (_, res) => res.type('js').send(`window.DATA=${JSON.stringif
   homes: D.HOMES, single: Object.fromEntries(Object.entries(D.SETUP).map(([n, s]) => [n, s.single])), needs: Object.fromEntries(Object.entries(D.MISSIONS).map(([k, v]) => [k, v.look || v.need || []])),
   cards: Object.fromEntries(Object.entries(D.CARDS).map(([k, v]) => [k, v[0]])),
   types: Object.fromEntries(Object.entries(D.CARDS).map(([k, v]) => [k, v[2]])),
-  games: GAMES, missions: Object.fromEntries(Object.entries(D.MISSIONS).map(([k, v]) => [k, v.name])),
+  range: D.RANGE, games: GAMES, missions: Object.fromEntries(Object.entries(D.MISSIONS).map(([k, v]) => [k, v.name])),
 })}`));
 app.use('/img', express.static(path.join(__dirname, 'public/img'), { maxAge: '7d' }));
 app.use(express.static(path.join(__dirname, 'public')));

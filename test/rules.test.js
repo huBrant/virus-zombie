@@ -32,6 +32,10 @@ test('地圖：距離、門、牆、樓梯', () => {
   assert.equal(M.lineDist(a(1, 5, 1), a(1, 5, 2)), 1);
   assert.equal(M.lineDist(a(1, 3, 1), a(1, 3, 2)), Infinity);
   assert.equal(M.lineDist(a(2, 0, 2), a(2, 11, 2)), 11);
+  // 武器、牌和能力可以斜向：距離是橫加直，兩格正中央的連線碰到牆、牆角或封住的門就打不到
+  assert.equal(M.aimDist(a(2, 1, 1), a(2, 4, 2)), 4); assert.equal(M.aimDist(a(2, 3, 1), a(2, 4, 2)), 2); assert.equal(M.aimDist(a(0, 2, 2), a(0, 7, 7)), 10);
+  assert.equal(M.aimDist(a(1, 3, 1), a(1, 4, 2)), Infinity, '隔牆'); assert.equal(M.aimDist(a(2, 7, 1), a(2, 8, 2)), Infinity, '碰到門邊的牆角'); assert.equal(M.aimDist(a(0, 3, 3), a(1, 4, 4)), Infinity, '不同樓層');
+  assert.ok(M.aimDist(a(2, 2, 3), a(2, 3, 6)) < 9); assert.equal(M.aimDist(a(2, 2, 3), a(2, 3, 6), [10]), Infinity, '門被封住');
   assert.equal(M.lineDist(a(2, 2, 4), a(2, 2, 5), [10]), Infinity);
   assert.equal(M.lineDist(a(2, 3, 4), a(2, 3, 5), [10]), Infinity, '並排兩扇算同一扇');
   assert.equal(M.reach(a(2, 7, 0), 1).has(a(1, 7, 0)), true);
@@ -622,4 +626,22 @@ test('規則書寫明的疊加和限制：能量飲料 +10、衝刺 +6、2 次�
   g.dice = [1]; g.act('c', { type: 'bite', target: 'a' }); assert.deepEqual(g.legal(g.P.c).bite, ['a'], '喪屍王可以再咬 1 次');
   const c = g.legal(g.P.c).moves.find(x => M.adjacent(x, g.P.a.pos)); g.act('c', { type: 'move', cell: c }); assert.deepEqual(g.legal(g.P.c).bite, [], '走過就不能再咬');
   g = setup(); a = g.P.a; Object.assign(g.P.b, { zombie: true, role: 'doctor' }); a.hp = 7; a.poison = { by: 'c', toxic: false }; g.turn('b'); at(g, 'b', 3, 2); at(g, 'a', 4, 2); g.dice = [3]; g.act('b', { type: 'bite', target: 'a' }); if (g.pending) g.ans({}); assert.equal(a.poison.toxic, true);
+});
+
+test('距離 2 以上的武器、牌和能力可以斜向，只有誘惑要在同一直線；距離 1 還是要相鄰', () => {
+  const g = setup(), put = (c, r) => { at(g, 'b', 4 + c, 1 + r); }; at(g, 'a', 4, 1); at(g, 'c', 0, 8, 0); at(g, 'd', 1, 8, 0); g.turn('a');
+  const [v, w, n, p, k, s] = g.give('a', 'viewer', 'web', 'needle', 'pistol', 'knife', 'steal'); g.give('b', 'medkit');
+  const can = id => { const L = g.legal(g.P.a); return !!((L.weapons[id] || []).includes('b') || L.cards[id] && L.cards[id].players.includes('b')); };
+  put(1, 1); assert.deepEqual([v, w, n, p, k, s].map(can), [true, true, true, true, false, false], '斜對角是距離 2');
+  put(2, 2); assert.deepEqual([v, w, n, p].map(can), [true, true, false, true], '橫 2 直 2 是距離 4');
+  put(3, 2); assert.deepEqual([v, w, n, p].map(can), [false, false, false, true], '橫 3 直 2 是距離 5');
+  put(1, 0); assert.deepEqual([k, s].map(can), [true, true]);
+  // 能力：偵探 4、富商主動交易 3、喪屍王同類轉化 2、獵人喪屍飛撲 2
+  const role = (r, o = {}) => Object.assign(g.P.a, { role: r, zombie: false, revealed: false, king: false }, o), L = () => g.legal(g.P.a);
+  role('detective'); put(2, 2); assert.deepEqual(L().ability.players, ['b']); role('merchant'); put(2, 1); assert.deepEqual(L().trade, ['b']); put(2, 2); assert.deepEqual(L().trade, []);
+  role('doctor', { zombie: true, king: true }); put(1, 1); assert.deepEqual(L().kingFlip, ['b']); role('hunter', { zombie: true, revealed: true }); assert.deepEqual(L().bite, ['b']);
+  role('doctor', { zombie: true, revealed: true }); assert.deepEqual(L().bite, [], '一般撕咬要相鄰');
+  // 誘惑：同一直線才能拉
+  role('locksmith', { zombie: true, revealed: true }); assert.equal(L().ability, null); put(2, 1); assert.equal(L().ability, null); put(3, 0); assert.deepEqual(L().ability.players, ['b']);
+  g.act('a', { type: 'ability', target: 'b' }); assert.equal(g.P.b.pos, M.at(2, 5, 1), '拉到旁邊，移動 2 格');
 });

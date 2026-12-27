@@ -74,7 +74,7 @@ class Game {
   human(p) { return !p.zombie && !p.out; }
   // 手牌是否有作用：喪屍（不管現身了沒）的牌只能持有，都沒有作用
   holds(p, k) { return p.zombie ? undefined : this.has(p, k); }
-  dist(a, b) { return M.lineDist(a.pos, b.pos, this.roped); }
+  dist(a, b) { return M.aimDist(a.pos, b.pos, this.roped); }
   adj(a, b) { return this.dist(a, b) === 1; }
   others(p) { return this.players.filter(o => o !== p && !o.out); }
   within(p, n, f = () => true) { return this.others(p).filter(o => this.dist(p, o) <= n && f(o)).map(o => o.id); }
@@ -365,7 +365,7 @@ class Game {
     if (p.revealed && p.zUses > 0) switch (p.role) {
       case 'priest': return T(this.within(p, 3));
       case 'merchant': return T(this.within(p, 3, o => !o.revealed));
-      case 'locksmith': return T(this.within(p, 3, o => this.dist(p, o) >= 2 && !this.occupied(this.pullPath(p, o).pop())));
+      case 'locksmith': return T(this.within(p, 3, o => this.dist(p, o) >= 2 && M.lineDist(p.pos, o.pos, this.roped) <= 3 && !this.occupied(this.pullPath(p, o).pop())));
     }
     return null;
   }

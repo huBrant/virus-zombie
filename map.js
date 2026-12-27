@@ -83,7 +83,7 @@ function neighbors(a, roped) {
   return out;
 }
 const adjacent = (a, b, roped) => neighbors(a, roped).includes(b);
-// 直線距離；看不到（不同直線、隔牆、不同樓層）回傳 Infinity
+// 直線距離，只有明星的「誘惑」用；看不到（不同直線、隔牆、不同樓層）回傳 Infinity
 function lineDist(a, b, roped) {
   if (a === b) return 0;
   const A = cells[a], B = cells[b];
@@ -92,6 +92,19 @@ function lineDist(a, b, roped) {
   let x = a, n = 0;
   while (x !== b) { const y = step(x, d); if (!open(x, y, roped)) return Infinity; x = y; n++; }
   return n;
+}
+// 武器、牌和能力的距離：可以斜向，算橫的格數加直的格數。兩格的正中央連一條線，碰到牆、牆角或封住的門就碰不到（Infinity）
+function aimDist(a, b, roped) {
+  const A = cells[a], B = cells[b];
+  if (A.f !== B.f) return Infinity;
+  const dx = Math.abs(B.c - A.c), dy = Math.abs(B.r - A.r), sx = Math.sign(B.c - A.c), sy = Math.sign(B.r - A.r), pass = (c, r, C, R) => open(at(A.f, c, r), at(A.f, C, R), roped);
+  for (let i = 0, j = 0; i < dx || j < dy;) {
+    const x = A.c + sx * i, y = A.r + sy * j, k = (1 + 2 * i) * dy - (1 + 2 * j) * dx; // k：線先穿過直的格線（負）、橫的格線（正），或剛好通過 4 格的交點（0）
+    if (k === 0) { if (!pass(x, y, x + sx, y) || !pass(x, y, x, y + sy) || !pass(x + sx, y, x + sx, y + sy) || !pass(x, y + sy, x + sx, y + sy)) return Infinity; i++; j++; }
+    else if (k < 0) { if (!pass(x, y, x + sx, y)) return Infinity; i++; }
+    else { if (!pass(x, y, x, y + sy)) return Infinity; j++; }
+  }
+  return dx + dy;
 }
 // 電梯可以走進去停下，但走進去的那個回合不能再走出來。本來就站在電梯裡的人可以走出來
 const leave = (a, b) => isLift(a) && !isLift(b);
@@ -133,4 +146,4 @@ const nearExit = (cell, key, roped) => exits[key].cells.some(c => c === cell || 
 // 電梯：每層樓同一個位置，占 4 格，只有右邊是開口（見 open）。走進去的那個回合不能再走出來（見 leave）；要用電梯磁扣才能搭
 const lifts = FLOORS.map((F, f) => [[0, 3], [1, 3], [0, 4], [1, 4]].map(([c, r]) => at(f, c, r)));
 const isLift = c => lifts[cells[c].f].includes(c);
-module.exports = { lifts, isLift, FLOORS, cells, at, doors, doorOf, stairs, stairTo, spots, starts, exits, open, neighbors, adjacent, lineDist, reach, distances, step, nearExit, leave, into, openLifts };
+module.exports = { lifts, isLift, FLOORS, cells, at, doors, doorOf, stairs, stairTo, spots, starts, exits, open, neighbors, adjacent, lineDist, aimDist, reach, distances, step, nearExit, leave, into, openLifts };
