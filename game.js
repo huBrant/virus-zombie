@@ -26,8 +26,8 @@ class Game {
     const many = (k, n) => Array.from({ length: n }, () => mk(k));
     const cards = [...many('knife', 4), ...many('pistol', 4)], fixed = { sniper: many('sniper', 1), shotgun: many('shotgun', 1) }; // cards 開局會發的牌：刀子、手槍、其他物品和功能卡混在一起
     for (const [k, [, n, type]] of Object.entries(CARDS)) {
-      if (type === 'tool' || type === 'func') cards.push(...many(k, n));
-      if (type === 'task') fixed[k] = many(k, n); // 任務物品每種 2 張
+      if (type === 'tool' || type === 'func') cards.push(...many(k, k === 'antidote' && cfg.antidote || n));
+      if (type === 'task') fixed[k] = many(k, cfg.single.includes(k) ? 1 : n); // 任務物品每種 2 張，4 人局只有 1 張
     }
     this.shuffle(cards);
     const roles = this.shuffle(Object.keys(ROLES));

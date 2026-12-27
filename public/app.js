@@ -626,7 +626,7 @@ function actions() {
   return [no, lastStep, ...a, end];
 }
 // 任務物品、狙擊槍和散彈槍在哪些房間：where 是一句話，homesTable 是全部的表，自己任務要找的排在最上面、標成金色
-const homeName = o => (o.cards[0] === 'map1' ? '地圖殘頁' : o.cards.map(k => D.cards[k]).join('、')), homeEach = o => (o.cards[0] === 'map1' ? 2 : 1), homeRooms = o => `${o.rooms.join('、')}各 ${homeEach(o)} 張`; // homeEach：每個房間放幾張
+const homeName = o => (o.cards[0] === 'map1' ? '地圖殘頁' : o.cards.map(k => D.cards[k]).join('、')), lone = o => D.single[G().players.length].includes(o.cards[0]), homeEach = o => (o.cards[0] === 'map1' && !lone(o) ? 2 : 1), homeRooms = o => (lone(o) && o.cards.length === 1 ? o.rooms.join('或') : `${o.rooms.join('、')}各 ${homeEach(o)} 張`); // lone：這個人數只放 1 張；homeEach：每個房間放幾張
 const wanted = () => (G().me.zombie ? [] : D.homes.filter(o => D.needs[G().me.mission].some(k => o.cards.includes(k))));
 const where = () => G().me.mission === 9 ? '任務物品任意 3 樣' : wanted().map(o => `${homeName(o)}在${homeRooms(o)}`).join('；');
 const homesTable = () => { const w = wanted(); return h('table.homes', {}, h('tr', {}, h('th', {}, '物品'), h('th', {}, '在哪個房間')), [...w, ...D.homes.filter(o => !w.includes(o))].map(o => h('tr', { class: w.includes(o) ? 'on' : '' }, h('td', {}, homeName(o)), h('td', {}, homeRooms(o))))); };
@@ -637,7 +637,7 @@ function seek() {
   if (m.done) return out;
   for (const o of wanted()) {
     const got = m.found.filter(([k]) => o.cards.includes(k)), maps = o.cards[0] === 'map1';
-    if (maps ? num(o.cards) >= (m.mission === 4 ? 2 : 3) : num(o.cards)) continue;
+    if (maps ? num(o.cards) >= (m.mission === 4 ? 2 : 3) : num(o.cards) || (lone(o) && o.cards.length === 1 && got.length)) continue;
     for (const r of o.rooms) if (full.has(r) && got.filter(([, at]) => at === r).length < homeEach(o)) out.set(r, [...(out.get(r) || []), homeName(o)]);
   }
   return out;
