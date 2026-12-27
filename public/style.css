@@ -1,6 +1,5 @@
 /* 版面、字型、字級與方框尺寸照「陣營對抗」（狼人殺）網站；配色也是同一套月夜深色，只有地圖和卡牌圖片維持原本的顏色 */
-:root{--ink:#1f2623;--text:#ece9f5;--muted:#9b94b5;--paper:#242038;--deep:#1d1a2e;--bg:#0c0a1f;--red:#f43f5e;--green:#34d399;--line:#37314f;--gold:#e8c66a;--amber:#fbbf24;--shade:11,9,32;--serif:"Noto Serif TC","Songti TC","PMingLiU",serif;
-  --maph:clamp(420px,calc(100dvh - 400px),520px)} /* --maph 地圖高度，和 app.js 的 mapView 算法一致 */
+:root{--ink:#1f2623;--text:#ece9f5;--muted:#9b94b5;--paper:#242038;--deep:#1d1a2e;--bg:#0c0a1f;--red:#f43f5e;--green:#34d399;--line:#37314f;--gold:#e8c66a;--amber:#fbbf24;--shade:11,9,32;--serif:"Noto Serif TC","Songti TC","PMingLiU",serif}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--text);font:15px/normal -apple-system,"PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif}
@@ -129,39 +128,46 @@ body.photo,.dlg.wood{--wood:#5a3a22;--cream:#fbf2df;--cream2:#f1dfbd;--lamp:#e0a
 .rounds i.shut{background:#6b1430;color:#fecdd3}.rounds i.now{outline:2px solid var(--amber);z-index:1}
 .time{flex:none;width:65px;padding:2px 0;border-radius:8px;background:rgba(0,0,0,.35);text-align:center;font-variant-numeric:tabular-nums}.time:empty{display:none}.time.low{color:#fecaca;background:rgba(190,18,60,.6)}
 
-/* 遊戲：自己的角色、任務與手牌 */
-.mecard{display:flex;gap:12px;align-items:center;height:126px;overflow:hidden}
-.minec{display:flex;gap:5px;flex:none}
+/* 遊戲：整個畫面剛好一頁，中間的地圖用掉剩下的全部空間 */
+.game{height:100vh;height:100dvh;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;overflow:hidden}.game .topbar,.game .bar{position:relative;top:0}
+.stage{position:relative;min-height:0;display:grid;grid-template:minmax(0,1fr) auto/270px minmax(0,1fr)}
+.side{grid-row:1/3;min-height:0;overflow-y:auto;scrollbar-width:thin;padding:10px;font-size:13px;border-right:1px solid var(--line);background:rgba(var(--shade),.55)}.side.mine{box-shadow:inset 3px 0 var(--amber)}
+.mapp{position:relative;min-width:0;min-height:0;overflow:hidden}
+/* 下方橫列與打開的資訊 */
+.dock{position:relative;z-index:7;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:var(--deep);border-top:1px solid var(--line)}
+.dock button{position:relative;display:flex;align-items:center;justify-content:center;gap:6px;height:42px;padding:0 4px;font-size:15px;font-weight:600;white-space:nowrap}.dock .sel{background:linear-gradient(180deg,#fcd34d,#e8b23a);border-color:#fbbf24;color:#222}
+.dock .num{font:700 11px/17px sans-serif;min-width:17px;padding:0 4px;border-radius:9px;background:var(--line);color:var(--text);text-align:center}.dock .num.can{background:var(--amber);color:#222}.dock .tab-new,.flip .tab-new{font-style:normal;margin:0}
+.sheet{position:absolute;z-index:6;left:50%;bottom:0;transform:translateX(-50%);width:min(680px,100%);max-height:100%;display:flex;flex-direction:column;padding:10px 14px 14px;border:1px solid var(--line);border-bottom:0;border-radius:14px 14px 0 0;background:var(--paper);box-shadow:0 -8px 28px rgba(0,0,0,.5);animation:rise .16s ease-out}
+@keyframes rise{from{opacity:0;transform:translate(-50%,16px)}}@media (prefers-reduced-motion:reduce){.sheet{animation:none}}
+.shead{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}.shead h2{font-size:17px;color:var(--gold)}.shead button{width:36px;height:32px;padding:0}
+.sbody{min-height:0;overflow-y:auto;scrollbar-width:thin}.sbody p{margin:0 0 8px;font-size:13px}
+/* 物品與任務 */
+.mecard{display:flex;gap:14px;align-items:flex-start;margin-bottom:10px}.minec{display:flex;gap:6px;flex:none}
 .minec button,.hand button,.choice button.cardb{padding:0;border:0;background:none;border-radius:6px;position:relative;flex:none}
-.minec img,.hand img{display:block;border-radius:5px;border:1px solid #6b6390}.minec img{height:96px}.hand img{height:82px}
-.meinfo{flex:0 1 150px;min-width:110px}.meinfo>*{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.me{font:700 20px/26px var(--serif);letter-spacing:.04em}.me.zz{color:#bef264}.me.hh{color:#7dd3fc}
-.meinfo .small{font-size:12.5px;line-height:18px;color:var(--muted)}
-.hand{flex:1 1 0;min-width:0;display:flex;gap:4px;overflow-x:auto;padding:3px;scrollbar-width:thin}
+.minec img,.hand img{display:block;border-radius:5px;border:1px solid #6b6390}.minec img{height:170px}
+.meinfo{flex:1;min-width:0;line-height:1.6}.meinfo .row{gap:4px;margin-top:4px}
+.me{font:700 20px/28px var(--serif);letter-spacing:.04em}.me.zz{color:#bef264}.me.hh{color:#7dd3fc}
+.hand{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:12px 10px;padding:4px}.hand button{display:grid;justify-items:center;gap:4px;font-size:13px}.hand img{width:100%;max-width:130px}
 @media (hover:hover){.hand button:hover{transform:translateY(-3px);background:none}}
 .hand .can img{border-color:var(--amber);box-shadow:0 0 0 2px var(--amber)}
 
 /* 遊戲：地圖、提示與按鈕 */
-.mapp{display:flex;flex-direction:column}.mapp:has(.nowbox.mine){border-color:var(--amber);box-shadow:0 0 0 1px rgba(251,191,36,.5) inset,0 0 16px rgba(251,191,36,.18)} /* 輪到自己：金色框 */
 .gp-title{display:flex;align-items:center;justify-content:space-between;gap:8px;height:26px;margin-bottom:10px}.panel .gp-title h2{margin:0}
 .gp-title button{height:26px;padding:0 8px;font-size:12.5px;line-height:1;white-space:nowrap}.gp-title .proxy{width:92px;padding:0}
-.mapbody{display:flex;gap:12px;height:var(--maph)}
-.ctrl{width:200px;flex:none;overflow:auto;font-size:12.5px;scrollbar-width:thin}
-.floors{display:flex;gap:4px;margin-bottom:6px}.floors button{flex:1;padding:4px 2px;font-size:12.5px;white-space:nowrap}.gp-title .floors{margin:0}.gp-title .floors button{padding:0 8px}
-.where{display:flex;flex-direction:column;gap:6px;margin-bottom:6px}.where .mini{width:100%;max-height:170px;flex:none;border:1px solid var(--line);border-radius:8px;background:var(--deep)}
-.wtext{min-width:0;line-height:18px}.wtext button{padding:4px 10px;margin-top:3px;font-size:12.5px}.floors .can{border-color:var(--green);color:var(--green);box-shadow:0 0 0 1px var(--green) inset}.w-me b{color:#7dd3fc}.w-sel b{color:#fdba74}
+.floors{display:flex;gap:4px;margin-bottom:6px}.floors button{flex:1;padding:4px 2px;font-size:12.5px;white-space:nowrap}
+.where{display:flex;gap:14px;align-items:flex-start}.where .mini{width:min(330px,55%);max-height:52vh;flex:none;border:1px solid var(--line);border-radius:8px;background:var(--deep)}
+.mapctl{margin-top:8px}.mapctl .wtext{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;min-height:26px}
+.wtext{min-width:0;line-height:1.6;font-size:13px}.wtext button{padding:4px 10px;margin-top:3px;font-size:12.5px}.floors .can{border-color:var(--green);color:var(--green);box-shadow:0 0 0 1px var(--green) inset}.w-me b{color:#7dd3fc}.w-sel b{color:#fdba74}
 .mr{fill:#37314f;stroke:#8b83ab;stroke-width:12;cursor:pointer}.mr.can{fill:#1f7a5c}.mr.on{fill:#b8892a;stroke-width:22}
 .d-o,.d-me,.d-sel{pointer-events:none;stroke:#fff;stroke-width:12}.d-o{fill:#14121f}.d-me{fill:#1f7ab8}.d-sel{fill:#e06a00}
 .chips{display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin-bottom:5px;font-weight:600}.chips button{padding:4px 8px;font-size:12.5px}.chips .can{background:#047857;border-color:var(--green);color:#fff}
 svg .door{cursor:pointer}svg .door rect{fill:var(--paper);stroke:#8b83ab;stroke-width:3}svg .door text{font-weight:700;fill:var(--text)}svg .door.can rect{fill:#047857;stroke:var(--green)}svg .door.can text{fill:#fff}
 svg .pin{fill:#e06a00;stroke:#fff;stroke-width:4}
 .loc{color:#7dd3fc;white-space:nowrap}
-svg.map{flex:1;min-width:0;min-height:0;width:100%;height:100%;display:block;border-radius:10px;touch-action:manipulation}
-/* 看全部房間：地圖用整個方框的寬度，資訊移到下面 */
-.mapbody.whole{flex-direction:column-reverse;height:auto}.mapbody.whole svg.map{flex:none;height:auto}.mapbody.whole .ctrl{width:auto;overflow:visible}
+svg.map{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:manipulation}
 svg .mapout{fill:#15112e} /* 地圖範圍外 */
 svg .tap{fill:transparent;cursor:pointer}
-svg.map.all .names{display:none}
+svg.map.lv-all .names{display:none}
 svg .mv{fill:#1f8a63;opacity:.36}
 svg .sel{fill:none;stroke:#e08a00;stroke-width:7}
 svg .pickc{fill:#f0a020;opacity:.5}
@@ -172,11 +178,19 @@ svg .turnring{fill:none;stroke:#f0a020;stroke-width:8;animation:pulse 1.4s infin
 .nowp{display:grid;grid-template-columns:30px minmax(0,1fr);gap:6px;align-items:start;line-height:18px}.nowp img{width:30px;height:30px;border-radius:50%;border:1px solid #6b6390}
 .nowbox ol{margin:0;padding-left:16px;overflow-wrap:anywhere}.nowbox .floors{margin:0}
 .tr-move,.tr-to,.tr-at{fill:none;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}.tr-move{stroke:#d9730d}.tr-to{stroke:#c02a1a}.tr-at{stroke:#d9730d}.d-cur{fill:#ffb020;stroke:var(--ink);stroke-width:14;pointer-events:none}
-/* 按鈕列黏在畫面下方，地圖再高也按得到 */
-.acts{position:sticky;bottom:0;z-index:4;display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 -14px -14px;padding:12px 14px 14px;min-height:64px;background:#1e1939;border-radius:0 0 14px 14px}
+/* 行動按鈕：電腦在地圖左邊，手機在回合列下面，都不蓋住地圖 */
+.acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:14px}.side .acts>button{flex:1 1 100%}
 .acts .steps{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:0 12px;line-height:20px}.acts .steps b{color:var(--green)}
 .acts .hint{font-weight:700;line-height:20px}.acts .warn{flex:1 1 100%;color:#fcd34d;font-size:12.5px;line-height:18px}.acts .back{border-style:dashed}
 .acts button{transition:opacity .15s .12s}.wait .acts button{opacity:.5}
+
+/* 遊戲中的聊天：紀錄透明疊在地圖下緣，用「送出」右邊的按鈕收放 */
+.game .talk{position:relative;z-index:3;height:auto;padding:6px 8px;border-top:1px solid var(--line);background:rgba(var(--shade),.55)}
+.game .lwrap{position:absolute;left:0;bottom:100%;width:min(560px,100%);flex-direction:column;pointer-events:none}.game .lwrap>*{pointer-events:auto}
+.game .talk .lines{flex:none;scrollbar-width:none;max-height:min(190px,26vh);background:none;border-radius:0;padding:4px 10px;color:#fff;font-weight:600;line-height:1.45;text-shadow:0 0 2px #000,0 0 3px #000,0 1px 3px #000,0 0 6px #000;cursor:default}
+.game .talk .lines div{margin:2px 0}.game .talk .lines b{color:#ffd75a}.game .talk .lines .sys{color:#e9eef0;text-align:left}
+.game .talk .new-bar{position:static;border-radius:0}.game .voice-live{position:static;order:-1;border-radius:0 10px 0 0}.game .shut .lines{display:none}
+.game .say{margin:0}.game .say .mute{flex:1;margin:0}.say .flip,.t-zombie .say .flip{position:relative;flex:none;width:44px;padding:0;background:var(--paper);border-color:var(--line);color:var(--text)}.flip .tab-new{position:absolute;top:-7px;right:-4px}
 
 /* 遊戲：玩家小框 */
 .pl{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:14px 8px;padding-top:6px}
@@ -228,7 +242,6 @@ svg .turnring{fill:none;stroke:#f0a020;stroke-width:8;animation:pulse 1.4s infin
   .score .items{display:flex;flex-wrap:wrap;gap:0 12px}
 }
 #toasts{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;flex-direction:column;gap:8px;z-index:300;pointer-events:none;width:min(92vw,420px)}
-body.ingame #toasts{bottom:110px} /* 遊戲中往上移，不蓋住黏在底下的按鈕列 */
 .toast{background:#312e81;color:#fff;padding:10px 14px;display:flex;gap:11px;align-items:center;border:1px solid #a78bfa;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.4);animation:in .2s ease-out}
 .toast img{height:120px;border-radius:5px}#toasts:has(.toast~.toast) .toast{padding:6px 12px}#toasts:has(.toast~.toast) img{height:64px} /* 一次抽到多張牌時縮小，不蓋住視窗 */.toast.bad{background:#881337;border-color:var(--red)}
 @keyframes in{from{opacity:0;transform:translateY(10px)}}
@@ -238,10 +251,13 @@ body.ingame #toasts{bottom:110px} /* 遊戲中往上移，不蓋住黏在底下�
   .members .has-spec{flex-direction:column;align-items:flex-start;justify-content:center}.has-spec .nm{max-width:100%}.spec-tag{margin:2px 0 0}
   .host-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%}.host-tools button{min-width:0;white-space:nowrap;padding-left:4px;padding-right:4px}
   .chatp{position:static;height:665px;min-height:0}
-  .bar{height:61px}.phase{flex-direction:column;align-items:flex-start;gap:3px}.bar .turn{line-height:18px;max-width:100%}.rounds i{line-height:18px}
-  .mecard{height:196px;flex-wrap:wrap;gap:6px 12px;align-content:center}.minec img{height:66px}.meinfo{flex:1 1 0}.hand{flex:1 1 100%}.hand img{height:86px}
-  .mapbody{display:block;height:auto}svg.map{height:auto;max-height:60dvh}.ctrl{width:auto;overflow:visible}.where{flex-direction:row;gap:10px;align-items:center}.where .mini{width:150px}.nowbox.mine{display:none}
-  .mapbody.whole{display:flex}.toast img{height:76px}#toasts:has(.toast~.toast) img{height:52px}
+  .bar{height:61px}
+  .stage{grid-template:auto minmax(0,1fr) auto/minmax(0,1fr)}.side{grid-row:auto;overflow:visible;padding:6px 8px;border-right:0;border-bottom:1px solid var(--line)}.side.mine{box-shadow:inset 0 2px var(--amber)}.side .acts>button{flex:0 1 auto}.side .floors{margin-bottom:4px}.mapctl{margin-top:4px}
+  .dock{gap:4px;padding:4px 4px calc(4px + env(safe-area-inset-bottom))}.dock button{flex-direction:column;gap:0;height:50px;font-size:13px;line-height:18px}.dock .ico2{font-size:17px;line-height:20px}.dock .num,.dock .tab-new{position:absolute;top:2px;right:4px}
+  .game .talk .lines{max-height:19vh}.minec img{height:120px}.where{flex-direction:column}.where .mini{width:100%;max-height:40vh}
+.phase{flex-direction:column;align-items:flex-start;gap:3px}.bar .turn{line-height:18px;max-width:100%}.rounds i{line-height:18px}
+  .nowbox.mine,.wide-only,.acts:empty{display:none}.nowbox{grid-template-columns:minmax(0,1fr) auto;align-items:start;margin-bottom:4px}.nowbox .floors{grid-area:1/2/span 2;flex-direction:column}.nowbox .floors button{padding:4px 8px}.mapctl{display:flex;flex-wrap:wrap;gap:4px 8px}.mapctl .floors{flex:3;margin:0;gap:3px}.mapctl .floors+.floors{flex:4}.mapctl .floors button{padding:4px 0;min-width:0}.mapctl .wtext{min-height:0;flex:1 1 100%}.mapctl .wtext:has(>.wide-only:only-child){display:none}
+  .toast img{height:76px}#toasts:has(.toast~.toast) img{height:52px}
   /* iPhone 點進小於 16px 的輸入框會自動放大整頁，手機上固定 16px */
   input,.login-card input,.dlg input:not([type=checkbox]){font-size:16px}
   .login-card .hero img{height:138px} /* 輸入框字變大，圖片少一點，卡片總高不變 */
@@ -300,15 +316,14 @@ body.t-zombie{color:var(--text);background:radial-gradient(ellipse 60% 42% at 8%
 .t-zombie .minec img,.t-zombie .hand img,.t-zombie .nowp img{border-color:#5d6f78}
 .t-zombie .mr{fill:#33434c;stroke:#7f939c}.t-zombie .mr.can{fill:#1f7a5c}.t-zombie .mr.on{fill:#b8892a}.t-zombie .d-o{fill:#0f161a}
 .t-zombie svg .door rect{stroke:#7f939c}.t-zombie svg .door.can rect{stroke:var(--green)}.t-zombie svg .mapout{fill:#0d1519}
-.t-zombie .acts{background:#162128}
 .t-zombie .p.you{border-color:#efe6d2;box-shadow:0 0 10px rgba(239,230,210,.4)}.t-zombie .p.cur{border-color:var(--amber);box-shadow:0 0 0 2px var(--amber) inset}
 .t-zombie .toast.bad{background:#7a2216}.t-zombie .tag.r,.t-zombie .lines .hit,.t-zombie .lines .dead{color:#ffab98}
 .say button.mic,.t-zombie .say button.mic{flex:none;width:44px;padding:0;font-size:24px;line-height:1;background:var(--paper);border-color:var(--line)}.say button.mic.on,.t-zombie .say button.mic.on{background:#e11d48;border-color:#e11d48;color:#fff}
 /* 大廳小卡：文字位置、大小和狼人殺相同 */
 .cnt small{font-weight:800}.room h2 span{font-size:20px;line-height:1}
 .eye{position:relative;display:inline-flex;vertical-align:middle;margin-left:5px;color:#9ca3af;line-height:0}.eye.off::after{content:"";position:absolute;left:-2px;right:-2px;top:50%;height:2px;background:#9ca3af;transform:rotate(35deg);border-radius:1px}
-/* 遊戲紀錄：照狼人殺，在左邊玩家的下面，可以收合 */
-.logp p{margin:0 0 8px;font-size:12.5px}.logw{position:relative}.logw .lines{max-height:340px;font-size:13.5px;line-height:1.6}
+/* 遊戲紀錄 */
+.logw{position:relative}.logw .lines{max-height:min(460px,60vh);font-size:13.5px;line-height:1.6}
 .tab-new{margin-left:5px;padding:0 5px;border-radius:6px;background:#e5484d;color:#fff;font-size:10px;font-weight:700;line-height:15px;vertical-align:1px}
 .new-bar{position:absolute;inset:auto 0 0;z-index:2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px;color:#fff;background:rgba(150,62,22,.95);border-radius:0 0 10px 10px;padding:4px 10px;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.4)}[hidden]{display:none!important}
 /* 遊戲規則：照狼人殺，標題和按鈕固定，中間捲動 */
