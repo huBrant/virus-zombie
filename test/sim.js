@@ -38,7 +38,7 @@ function randomAct(g, v) {
   for (const t of L.trade) o.push({ type: 'trade', target: t });
   for (const [c, u] of Object.entries(L.cards)) o.push({ type: 'use', card: +c, target: u.players && r(u.players), cell: u.cells && r(u.cells), door: u.doors && r(u.doors) });
   if (L.ability) o.push({ type: 'ability', target: L.ability.players && r(L.ability.players) });
-  if (L.mission && !L.mission.no) o.push({ type: 'mission' });
+  if (L.mission) o.push({ type: 'mission' });
   if (L.unrope) o.push({ type: 'unrope', door: r(L.unrope) });
   if (L.flip && Math.random() < 0.2) o.push({ type: 'reveal' });
   return r(o);
@@ -56,7 +56,7 @@ module.exports = n => { for (const mode of ['bot', 'random']) test(`${mode} ${n}
   for (let i = 0; i < N; i++) {
     const g = new Game(Array.from({ length: n }, (_, k) => ({ id: 'p' + k, name: 'P' + k })));
     const S = SETUP[n];
-    const total = g.deck.length + n * S.deal + 12, spare = 19 - g.deck.length;
+    const total = g.deck.length + n * S.deal + 22, spare = 19 - g.deck.length;
     assert.ok(spare >= -1, '標誌最多比牌少 1 個'); // 4、6 人局會剩 1 張牌留在牌堆，明星多抽時才拿得到
     let steps = 0;
     while (!g.over) {
@@ -76,7 +76,7 @@ module.exports = n => { for (const mode of ['bot', 'random']) test(`${mode} ${n}
       } catch (e) { e.message += JSON.stringify(q && q.kind); throw e; }
       if (steps % 5 === 0) check(g, total, spare);
     }
-    assert.ok(g.round <= 10);
+    assert.ok(g.round <= 15);
     const k = g.over.winner; stat[k] = (stat[k] || 0) + 1; stat.rounds = (stat.rounds || 0) + g.round;
   }
   console.log(mode, n, '人類勝', ((stat.human || 0) / N * 100).toFixed(0) + '%', '平均輪數', (stat.rounds / N).toFixed(1));

@@ -7,15 +7,15 @@ const ROLES = {
   detective: { name: '偵探', h: ['看穿', 1, '查距離 4 以內 1 位玩家的身分'], z: ['搜刮', 0, '撕咬命中時，隨機抽對方 1 張手牌，丟在他腳下。被擋下就無效'] },
   guard: { name: '武術家', h: ['格擋', 1, '完全擋下 1 次撕咬，不扣血也不會感染，直接變成喪屍的撕咬也能擋'], z: ['厚皮', 0, '受到的武器傷害 −1，最少扣 1 滴。擋不住狙擊槍'] },
   priest: { name: '警察', h: ['拘留', 1, '相鄰的 1 隻已現身喪屍跳過下一回合。被困過的喪屍無效'], z: ['鎮壓', 1, '距離 3 以內的 1 位玩家，下一回合最多走 3 步，其他移動加成都沒用'] },
-  merchant: { name: '富商', h: ['談生意', 0, '可以主動找距離 3 以內的玩家交易。別人找你，還是要相鄰'], z: ['封殺', 1, '距離 3 以內的 1 位玩家，到他下一回合結束前，不能和任何人交易，也不能帶頭逃出'] },
+  merchant: { name: '富商', h: ['談生意', 0, '可以主動找距離 3 以內的玩家交易。別人找你，還是要相鄰'], z: ['封殺', 1, '距離 3 以內的 1 位玩家，到他下一回合結束前，不能和任何人交易，也不能逃出'] },
   alchemist: { name: '上班族', h: ['加班', 1, '距離 3 以內的 1 位玩家，下一回合不能移動，但還能行動'], z: ['消極', 0, '被你撕咬受傷的人，下一回合移動 −3。被擋下就無效'] },
   mage: { name: '科學家', h: ['調劑', 1, '把 1 張急救箱當成病毒血清，解除感染'], z: ['突變', 0, '撕咬擲出 5 或 6，對方都直接變成喪屍'] },
 };
 // 第 3 項：func 是功能卡，其他都是物品卡（task 任務物品，鐵鎚也能當武器、weapon 武器、tool 其他、virus 病毒）
 const CARDS = {
-  hook: ['安全扣', 1, 'task'], rope: ['繩索', 1, 'task'], gold: ['直升機鑰匙', 1, 'task'], silver: ['汽車鑰匙', 1, 'task'],
-  map1: ['地圖殘頁 1', 1, 'task'], map2: ['地圖殘頁 2', 1, 'task'], map3: ['地圖殘頁 3', 1, 'task'],
-  circle: ['捕獸夾', 1, 'task'], hammer: ['鐵鎚', 1, 'task'], gloves: ['手套', 1, 'task'],
+  hook: ['安全扣', 2, 'task'], rope: ['繩索', 2, 'task'], gold: ['直升機鑰匙', 2, 'task'], silver: ['汽車鑰匙', 2, 'task'],
+  map1: ['地圖殘頁 1', 2, 'task'], map2: ['地圖殘頁 2', 2, 'task'], map3: ['地圖殘頁 3', 2, 'task'],
+  circle: ['捕獸夾', 2, 'task'], hammer: ['鐵鎚', 2, 'task'], gloves: ['手套', 2, 'task'],
   medkit: ['急救箱', 3, 'tool'], shoes: ['運動鞋', 2, 'tool'], viewer: ['身分查驗', 2, 'func'], inspect: ['情報交流', 2, 'func'],
   antidote: ['病毒血清', 2, 'tool'], energy: ['能量飲料', 2, 'tool'], scroll: ['電梯磁扣', 2, 'tool'], shield: ['毫髮無傷', 2, 'func'],
   trap: ['狗便便', 2, 'tool'], web: ['麻醉槍', 2, 'tool'], needle: ['電擊槍', 1, 'tool'], steal: ['順手牽羊', 2, 'func'],
@@ -23,14 +23,14 @@ const CARDS = {
   virus: ['病毒', 1, 'virus'],
   knife: ['刀子', 4, 'weapon'], pistol: ['手槍', 4, 'weapon'], sniper: ['狙擊槍', 1, 'weapon'], shotgun: ['散彈槍', 1, 'weapon'],
 };
-// 病毒張數是人數減 4；能發的牌有 36 張（28 張物品卡和 8 張功能卡混在一起），4～5 人每人 4 張、6～7 人每人 3 張，沒發完的加上病毒洗成 1 疊牌堆。標誌 31 個，剛好放滿圓圈：指定房間的牌 12 個（見 HOMES），其他 19 個都是從牌堆抽 1 張
+// 病毒張數是人數減 4；能發的牌有 36 張（28 張物品卡和 8 張功能卡混在一起），4～5 人每人 4 張、6～7 人每人 3 張，沒發完的加上病毒洗成 1 疊牌堆。標誌 41 個，剛好放滿圓圈：指定房間的牌 22 個（見 HOMES），其他 19 個都是從牌堆抽 1 張
 const SETUP = {
   4: { virus: 0, deal: 4 },
   5: { virus: 1, deal: 4 },
   6: { virus: 2, deal: 3 },
   7: { virus: 3, deal: 3 },
 };
-// 指定房間的牌：任務物品和 2 把好槍一定在這些房間裡。cards 只有 1 張時隨機放其中 1 個房間，有好幾張時每個房間各放 1 張，哪張在哪裡是隨機的
+// 指定房間的牌：任務物品和 2 把好槍一定在這些房間裡。任務物品每種 2 張：只有 1 種時 2 個房間各放 1 張；地圖殘頁有 3 種，3 個房間各放 2 張不同的。2 把好槍各放 1 個房間。哪張在哪裡是隨機的
 const HOMES = [ // 依離大廳起始格的步數排，近的在前面；同一列的房間也是
   { cards: ['map1', 'map2', 'map3'], rooms: ['會議室', '主臥室', '停機坪'] }, { cards: ['silver'], rooms: ['書房', '主臥室'] },
   { cards: ['gloves'], rooms: ['廚房', '實驗室'] }, { cards: ['sniper', 'shotgun'], rooms: ['中控室', '槍械室'] },
@@ -38,14 +38,14 @@ const HOMES = [ // 依離大廳起始格的步數排，近的在前面；同一�
   { cards: ['rope'], rooms: ['儲藏室', '車庫'] }, { cards: ['hammer'], rooms: ['酒窖', '車庫'] },
   { cards: ['gold'], rooms: ['浴室', '閣樓'] },
 ];
-// 任務編號和規則書、任務牌一致。need：要帶的物品；look：不在 need 裡、但也要找的牌；ride：一定要載人，4 步內要有其他人類才逃得出去
+// 任務編號和規則書、任務牌一致。need：要帶的物品；look：不在 need 裡、但也要找的牌
 const MISSIONS = {
   1: { name: '垂降逃生', need: ['rope', 'hook'], exits: ['heli'] },
   2: { name: '喪屍王' },
-  3: { name: '啟動汽車', need: ['silver'], exits: ['garage'], ride: '開車載人逃出' },
+  3: { name: '啟動汽車', need: ['silver'], exits: ['garage'] },
   4: { name: '密道', look: ['map1'] },
   5: { name: '逃出生天', look: ['sniper'] },
-  6: { name: '啟動直升機', need: ['gold'], exits: ['heli'], ride: '啟動直升機載人逃出' },
+  6: { name: '啟動直升機', need: ['gold'], exits: ['heli'] },
   7: { name: '垂降下水道', need: ['rope', 'hook'], exits: ['sewer'] },
   8: { name: '砸開大門', need: ['gloves', 'hammer'], exits: ['gate'] },
   9: { name: '物資收藏家', look: ['silver', 'gold', 'rope', 'hook', 'gloves', 'hammer', 'circle', 'map1'] },

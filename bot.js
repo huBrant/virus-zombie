@@ -11,7 +11,7 @@ function wants(v) { // 自己任務需要的物品
   if (MISSIONS[m].need) return MISSIONS[m].need;
   if (m === 4) return ['map1', 'map2', 'map3'];
   if (m === 12) return ['antidote'];
-  if (m === 11) return v.me.cages ? [] : ['circle'];
+  if (m === 11) return v.me.done ? [] : ['circle'];
   if (m === 9) return Object.keys(CARDS).filter(isTask);
   return [];
 }
@@ -25,7 +25,7 @@ function exitGoals(v) { // 現在可以前往的出口
   if (m === 4 && maps.length > 1) { const s = maps.flatMap(k => MAP_SPOTS[k]); return { exits: s.filter((x, i) => s.indexOf(x) !== i) }; }
   if (m === 5) { const shown = v.players.filter(p => p.revealed); return shown.length && shown.every(p => p.out) ? { exits: ['gate'] } : null; }
   if (m === 9 && new Set(v.me.hand.filter(c => isTask(c.k)).map(c => c.k)).size >= 3) return { exits: ['duct'] };
-  if ((m === 10 && v.me.slayer) || (m === 11 && v.me.cages)) return { exits: ['gate'] };
+  if ([10, 11].includes(m) && v.me.done) return { exits: ['gate'] };
   return null;
 }
 // 走到最近目標的步數；avoid 是要繞開的格子（狗便便）
@@ -111,8 +111,7 @@ function decide(v) {
   const card = k => v.me.hand.find(c => c.k === k && L.cards[c.id]);
   const z = v.me.zombie;
 
-  // 載人的任務：附近有不確定是喪屍的人才宣告
-  if (!z && L.mission && !L.mission.no && (!L.mission.riders || L.mission.riders.some(id => !foe(id)))) return { type: 'mission' };
+  if (!z && L.mission) return { type: 'mission' };
   // 喪屍
   if (z) {
     const prey = L.bite.filter(id => !v.me.know[id]);
@@ -132,7 +131,7 @@ function decide(v) {
     if (me.poison && me.role === 'mage' && L.ability) return { type: 'ability' };
     if (me.hp <= 5 && card('medkit')) return { type: 'use', card: card('medkit').id };
     if (me.role === 'doctor' && L.ability && L.ability.players.includes(me.id) && me.hp <= 3) return { type: 'ability', target: me.id };
-    if (v.me.mission === 11 && !v.me.cages && card('circle')) { const t = L.cards[card('circle').id].players; if (t.length) return { type: 'use', card: card('circle').id, target: pick(t) }; }
+    if (v.me.mission === 11 && !v.me.done && card('circle')) { const t = L.cards[card('circle').id].players; if (t.length) return { type: 'use', card: card('circle').id, target: pick(t) }; }
     // 警察的拘留和捕獸夾共用次數，要用捕獸夾困喪屍的人就不拘留
     if (['priest', 'alchemist', 'detective'].includes(me.role) && L.ability && !(me.role === 'priest' && v.me.mission === 11 && !v.me.cages)) {
       const t = L.ability.players.filter(id => (me.role === 'detective' ? !foe(id) : foe(id)));
@@ -170,11 +169,6 @@ function decide(v) {
   if (!goals.length && !z && v.me.mission === 12 && v.me.hand.some(c => c.k === 'antidote')) goals = LAB;
   // 任務 11：拿著捕獸夾就去找還能困的喪屍，困住 1 次後就去大門
   if (!goals.length && !z && v.me.mission === 11 && v.me.hand.some(c => c.k === 'circle')) goals = people.filter(p => p.revealed && !p.skip && p.trapped < 2).flatMap(p => adj(p.pos));
-  // 有人守在出口旁邊，多半是東西找齊了在等人：自己逃不出去的人類，後半場跟過去一起走
-  if (!goals.length && !z && v.round >= 6) {
-    const wait = people.filter(p => !p.revealed && !foe(p.id) && Object.keys(M.exits).some(e => M.nearExit(p.pos, e, v.roped)));
-    goals = wait.flatMap(p => [...M.reach(p.pos, 3, { roped: v.roped }).keys()]).filter(c => c !== me.pos || !v.markers.length);
-  }
   sure = goals.length > 0;
   // 缺任務物品就去找得到的房間；中控室和槍械室有好槍，前 4 輪最近的 2 個人會先去拿，要打喪屍的人（任務 5、10）拿到槍為止都想去
   const hunter = !z && [5, 10].includes(v.me.mission);
@@ -184,7 +178,11 @@ function decide(v) {
     const guns = inside(homeOf('sniper')), D = walk(guns, v.roped);
     if (hunter ? !has('sniper') && !has('shotgun') : v.round <= 4 && people.filter(p => !p.revealed && steps(D, p.pos) < steps(D, me.pos)).length < 2) aim = guns;
   }
+  // 任務 5、10：手上有槍就去追現身的喪屍，不等標誌拿完
+  if (!goals.length && hunter && ['pistol', 'shotgun', 'sniper'].some(has)) goals = people.filter(p => p.revealed).flatMap(p => [...M.reach(p.pos, 2, { roped: v.roped }).keys()]);
   if (!goals.length) goals = aim;
+  // 還缺任務物品、該找的房間都拿光了：逃出的人和喪屍會把任務物品留在地上，先去撿
+  if (!goals.length && !z && !g && wants(v).length) goals = v.piles.map(p => p[0]);
   if (!goals.length && !me.revealed) goals = [...v.markers, ...v.piles.map(p => p[0])];
   if (!goals.length && hunter) goals = people.filter(p => foe(p.id)).map(p => p.pos);
   if (!goals.length && spare && !v.me.acted) goals = people.filter(p => !foe(p.id) && !p.revealed).flatMap(p => adj(p.pos));

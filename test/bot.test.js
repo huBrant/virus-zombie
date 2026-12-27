@@ -87,7 +87,7 @@ test('躲著的喪屍 AI：手上有牌也不會用，照樣咬人', () => {
 test('任務 11：拿著捕獸夾去困喪屍，困滿 2 次的不再追，困住 1 次後就去大門逃出', () => {
   let g = setup(5, 11); g.give('a', 'circle'); g.P.a.pos = M.at(2, 2, 2); g.P.c.pos = M.at(2, 6, 2);
   assert.ok(used(play(g), 'circle')); assert.equal(g.P.a.cages, 1);
-  g = setup(5, 11); g.P.a.cages = 1; g.P.a.pos = M.at(2, 2, 6); play(g); assert.equal(g.over && g.over.winner, 'human', '走到大門逃出');
+  g = setup(5, 11); g.P.a.cages = 1; g.checkTasks(); g.P.a.pos = M.at(2, 2, 6); play(g); assert.equal(g.P.a.escaped, 1, '走到大門逃出');
   g = setup(5, 11); g.give('a', 'circle'); g.P.c.trapped = 2; g.P.a.pos = M.at(2, 2, 2); g.P.c.pos = M.at(2, 6, 2); assert.ok(!used(play(g), 'circle'));
   g = setup(5, 11); g.P.a.role = 'priest'; g.P.a.hUses = 1; g.P.a.pos = M.at(2, 2, 2); g.P.c.pos = M.at(2, 3, 2); assert.ok(!play(g).some(a => a.type === 'ability'));
 });

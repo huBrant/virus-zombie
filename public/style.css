@@ -124,7 +124,7 @@ body.photo,.dlg.wood{--wood:#5a3a22;--cream:#fbf2df;--cream2:#f1dfbd;--lamp:#e0a
 .bar{position:sticky;top:47px;z-index:19;display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:45px;padding:10px 16px;background:linear-gradient(90deg,#070614,#1b1748 60%,#2a2270);color:#fff;border-bottom:1px solid #37314f;font-weight:600}
 .phase{display:flex;align-items:center;gap:4px 16px;min-width:0}.bar .turn{line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bar .mine{color:var(--amber)}
 .rounds{display:flex;gap:2px}
-.rounds i{font:700 12.5px/20px var(--serif);width:20px;text-align:center;border-radius:4px;background:#37314f;color:var(--text)}
+.rounds i{font:700 12.5px/20px var(--serif);width:20px;min-width:0;text-align:center;border-radius:4px;background:#37314f;color:var(--text)}
 .rounds i.shut{background:#6b1430;color:#fecdd3}.rounds i.now{outline:2px solid var(--amber);z-index:1}
 .time{flex:none;width:65px;padding:2px 0;border-radius:8px;background:rgba(0,0,0,.35);text-align:center;font-variant-numeric:tabular-nums}.time:empty{display:none}.time.low{color:#fecaca;background:rgba(190,18,60,.6)}
 
@@ -255,7 +255,7 @@ body:has(.sheet) #toasts .pop,body:has(#layer>*) #toasts .pop{display:none}
   .turnbox{padding:6px 8px}.acts{flex-wrap:wrap;gap:4px 8px;height:84px;align-content:flex-start}.tips,.tips:empty{display:flex;flex:0 0 100%;max-width:none;height:38px;max-height:38px;align-content:center}.btns{height:42px;max-width:100%}.btns:not(:last-child){max-width:calc(100% - 96px)}
   .dock{gap:4px;padding:4px 4px calc(4px + env(safe-area-inset-bottom))}.dock button{flex-direction:column;gap:0;height:50px;font-size:13px;line-height:18px}.dock .ico2{font-size:17px;line-height:20px}.dock .num,.dock .tab-new{position:absolute;top:2px;right:4px}
   .game .talk .lines{max-height:19vh}.minec img{height:120px}.stamp{padding:2px 6px;border-width:2px;font-size:15px}.sheet[data-t=map]{width:100%}
-.phase{flex-direction:column;align-items:flex-start;gap:3px}.bar .turn{line-height:18px;max-width:100%}.rounds i{line-height:18px}
+.phase{flex:1;flex-direction:column;align-items:flex-start;gap:3px}.bar .turn{line-height:18px;max-width:100%}.rounds{gap:1px;width:0;min-width:100%}.rounds i{font-size:12px;line-height:18px}
   /* iPhone 點進小於 16px 的輸入框會自動放大整頁，手機上固定 16px */
   input,.login-card input,.dlg input:not([type=checkbox]){font-size:16px}
   .login-card .hero img{height:138px} /* 輸入框字變大，圖片少一點，卡片總高不變 */
