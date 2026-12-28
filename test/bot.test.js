@@ -571,3 +571,29 @@ test('任務 12 只有 1 張病毒血清：先算划不划算，快逃出就留�
   g = g12(12, g => { g.P.a.know.b = 'zombie'; }); assert.ok(!gives(g)); g = g12(12, g => { g.P.b.pos = M.at(0, 11, 0); g.P.b.hp = 1; }); assert.ok(!gives(g), '趕不上救他');
   g = g12(7); assert.ok(!gives(g)); g = g12(7, g => { g.P.c.pos = M.at(2, 0, 4); g.speak('b', { want: ['antidote'], rally: { at: 'gate', by: 7 } }); }); assert.ok(gives(g), '自己被追、他又能逃出');
 });
+
+// ---------- 喪屍分工圍堵：a 和 c 都是現身的喪屍，b、d 是人類 ----------
+const horde = (pos, round = 6, more = () => {}) => { const g = setup(round); g.mode = 'normal'; Object.assign(g.P.a, { zombie: true, revealed: true, mission: 3, role: 'guard', hp: 9, maxHp: 9 }); for (const [k, c] of Object.entries(pos)) g.P[k].pos = c; more(g); return g; };
+const dist = (g, from, to) => M.distances([to], g.roped).get(from) ?? 99;
+const APART = { a: M.at(3, 0, 6), b: M.at(3, 4, 1), c: M.at(3, 7, 4), d: M.at(4, 4, 6) }; // b 離 2 隻喪屍都比較近，離 c 更近，所以 a 要去追 d
+test('喪屍分工：2 個人類時分頭追，不會都去追比較近的那個', () => {
+  const pos = APART, g = horde(pos), was = dist(g, pos.a, pos.d); assert.ok(dist(g, pos.a, pos.b) < was); assert.ok(dist(g, pos.c, pos.b) < dist(g, pos.a, pos.b));
+  play(g); assert.ok(dist(g, g.P.a.pos, pos.d) < was, '往 d 走');
+  const one = horde(pos, 6, g => { g.P.c.out = true; }); play(one); assert.ok(dist(one, one.P.a.pos, pos.b) < dist(one, pos.a, pos.b), '只有 1 隻時照舊追最近的人');
+});
+test('喪屍分工：有人號召去出口，離出口近的喪屍先去站住出口', () => {
+  const pos = { a: M.at(1, 11, 0), b: M.at(3, 2, 6), c: M.at(3, 7, 0), d: M.at(4, 11, 8) };
+  const g = horde(pos, 6, g => g.speak('b', { rally: { at: 'duct', by: 8 } })); let n = 0;
+  while (g.P.a.pos !== M.exits.duct.cells[0] && n++ < 3) { g.turnIdx = 0; Object.assign(g.P.a, { moved: false, acted: false, steps: 0, halt: '' }); g.pending = null; play(g); }
+  assert.equal(g.P.a.pos, M.exits.duct.cells[0], '站在管道間的出口格上'); play(g); assert.equal(g.P.a.pos, M.exits.duct.cells[0], '到了就守著');
+});
+test('喪屍分工：只剩 1 個人類時，1 隻去追，另 1 隻去守房間的其他出入口', () => {
+  const pos = { a: M.at(2, 0, 1), b: M.at(1, 5, 8), c: M.at(1, 3, 3), d: M.at(4, 11, 8) }, g = horde(pos, 6, g => { g.P.d.out = true; }), room = M.cells[pos.b].room;
+  const v = g.view('a'), goals = bot.squad(v); assert.equal(goals.length, 1); assert.notEqual(M.cells[goals[0]].room, room); assert.ok(M.neighbors(goals[0], []).some(c => M.cells[c].room === room), '在主臥室的門外');
+  assert.ok(dist(g, pos.c, goals[0]) > Math.min(...M.cells.flatMap((c, i) => (c.room !== room && M.neighbors(i, []).some(x => M.cells[x].room === room) ? [dist(g, pos.c, i)] : []))), '不是追的人要走的那個門');
+});
+test('喪屍分工：不偷看人類的手牌和任務，也不把還不知道的喪屍當隊友', () => {
+  const go = more => bot.squad(horde(APART, 6, more).view('a')); const base = go();
+  assert.deepEqual(go(g => { g.give('b', 'silver', 'gold'); g.P.b.mission = 3; g.P.d.mission = 7; }), base);
+  assert.equal(go(g => { g.P.c.revealed = false; }), null, '沒現身又不認識，就當作只有自己'); assert.deepEqual(go(g => { g.P.c.revealed = false; g.P.a.know.c = 'king'; }), base, '認識的喪屍王還沒現身也算隊友');
+});

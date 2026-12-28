@@ -759,6 +759,50 @@ function lift(v, me, card, goals) {
   return now - d >= 6 ? { type: 'use', card: card.id, cell: c } : null;
 }
 
+// ---------- 喪屍分工圍堵 ----------
+// 每隻喪屍都用同樣的方法把全部的隊友分配一次，再照自己分到的去做，所以不用說話也不會搶同一個人。
+// 隊友只算自己知道的喪屍；人類要去哪裡，只看他說過的話和站的位置，不偷看手牌和任務
+function heading(v, h) { // 這個人看起來要從哪個出口逃出：自己號召的、說好要跟去的，或第 4 輪起離他 6 步以內的
+  const o = h.ask && h.ask.join && v.players.find(p => p.id === h.ask.join), r = h.ask && h.ask.rally || (o && !o.out && !o.revealed && o.ask && o.ask.rally);
+  if (r && M.exits[r.at]) return r.at;
+  if (r || v.round < 4) return null;
+  const D = walk([h.pos], v.roped), far = k => Math.min(...M.exits[k].cells.map(c => steps(D, c))), k = Object.keys(M.exits).sort((a, b) => far(a) - far(b))[0];
+  return far(k) <= 6 ? k : null;
+}
+// 要去的格子；只有自己 1 隻，或沒有人類了，就是 null
+function squad(v) {
+  const me = self(v), L = v.me.legal, adj = c => M.neighbors(c, v.roped);
+  const pack = v.players.filter(p => !p.out && (p.id === me.id || p.revealed || (v.me.know[p.id] && v.round >= 5))), men = v.players.filter(p => !p.out && !p.revealed && p.id !== me.id && !v.me.know[p.id]);
+  if (pack.length < 2 || !men.length) return null;
+  const turns = (D, p) => Math.ceil(steps(D, p.pos) / (p.revealed ? 5 : 6)) + (p.skip || p.next.stun ? 1 : 0); // 還要幾個回合才走得到
+  const jobs = men.map(h => {
+    const at = heading(v, h), gate = at && walk(M.exits[at].cells, v.roped, v.traps);
+    return { h, at, gate, D: walk(adj(h.pos), v.roped, v.traps), left: at ? Math.max(turns(gate, h), 5 - v.round) : 99, who: [], worth: (at ? 1 : 0) + (h.hp <= 4 ? 0.4 : 0) };
+  });
+  // 這回合就咬得到：先咬快要逃出的、血少的，並站在他和出口（或房門）中間
+  for (const near of jobs.filter(j => steps(j.D, me.pos) <= L.max).sort((a, b) => b.worth - a.worth || steps(a.D, me.pos) - steps(b.D, me.pos))) {
+    const to = near.gate || walk(ways(v, near.h), v.roped), can = adj(near.h.pos).filter(c => c === me.pos || L.moves.includes(c));
+    if (can.length) return [can.reduce((a, b) => (steps(to, b) < steps(to, a) ? b : a))];
+  }
+  // 分配：每次挑最快到的那一對，已經有隊友去追的人排後面（多 1 個隊友，當作遠 4 個回合），所以人類夠多時會分頭追不同的人
+  for (const free = [...pack]; free.length;) {
+    let best = null;
+    for (const z of free) for (const j of jobs) { const s = turns(j.D, z) + j.who.length * 4 - j.worth + steps(j.D, z.pos) / 100; if (!best || s < best.s) best = { s, z, j }; }
+    best.j.who.push(best.z); free.splice(free.indexOf(best.z), 1);
+  }
+  const j = jobs.find(j => j.who.includes(me));
+  if (j.at) { // 趕得到出口的隊友裡，離出口最近的去守；其他人從後面追
+    const guard = j.who.filter(z => turns(j.gate, z) <= j.left).sort((a, b) => steps(j.gate, a.pos) - steps(j.gate, b.pos))[0];
+    if (guard === me) return M.exits[j.at].cells;
+  } else if (j.who[0] !== me) { // 第 1 隻去追，後面的去守他房間的其他出入口
+    const from = walk([j.who[0].pos], v.roped), D = walk([me.pos], v.roped), all = ways(v, j.h).sort((a, b) => steps(from, b) - steps(from, a)), to = all[(j.who.indexOf(me) - 1) % all.length];
+    if (to !== undefined && steps(D, to) < 99) return [to];
+  }
+  return adj(j.h.pos);
+}
+// 他所在房間的出入口：門外的那 1 格，和樓梯另一頭
+const ways = (v, h) => M.cells.flatMap((c, i) => (c.room === M.cells[h.pos].room ? [...M.neighbors(i, v.roped).filter(b => M.cells[b].room !== c.room), ...(M.stairTo.has(i) ? [M.stairTo.get(i)] : [])] : []));
+
 function decide(v) {
   const L = v.me.legal, me = v.players.find(p => p.id === v.me.id);
   if (!L) return null;
@@ -829,7 +873,7 @@ function decide(v) {
   const adj = c => M.neighbors(c, v.roped);
   const people = v.players.filter(p => !p.out && p.id !== me.id);
   let goals = [], sure = false;
-  if (z && (me.revealed || v.round >= 5)) goals = people.filter(p => !foe(p.id)).flatMap(p => adj(p.pos));
+  if (z && (me.revealed || v.round >= 5)) goals = squad(v) || people.filter(p => !foe(p.id)).flatMap(p => adj(p.pos));
   if (g && v.round <= 4) goals = deals.filter(d => d.give.length && steps(walk(adj(d.pos), v.roped), me.pos) <= 6).flatMap(d => adj(d.pos)); // 還不能逃，先把多的拿給附近的人
   if (!goals.length && g && v.round >= 3) { // 有好幾個出口能走時，去自己說過的那個；被別人站住就換
     const r = me.ask && me.ask.rally, cells = g.exits.flatMap(e => M.exits[e].cells), told = r && g.exits.includes(r.at) ? M.exits[r.at].cells : [];
@@ -985,4 +1029,4 @@ function answer(v) {
   }
   return {};
 }
-module.exports = { decide, answer, talk, hear, asked, reply, cry, guess };
+module.exports = { decide, answer, talk, hear, asked, reply, cry, guess, squad };
