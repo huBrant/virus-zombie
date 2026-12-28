@@ -506,6 +506,37 @@ test('「星野和小楓其中一個是壞人」：兩個都算，懷疑只加�
   const g = mk([z('b')]); g.speak('d', { claims: [h('b'), h('c')] }); assert.equal(g.claims.d.b.half, undefined, '直接說過的不會變成一半'); assert.equal(g.claims.d.c.half, true); g.speak('d', { claims: [z('c')] }); assert.equal(g.claims.d.c.half, undefined, '後來說確定了就算全部');
   const t = cs => (bot.talk(mk(cs).view('a')) || { text: '' }).text; assert.match(t([z('a')]), /我是人類，D在說謊/); assert.doesNotMatch(t([h('a'), h('b')]), /在說謊/);
 });
+test('聽懂真人號召去出口：「要去停機坪的一起來」「要走的人到閣樓密道等我」；別的話不會聽錯；沒說去哪會問，也能取消', () => {
+  const ps = [{ id: 'a', name: '星野(AI)', pos: 0 }, { id: 'd', name: '小楓(AI)', pos: 3 }], said = s => { const h = bot.hear(s, null, ps); return h && h.called ? (h.rally ? h.rally.at : h.called.kind) : ''; };
+  const all = {
+    heli: '我任務好了，要去停機坪的一起來|大家到停機坪集合|星野，跟我去停機坪|要一起逃的人來停機坪|我要去停機坪逃出，要跟的來|大家到頂樓集合|誰要跟我去停機坪？|大家快來停機坪|我在大廳，要走的人到停機坪等我|要不要一起去停機坪逃出|大家到三樓集合，一起逃出|誰要去停機坪',
+    attic: '我完成了，要走的人到閣樓密道等我|想逃的去閣樓',
+    gate: '跟我去大門一起逃出|你們先去大門等我|我拿到手套了，要走的到大門|別墅一樓大門集合|我任務完成了，大家到1樓集合',
+    garage: '要一起逃的來車庫|我有車鑰匙，要走的人到車庫集合',
+    sewer: '我要去下水道逃出，要跟的來',
+    cellar: '我好了，酒窖密道集合',
+    duct: '大家到管道間出口集合',
+    lab: '我在實驗室，要一起走的人來找我',
+    where: '我可以逃出了，誰要跟我走|我任務好了，要走的跟我來|一起逃吧|我完成了，要一起走的人跟上|要走的人去密道等我',
+    '': '我任務完成了|我跟你去停機坪|等我，我也去大門|帶我去停機坪|大家一起去打喪屍|誰要跟我去車庫打喪屍|要換的來車庫找我|來停機坪找我|我們要在哪裡交易|停機坪有喪屍，大家不要去停機坪|不要去停機坪集合|大家到大廳集合|他們要一起去停機坪|我去停機坪找繩索|你要去停機坪嗎|停機坪有繩索|大家小心|我在大門等你|我先走了|要去車庫找車鑰匙的說一聲|我需要手套|你能來找我嗎',
+  };
+  for (const [want, list] of Object.entries(all)) for (const s of list.split('|')) assert.equal(said(s), want, s);
+  const h1 = bot.hear('我可以逃出了，誰要跟我走', null, ps); assert.equal(h1.rally, null); const h2 = bot.hear('停機坪', h1, ps); assert.equal(h2.rally.at, 'heli', '回答要去哪裡'); assert.equal(bot.hear('停機坪有繩索嗎', h1, ps).rally, null, '在問繩索，不是回答'); assert.equal(bot.hear('停機坪', null, ps), null, '沒在問就不算');
+  assert.equal(bot.hear('我少繩子', h2, ps).rally.at, 'heli', '說別的話，號召還在'); for (const s of ['先別來了', '我不能逃了', '取消']) assert.equal(bot.hear(s, h2, ps).rally, null, s); assert.equal(bot.hear('取消', null, ps), null);
+  const j = bot.hear('一起去大門', null, ps, { a: { no: 1, rally: { at: 'gate', by: 5 } } }); assert.equal(j.join, 'a', '別人在號召時，是要跟他'); assert.equal(j.rally, null);
+});
+test('真人號召後：電腦衡量再回答，答應了就走到出口 4 格以內、不擋住出口；不跟會說原因；取消就不去了', () => {
+  // b 是真人，站在大門外不遠；a 是電腦
+  const mk = (round = 12, f = () => {}) => { const g = setup(round, 3); g.P.b.pos = M.at(2, 3, 6); g.P.a.pos = M.at(2, 9, 2); g.proof = { b: round }; f(g); return g; };
+  const say4 = (g, s) => { const h = bot.hear(s, g.asks.b, g.players.filter(p => p.id !== 'b'), g.asks, false, { round: g.round, pos: g.P.b.pos, roped: g.roped }); if (h) g.speak('b', h); const vs = g.view('b').players, q = bot.asked(s, vs.filter(p => p.id === 'a'), vs.find(p => p.id === 'b')); if (!q || !q.who.length) return null; const r = bot.reply(g.view('a'), 'b', q.kind, q.place); if (r && r.want) g.speak('a', r); return r && r.text; };
+  let g = mk(); assert.match(say4(g, '我任務好了，要去大門的一起來'), /^回覆B，我跟你去大門，大約 \d 回合到$/); assert.equal(g.asks.a.join, 'b'); assert.equal(g.asks.b.rally.by, 12);
+  const cells = M.exits.gate.cells, dist = () => Math.min(...cells.map(c => M.aimDist(c, g.P.a.pos, []))); for (let i = 0; i < 3; i++) { next(g, 'a'); play(g); g.pending = null; } assert.ok(dist() <= 4, '走到邀請得到的地方'); assert.ok(!cells.includes(g.P.a.pos), '不擋住出口');
+  assert.equal(say4(g, '先別來了'), '回覆B，好，我先不去了'); assert.equal(g.asks.a.join, null);
+  assert.equal(say4(mk(), '我可以逃出了，誰要跟我走'), '回覆B，你要去哪個出口？'); assert.match(say4(mk(6), 'A，跟我去大門'), /^回覆B，我想靠自己逃出/);
+  assert.match(say4(mk(12, g => { g.P.a.mission = 8; g.give('a', 'gloves', 'hammer'); }), 'A，跟我去停機坪'), /我的任務也完成了，我要去大門逃出/); assert.match(say4(mk(12, g => { g.P.b.zombie = g.P.b.revealed = true; }), 'A，跟我去大門'), /你是喪屍，我不跟你走/);
+  assert.match(say4(mk(12, g => { g.proof = {}; g.P.c.revealed = false; g.claims = { d: { b: { as: 'zombie', seen: true, no: 1 } } }; g.proof.d = 12; }), 'A，跟我去大門'), /不確定你是不是人類/); assert.match(say4(mk(12, g => { g.P.a.zombie = g.P.a.revealed = true; }), 'A，跟我去大門'), /我就是喪屍/);
+  assert.match(say4(mk(14, g => { g.P.a.pos = M.at(4, 11, 8); g.P.b.pos = M.exits.gate.cells[0]; }), 'A，跟我去大門'), /跟你去大門|太遠了，趕不上/);
+});
 test('任務 12 只有 1 張病毒血清：先算划不划算，快逃出就留著，來不及逃或有喪屍追就送去救人', () => {
   const g12 = (round, f = () => {}) => { const g = pals(); g.round = round; g.P.a.mission = 12; g.P.a.hand = []; g.give('a', 'antidote'); g.P.b.hp = 3; g.P.b.poison = { by: 'c', toxic: false }; g.speak('b', bot.hear('我被感染了', null)); f(g); return g; };
   const gives = g => /有你要的病毒血清/.test((bot.talk(g.view('a')) || { text: '' }).text), says = g => bot.reply(g.view('a'), 'b', 'serum').text;

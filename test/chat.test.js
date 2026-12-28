@@ -42,6 +42,11 @@ test('問「你有什麼東西可以跟我換」，叫到名字的電腦馬上�
     // 擋住出口：站在出口上的那一位回答，輪到他就真的走開
     const at = M.exits.duct.cells[0], B = g.players.find(p => p.id === b.id); for (const p of g.players) Object.assign(p, { know: {}, hand: [], poison: null, pos: M.at(2, 3 + p.seat, 1) }); B.pos = at; g.players.find(p => p.id === me.id).pos = M.at(1, 10, 3); room.replies = [];
     for (const x of ['不要擋住出口', '請離開出口一下', '你擋住我了']) { const k6 = all().length; assert.ok((await s.ask('chat', { text: x })).ok); await wait(() => all().length > k6); assert.equal(all()[k6], b.name + '：回覆甲，好，輪到我就讓開', x); }
+    // 真人號召去出口：每一位電腦都回答要不要跟，答應的記下來；說先別來就取消
+    const r0 = g.round, bs = g.players.filter(p => p.id !== me.id), M0 = g.players.find(p => p.id === me.id); g.round = 12; g.claims = {}; g.proof = Object.fromEntries(g.players.map(p => [p.id, 12])); room.replies = []; for (const p of bs) if (g.asks[p.id]) g.asks[p.id].join = null; M0.pos = M.exits.gate.cells[0];
+    const k7 = all().length; assert.ok((await s.ask('chat', { text: '我任務好了，要去大門的一起來' })).ok); await wait(() => all().length >= k7 + bs.length); assert.ok(all().slice(k7).every(x => /^.+：回覆甲，(我跟你去大門|我想靠自己逃出|我的任務也完成了|我離太遠了|我還不確定)/.test(x)), all().slice(k7).join());
+    const joined = bs.filter(p => g.asks[p.id] && g.asks[p.id].join === me.id); assert.equal(joined.length, all().slice(k7).filter(x => x.includes('我跟你去大門')).length); assert.ok(joined.length, all().slice(k7).join());
+    const k8 = all().length; assert.ok((await s.ask('chat', { text: '先別來了' })).ok); await wait(() => all().length >= k8 + joined.length); assert.ok(all().slice(k8).every(x => x.endsWith('好，我先不去了'))); assert.ok(bs.every(p => !g.asks[p.id] || g.asks[p.id].join !== me.id)); g.round = r0; g.speak(B.id, { ...g.asks[B.id], clear: { id: me.id, at: 'duct', cell: at } });
     assert.equal(g.turnNo, turn); g.act(me.id, { type: 'end' }); await wait(() => { if (g.pending && (g.pending.left || g.pending.pids || [g.pending.pid]).includes(me.id)) g.timeout(); return B.pos !== at; });
   } finally { s.close(); server.close(); }
 });

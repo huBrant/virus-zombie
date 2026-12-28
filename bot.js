@@ -230,6 +230,21 @@ function leader(v) {
   return calls.filter(o => z || G[o.id] < 0.5).map(o => ({ o, d: steps(route(v, meet(v, o), me.pos), me.pos) }))
     .filter(x => v.round + Math.max(0, Math.ceil(x.d / 6) - 1) <= x.o.ask.rally.by + STAY).sort((a, b) => a.d - b.d).map(x => x.o)[0] || null;
 }
+// 某個人號召時的回答：[要說的話, 要不要跟]。判斷和 leader 一樣，不跟就說原因
+function tag(v, o) {
+  const me = self(v), r = o.ask && o.ask.rally, z = v.me.zombie, mine = v.claims[v.me.id] || {}, alone = ['我想靠自己逃出，先不跟你走'];
+  if (!r) return ['你要去哪個出口？'];
+  if (mine[o.id] && mine[o.id].as === 'zombie') return ['我覺得你是喪屍，不跟你走'];
+  if (doomed(v)) return ['我快變成喪屍了，趕不上'];
+  if (z && !(me.ask && me.ask.join === o.id) && (v.round < 4 || v.round > 6 || Math.random() < 0.5)) return alone; // 躲著的喪屍有時假裝要跟
+  if (!z && guess(v)[o.id] >= 0.5) return ['我還不確定你是不是人類，先不跟你走'];
+  const own = z ? null : rally(v), D = route(v, meet(v, o), me.pos), d = steps(D, me.pos), n = Math.ceil(d / 6);
+  if (own) return [`我的任務也完成了，我要去${place(own.at)}逃出`];
+  if (!z && !follow(v)) return alone;
+  if (d >= 99) return ['路被封住了，過不去'];
+  if (v.round + Math.max(0, n - 1) > r.by + STAY) return ['我離太遠了，趕不上'];
+  return [`我跟你去${place(r.at)}，${n ? `大約 ${n} 回合到` : '我就在附近等你'}`, true];
+}
 // 站在出口上了，停下來等人划不划算。好處：多帶 1 個人多 2 分（他越可疑就越不值得）；壞處：喪屍可能追上來、別人先逃出名次就往後
 // 答應要來的人多半會來；還沒回答的真人，剛號召的那一輪值得等一下；沒答應的電腦多半不會來。有人請他讓開、感染了、快死了，或已經沒有其他活著的人類就不等
 function waits(v) {
@@ -339,7 +354,7 @@ function talk(v) {
   return { want, hold, have, arm: p.arm, to: d ? d.id : old ? old.to : null, heard, claims, rally: goes, join, help, fight, spot: z ? z.id : null, nag, text: out.join('。').replace(/？。/g, '？') };
 }
 // 真人問電腦的話。offer「你有什麼東西可以跟我換」、where「我們要在哪裡交易」、come「你能來找我嗎」、go「我去找你嗎」、serum「我被感染了」「誰有病毒血清」
-// heal「我需要急救箱」「我受傷了」、arm「我需要武器」「我想要槍」、eta「你在哪裡」「你快到了嗎」、scan「哪裡有喪屍」、report「2樓有喪屍」、fight「誰能幫忙打喪屍」、aid「誰可以來救我」、clear「不要擋住出口」「你擋住我了」
+// heal「我需要急救箱」「我受傷了」、arm「我需要武器」「我想要槍」、eta「你在哪裡」「你快到了嗎」、scan「哪裡有喪屍」、report「2樓有喪屍」、fight「誰能幫忙打喪屍」、aid「誰可以來救我」、rally「要去停機坪的一起來」、off 取消號召、clear「不要擋住出口」「你擋住我了」
 // 回傳 { kind, who 要回答的電腦 }，沒在問就回傳 null。有叫名字就那幾位；沒有的話，offer 最多 2 位、有東西可以換的先說；serum、fight、aid、arm、heal 是所有人（幫得上的人先答）；report 是離那裡最近的；其他是剛和他說過話的那一位，都沒說過就最近的
 // 「僵屍」「殭屍」「活屍」都當作喪屍
 const SERUM = /(誰|有人|有沒有|你們?)(?!.{0,2}(要|缺)).{0,8}血清|血清.{0,4}(給|借)我|(給|借)我.{0,6}血清|我(還|也|就|只|很|好|急)?(缺|要|需要|少(?![拿用給])|差(?!一?點|不多)).{0,6}血清/;
@@ -375,8 +390,35 @@ function blockers(text, players, me) { // 要請誰讓開：有叫名字就是�
   const by = exit ? [] : players.filter(p => !p.revealed && steps(D, p.pos) <= 3).sort((a, b) => steps(D, a.pos) - steps(D, b.pos)).slice(0, 1);
   return by.length ? { kind: 'clear', place, who: by } : null;
 }
+// 真人號召大家去出口：「我任務好了，要去停機坪的一起來」「要走的人到閣樓密道等我」。回傳 { at }，沒說去哪個出口時 at 是 null；不是號召就回傳 null
+const INVITE = /(一起|跟我|跟著我|跟上|陪我).{0,8}(去|走|逃|來|到)|(去|走|逃|來|到).{0,10}(一起|跟我|跟著我|跟上)|(要|想|能)(去|走|逃|跟|來|一起).{0,12}的|(大家|各位|你們|所有人).{0,6}(到|去|來|往|過來)|(到|去|在|來).{0,10}(集合|會合|等我)|(集合|會合)[吧啊喔]*$|(誰|有人)要去|誰.{0,3}(跟我|一起)/;
+const NOINVITE = new RegExp(`打|殺|攻擊|${Z}|換|交易|找(?!我)|拿|撿|跟著?你|帶我|我也|我們?在.*等你|[他她]|叫|說|別(?!墅)|(?<!要)不要|(?<!能)不能|不(用|想|會)|借|給|見面|碰面|哪`), ESCAPE = /逃|走|出口|密道|任務|完成|好了/;
+const DOORS = [['lab', /實驗室/], ['heli', /停機坪|屋頂|頂樓/], ...GATES.slice(1), ['sewer', LEVELS[0]], ['heli', /[3三] ?(樓|F)/i, true], ['gate', /(?<!B ?|地下|負|-)[1一] ?(樓|F)/i, true]]; // true：只說樓層，有提到逃出才當成那一層的出口
+const exitIn = (t, floor = true) => (DOORS.find(x => (floor || !x[2]) && x[1].test(flat(t))) || [null])[0];
+function rallyIn(text) {
+  const cs = flat(text).split(/[，。！,.!；;？?\s]+/).filter(c => INVITE.test(c) && !NOINVITE.test(c)); // 一句一句看
+  if (!cs.length) return null;
+  const at = exitIn(cs.join('，'), ESCAPE.test(text)) || (ESCAPE.test(text) ? exitIn(text) : null);
+  return at || ESCAPE.test(text) ? { at } : null;
+}
+const FIRM = /大家|各位|你們|所有人|誰|有人|(要|想|能).{0,12}的|跟我|跟著我|集合|完成|好了/; // 別人也在號召時，只說「一起去停機坪」是要跟他，不是自己號召
+const OFF = /(別|不用|不要)(再)?(來|去|過來|等|跟)|取消|(不能|沒辦法|不行|無法).{0,3}(逃|走|去)|逃不(了|掉)/;
+// 這句話對號召的影響：{ kind: go 去某個出口、where 沒說去哪、off 取消, at }；old 是他之前說過的，others 有沒有別人在號召
+function callIn(text, old, others) {
+  const was = old && old.called && old.called.kind === 'where', c = rallyIn(text);
+  if (c && (!others || FIRM.test(text))) return { kind: c.at ? 'go' : 'where', at: c.at };
+  if (was && exitIn(text) && !flat(text).replace(/停機坪|屋頂|頂樓|管道間|大門|玄關|車庫|下水道|閣樓|酒窖|實驗室|[B負地下別墅\d一二三 ]+[樓F]/g, '').replace(/出口|密道|那邊|那裡|集合|[我要去到在是的吧啊喔哦呀。！!，, ]/g, '')) return { kind: 'go', at: exitIn(text) }; // 回答「你要去哪個出口」
+  return old && (old.rally || was) && OFF.test(text) && !/嗎|[?？]/.test(text) ? { kind: 'off' } : null;
+}
 function asked(text, players, me) { // players 是還在場上的電腦，me 是說話的人
   if (wantClear(text)) return blockers(text, players, me);
+  const heard = me.ask ? (me.ask.called && me.ask.called.text === text ? { kind: me.ask.called.kind, at: me.ask.rally && me.ask.rally.at } : null) : callIn(text, null, false);
+  if (heard) {
+    const at = p => text.indexOf(call(p)), named = players.filter(p => at(p) >= 0), D = walk([me.pos], []), free = players.filter(p => !p.revealed).sort((a, b) => steps(D, a.pos) - steps(D, b.pos));
+    if (heard.kind === 'off') return { kind: 'off', all: true, who: free.filter(p => p.ask && p.ask.join === me.id) };
+    if (named.length || heard.kind === 'where') return { kind: 'rally', place: heard.at, who: named.length ? named : free.slice(0, 1) };
+    return { kind: 'rally', place: heard.at, all: true, who: free };
+  }
   const at0 = placeIn(text), said = at0 ? bare(text) : text, no = /不用|不要|別(?!墅)|[喪殭僵活][屍尸]|誰|他|她|了[。！!]*$/.test(text), kind = SERUM.test(text) || (SICK.test(text) && !/[嗎嘛?？]/.test(text)) ? 'serum' : FIGHT.test(text) ? 'fight' : SAVE.test(text) ? (me.poison ? 'serum' : 'aid') : SCAN.test(text) ? 'scan' : at0 && SEEN.test(text) && !/(是|沒有?)[喪殭僵活][屍尸]/.test(text) ? (/[嗎嘛?？]/.test(text) ? 'scan' : 'report') : wantKit(text) ? 'heal' : wantArm(text) ? 'arm' : WHERE.test(text) ? 'where' : (ETA.test(text) || (at0 && /你.{0,3}在/.test(text) && /[嗎嘛?？]/.test(text))) && !NOTETA.test(text) ? 'eta' : COME.test(said) && !no ? 'come' : GO.test(said) && !no ? 'go' : at0 && /交易|碰面|見面|會合|見[吧嗎!！?？]*$/.test(said) && !no && !/大家|沒/.test(text) ? 'where' : OFFER.test(text) && !cardsIn(text).length ? 'offer' : '';
   if (!kind || !players.length) return null;
   const at = p => text.indexOf(call(p)), named = players.filter(p => at(p) >= 0).sort((a, b) => at(a) - at(b));
@@ -480,6 +522,14 @@ function reply(v, by, kind = 'offer', place = null) {
     const [text, x = {}] = kind === 'clear' ? yieldTo(v, o, place) : kind === 'eta' ? [eta(v, o)] : kind === 'scan' || kind === 'report' ? scan(v, o, kind, place) : assist(v, o, kind, place);
     return { ...(old || { want: [], hold: [], have: [] }), chat: by, meet: undefined, fight: undefined, clear: undefined, spot: null, ...x, yes: !!(x.fight || x.meet || x.clear), text: `${n}，${text}` };
   }
+  if (kind === 'rally' || kind === 'off') {
+    if (me.revealed) return { text: `${n}，我就是喪屍` };
+    if (!v.me.zombie && (o.revealed || v.me.know[by])) return { text: `${n}，你是喪屍，我不跟你走` };
+    const keep = { ...(old || { want: [], hold: [], have: [] }), chat: by, meet: undefined, fight: undefined, clear: undefined, spot: null, called: null };
+    if (kind === 'off') return old && old.join === by ? { ...keep, join: null, yes: true, text: `${n}，好，我先不去了` } : null;
+    const [text, yes = false] = tag(v, o);
+    return { ...keep, join: yes ? by : old && old.join !== by ? old.join : null, yes, text: `${n}，${text}` };
+  }
   if (me.revealed) return { text: `${n}，我是喪屍，不能交易` };
   if (!v.me.zombie && (o.revealed || v.me.know[by])) return { text: `${n}，我不跟喪屍換` };
   const p = plan(v), have = bad(v) ? [] : uniq(p.spare.map(c => c.k)), want = p.want, hold = want.length ? p.hold : [];
@@ -544,13 +594,17 @@ function feel(s, players) {
 }
 const wantKit = t => { const r = hear(t, null); return !!(r && r.want.includes('medkit')); };
 const wantArm = t => { const r = hear(t, null); return !!(r && r.arm); };
-function hear(text, old, players = [], asks = {}, poison = false) { // poison：說話的人感染了
+function hear(text, old, players = [], asks = {}, poison = false, now = {}) { // poison：說話的人感染了；now：現在第幾輪 round、他在哪一格 pos、封住的門 roped
   const want = new Set(old ? old.want : []), have = new Set(old ? [...old.have, ...old.hold] : []);
   const claims = [];
   let team = [], bare = []; // team 正在說的人；bare 前面只喊了名字的人：「星野，小楓，都是壞人」
   let arm = old ? old.arm || null : null, lose = null, how = '', hit = false, who = null, loose = [], join = old ? old.join : null; // loose：說了牌名、還沒說是缺還是有
   const calls = players.filter(p => !p.out && !p.revealed && asks[p.id] && asks[p.id].rally).sort((a, b) => asks[b.id].no - asks[a.id].no); // 正在號召的人，最近說話的在前面
   let vague = false; // 這句話只說「鑰匙」
+  // 號召大家去出口：by 是他大約第幾輪能逃出
+  const c = callIn(text, old, calls.length > 0), far = c && c.kind === 'go' && now.pos !== undefined ? (c.at === 'lab' ? 24 : Math.min(60, steps(walk(M.exits[c.at].cells, now.roped || []), now.pos))) : 0;
+  const rally = !c ? (old && old.rally) || null : c.kind === 'go' ? { at: c.at, by: Math.max(5, (now.round || 5) + Math.ceil(far / 6) - (far ? 1 : 0)) } : null;
+  if (c) { hit = true; if (c.kind !== 'off') join = null; }
   const put = (ks, h) => { for (const k of ks) { if (vague && h === 'have' && ['gold', 'silver'].includes(k)) continue; hit = true; want.delete(k); if (h !== 'none') have.delete(k); if (h === 'want') want.add(k); if (h === 'have') have.add(k); } };
   for (const s of String(text).split(/[，。！,.!；;\n]+|(?<=[？?])/)) {
     // 「小明是喪屍」「我查過小明，是人類」；問句不算
@@ -571,7 +625,7 @@ function hear(text, old, players = [], asks = {}, poison = false) { // poison：
       if (!/我(不)?是|[嗎嘛?？]|是不是|會不會|誰/.test(s) && (!one || half || (said && /是其中|之一/.test(s)))) for (const id of ids) claims.push({ id, as: word[1], ...(half && { half: true }) }); // 「星野說有一個是壞人」不知道是誰，不算
       continue;
     }
-    if (calls.length && !/[嗎嘛?？]/.test(s)) { // 答應跟號召的人去；有叫名字就是那個人
+    if (calls.length && !c && !/[嗎嘛?？]/.test(s)) { // 答應跟號召的人去；有叫名字就是那個人
       if (STAYS.test(s)) { if (join) hit = true; join = null; } else if (JOIN.test(s) && !/大家|誰/.test(s)) { join = (calls.find(p => p.id === who) || calls[0]).id; hit = true; }
     }
     if (/差一?點/.test(s)) continue; // 「差點拿到繩子」是沒拿到
@@ -597,7 +651,7 @@ function hear(text, old, players = [], asks = {}, poison = false) { // poison：
     how = cue || how;
     if (how) put(ks, how);
   }
-  return hit || claims.length ? { want: [...want], hold: [], have: [...have], claims, join, arm } : null;
+  return hit || claims.length ? { want: [...want], hold: [], have: [...have], claims, join, arm, rally, called: c ? { text, kind: c.kind } : null } : null;
 }
 function exitGoals(v) { // 現在可以前往的出口
   const m = v.me.mission, has = k => v.me.hand.some(c => c.k === k), D = MISSIONS[m];

@@ -168,11 +168,11 @@ class Room {
     if (!q) return;
     // 叫的是真人（「小明你在哪裡」），電腦不搶著回答
     const named = x => text.includes(x.name.replace(/\(AI\)$/, ''));
-    if (['offer', 'where', 'come', 'go', 'eta', 'clear'].includes(q.kind) && !q.who.some(named) && this.members.some(x => !x.bot && !x.spec && x.id !== m.id && named(x))) return;
+    if (['offer', 'where', 'come', 'go', 'eta', 'clear', 'rally'].includes(q.kind) && !q.who.some(named) && this.members.some(x => !x.bot && !x.spec && x.id !== m.id && named(x))) return;
     if (q.kind === 'report') g.report(m.id, q.place.cells);
     // 找病毒血清、找人幫忙：各自看自己的手牌決定，能幫的人回答（最多 2 位）；都沒有就 1 位說沒有
     if (q.all) { const a = q.who.map(p => [p, bot.reply(g.view(p.id), m.id, q.kind, q.place)]).filter(x => x[1]), yes = a.filter(x => x[1].yes).sort((x, y) => y[1].yes - x[1].yes); // 有血清的先說，再來是有急救箱的
-      q.who = (yes.length ? yes.slice(0, 2) : a.slice(0, 1)).map(([p, t]) => ({ ...p, t })); }
+      q.who = (['rally', 'off'].includes(q.kind) ? [...yes, ...a.filter(x => !x[1].yes)] : yes.length ? yes.slice(0, 2) : a.slice(0, 1)) /* 號召去出口：每一位都回答要不要跟，要跟的先說 */.map(([p, t]) => ({ ...p, t })); }
     for (const p of q.who) { this.replies = this.replies.filter(r => r.id !== p.id || r.by !== m.id); this.replies.push({ id: p.id, by: m.id, kind: q.kind, place: q.place, t: p.t }); }
     this.replyAt = Date.now() + BOT_MS;
   }
@@ -395,7 +395,7 @@ io.on('connection', sock => {
   on('start', () => { const { r } = host(); r.start(); r.push(); });
   on('act', d => { const { r, m } = seated(); if (!r.game) fail('遊戲還沒開始'); if (m.proxy) fail('電腦代打中，請先取消代打'); r.game.act(m.id, d); r.push(); });
   on('respond', d => { const { r, m } = seated(); if (!r.game) fail('遊戲還沒開始'); if (m.proxy) fail('電腦代打中，請先取消代打'); r.game.respond(m.id, d.id, d.r); r.push(); });
-  on('chat', d => { const { r, m } = here(); if (m.spec && r.playing) fail('觀戰中不能發言'); const t = String(d.text || '').trim().slice(0, 200); if (t) { if (r.playing) { const h = bot.hear(t, r.game.asks[m.id], r.game.players.filter(p => p.id !== m.id), r.game.asks, !!r.game.byId(m.id).poison); if (h) r.game.speak(m.id, h); } r.say(me, t, 0, r.playing || (!!r.game && d.game === true)); if (r.playing) r.hearAsk(m, t); r.push(); } });
+  on('chat', d => { const { r, m } = here(); if (m.spec && r.playing) fail('觀戰中不能發言'); const t = String(d.text || '').trim().slice(0, 200); if (t) { if (r.playing) { const h = bot.hear(t, r.game.asks[m.id], r.game.players.filter(p => p.id !== m.id), r.game.asks, !!r.game.byId(m.id).poison, { round: r.game.round, pos: r.game.byId(m.id).pos, roped: r.game.roped }); if (h) r.game.speak(m.id, h); } r.say(me, t, 0, r.playing || (!!r.game && d.game === true)); if (r.playing) r.hearAsk(m, t); r.push(); } });
   // 語音：等待房間、遊戲中、遊戲結束後都能開／關麥克風。聲音在玩家之間直接傳，這裡只轉送連線協調訊息
   on('voice', d => {
     const { r, m } = here(), want = !!d.on;

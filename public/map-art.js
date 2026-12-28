@@ -70,7 +70,7 @@ const MapArt = (() => {
     monitorsH: () => `<g transform="translate(250 0) rotate(90)">${PART.monitors()}</g>`,
     server: () => R(0, 0, 118, 48, '#39444a', L()) + [0, 1, 2].map(i => R(7 + i * 37, 7, 30, 34, '#20292d', L(2)) + O(15 + i * 37, 15, 3, '#8fd06a') + O(25 + i * 37, 15, 3, '#e8c66a') + Pa(`M${12 + i * 37} 26h20M${12 + i * 37} 33h20`, 'none', L(2, '#6f7b80'))).join(''),
     carpetV: (w, h) => R(0, 0, w, h, '#b4594c') + Pa(`M7 0v${h}M${w - 7} 0v${h}`, 'none', L(3, '#e0b45c')) + Pa(`M0 0v${h}M${w} 0v${h}`, 'none', L(2, '#7d2f26')),
-    rugRect: (a, b) => R(-a, -b, 2 * a, 2 * b, '#a3b562', L(3, '#5f7034')) + R(10 - a, 10 - b, 2 * a - 20, 2 * b - 20, 'none', L(3, '#dcb95e')),
+    rugRect: (a, b) => R(-a, -b, 2 * a, 2 * b, '#4a78b5', L(3, '#2a4a78')) + R(10 - a, 10 - b, 2 * a - 20, 2 * b - 20, 'none', L(3, '#dcb95e')),
     rugBig: () => PART.rug(196, 128) + `<ellipse rx="112" ry="56" fill="#b98487" ${L(2, '#7d4a50')}/>`,
     sofa: () => R(0, 0, 136, 50, '#4f6a5b', `rx="12" ${L()}`) + R(16, 15, 50, 31, '#6b8a78', `rx="6" ${L(2)}`) + R(70, 15, 50, 31, '#6b8a78', `rx="6" ${L(2)}`),
     start: () => Pa('M0 -12l12 12-12 12-12-12z', GREEN),
@@ -87,9 +87,18 @@ const MapArt = (() => {
     },
     // 地下一樓
     car: c => R(20, -7, 26, 12, '#23292b') + R(112, -7, 26, 12, '#23292b') + R(20, 67, 26, 12, '#23292b') + R(112, 67, 26, 12, '#23292b') + R(0, 0, 164, 72, c, `rx="22" ${L()}`) + Pa('M46 10q-11 26 0 52l18-8v-36z', '#bfe0ea', L(2.5)) + Pa('M128 12q9 24 0 48l-14-7v-34z', '#bfe0ea', L(2.5)) + R(64, 16, 50, 40, c, L(2.5)) + O(7, 16, 5, '#f8e3a0', L(1.5)) + O(7, 56, 5, '#f8e3a0', L(1.5)),
-    lines: () => Pa('M0 0h180M0 98h180', 'none', L(6, '#f6f3ea')),
-    tools: () => R(0, 0, 134, 40, '#8f4a35', L()) + Pa('M14 12l16 16M30 12l-16 16M50 26h26M50 26v-10M92 12v18M92 12h20v7h-20', 'none', L(5, '#d9dfe2')),
+    lines: () => Pa('M0 0h180v294H0zM0 98h180M0 196h180', 'none', L(6, '#f6f3ea')), // 連在一起的 3 個停車格
+    tools: () => R(0, 0, 134, 40, '#8f4a35', L()), // 素面的架子
     guns: () => R(0, 0, 128, 40, '#5d4330', L()) + [9, 24].map(y => Pa(`M10 ${y}h66v-4h14v4h22v7h-14l-6 5h-10v-5h-72z`, '#aeb7bb', L(1.8))).join(''),
+    // 槍械室上方整排的展示櫃：4 格玻璃櫃，依序是散彈槍、手槍、狙擊槍、手槍
+    gunCase: () => {
+      const M = '#2b3236', wd = '#a5653a', S = L(2), long = R(-36, -6, 42, 6, M, S) + R(2, -9, 18, 12, M, S) + Pa('M20 -8l17 3v14l-12-2l-7-6z', wd, S) + Pa('M8 3v6h7v-6', 'none', L(2.5));
+      const shotgun = long + R(-25, -1, 18, 8, wd, S), sniper = long + R(-2, -19, 24, 6, M, S) + Pa('M4 -13v4M16 -13v4M-28 0l-5 13M-28 0l5 13', 'none', L(2.5));
+      const pistol = R(-19, -13, 36, 12, M, S) + Pa('M4 -1h13l4 18h-13z', wd, S) + Pa('M-5 -1v7h10', 'none', L(2.5));
+      let x = 6, s = R(0, 0, 276, 60, '#6d4a2c', L());
+      for (const [w, gun] of [[80, shotgun], [48, pistol], [80, sniper], [48, pistol]]) { s += R(x, 6, w - 3, 48, '#f1e6c8', S) + `<g transform="translate(${x + (w - 3) / 2} 32)">${gun}</g>` + Pa(`M${x + 5} 20l9-10M${x + 5} 29l17-19`, 'none', 'stroke="#fff" stroke-opacity=".75" stroke-width="2.5" stroke-linecap="round"'); x += w + 3; }
+      return s;
+    },
     ammo: () => R(0, 0, 62, 44, '#5f6f4a', L()) + Pa('M0 14h62', 'none', L(2)) + [14, 27, 40].map(x => Pa(`M${x} 38v-12q4-8 8 0v12z`, '#dcb95e', L(1.5))).join(''),
     target: () => O(0, 0, 26, '#f6f0de', L()) + O(0, 0, 17, RED, L(2)) + O(0, 0, 8, '#f6f0de', L(2)),
     barrel: () => O(0, 0, 30, '#6d4a2c', L()) + O(0, 0, 23, '#b07a45', L(2)) + Pa('M-12 -19v38M-4 -22v44M4 -22v44M12 -19v38', 'none', L(1.8, '#6d4a2c')) + O(0, 0, 4, INK),
@@ -108,7 +117,7 @@ const MapArt = (() => {
   // 擺放位置：[樓層, 欄, 列, 零件, ...參數]。欄列以格為單位，可以有小數；樓層由上往下 0～4
   const LAYOUT = [
     [2, 2, 5, 'carpetV', 2 * C, 4 * C], [2, 4.8, 2.9, 'rugBig'], [1, 5.5, 6.75, 'rug', 138, 72, '#9a9ea3', '#62676d'], [1, 3.75, 1.35, 'rugRect', 126, 35], [4, 6, 6.28, 'water'], [4, 8.35, 0.05, 'waterV', 6.2 * C],
-    [3, 3.1, 1.12, 'lines'], [3, 3.1, 3.32, 'lines'],
+    [3, 3.35, 0.97, 'lines'],
     // 三樓
     [0, 2.6, 0.55, 'zone', 6.8 * C, 6.9 * C], [0, 6, 4, 'pad'], [0, 6, 4, 'heli'], [0, 2.6, 8.7, 'lamp'], [0, 6, 8.7, 'lamp'], [0, 9.8, 8.7, 'lamp'], [0, 6, 0.3, 'lamp'], [0, 9.8, 0.3, 'lamp'],
     [0, 1.1, 6.5, 'windsock'], [0, 10.4, 3.1, 'ac'], [0, 10.4, 4.5, 'ac'], [0, 0.55, 8.4, 'drum', '#a9473a'], [0, 1.4, 8.4, 'drum', '#c9a24a'], [0, 1, 7.6, 'drum', '#a9473a'],
@@ -126,9 +135,9 @@ const MapArt = (() => {
     [2, 4.45, 6.25, 'meetS'],
     [2, 8.35, 4.1, 'monitorsH'], [2, 9.2, 8.24, 'server'],
     // 地下一樓
-    [3, 3.2, 3.5, 'car', '#a9473a'], [3, 3.2, 1.3, 'car', '#4d7690'], [3, 1.3, 6.2, 'car', '#c9a24a'], [3, 2.8, 0.12, 'tools'], [3, 2.5, 8.45, 'tires'], [3, 1.6, 8.45, 'drum', '#4d7690'], [3, 4.5, 8.45, 'drum', '#a9473a'],
+    [3, 3.46, 1.15, 'car', '#4d7690'], [3, 3.46, 2.505, 'car', '#a9473a'], [3, 3.46, 3.86, 'car', '#c9a24a'], [3, 2.8, 0.12, 'tools'], [3, 2.5, 8.45, 'tires'], [3, 1.6, 8.45, 'drum', '#4d7690'], [3, 4.5, 8.45, 'drum', '#a9473a'],
     [3, 9.5, 0.5, 'barrel'], [3, 10.4, 0.5, 'barrel'], [3, 11.96, 1, 'tunnel'], [3, 9.1, 3.3, 'wine'],
-    [3, 8.12, 4.12, 'guns'], [3, 10.02, 4.12, 'ammo'], [3, 8.12, 8.34, 'guns'], [3, 10.02, 8.28, 'ammo'], [3, 11.45, 6.8, 'target'],
+    [3, 8.1, 4.11, 'gunCase'], [3, 8.12, 8.34, 'guns'], [3, 10.02, 8.28, 'ammo'], [3, 11.45, 6.8, 'target'],
     // 地下二樓
     [4, 1.12, 0.12, 'bench'], [4, 3.04, 0.12, 'bench'],
     [4, 5.45, 3.8, 'hazard'], [4, 5.02, 4.3, 'tank'], [4, 5.02, 5.65, 'tank'], [4, 5.02, 7, 'tank'],
@@ -155,16 +164,15 @@ const MapArt = (() => {
     g += LAYOUT.filter(rugs).map(put).join('');
     // 格線
     D.floors.forEach((F, f) => { const [x, y] = org[f]; let d = ''; for (let c = 1; c < F.w; c++) d += `M${x + c * C} ${y}v${F.h * C}`; for (let r = 1; r < F.h; r++) d += `M${x} ${y + r * C}h${F.w * C}`; g += Pa(d, 'none', `stroke="${INK}" stroke-opacity=".34" stroke-width="2"`); });
-    g += LAYOUT.filter(x => !rugs(x)).map(put).join('');
+    const frame = (e, tint = 0.1) => { const p = e.cells.map(xy), x = Math.min(...p.map(q => q[0])), y = Math.min(...p.map(q => q[1])), X = Math.max(...p.map(q => q[0])), Y = Math.max(...p.map(q => q[1])); return R(x + 9, y + 9, X - x + C - 18, Y - y + C - 18, RED, `fill-opacity="${tint}" stroke="${RED}" stroke-width="4" stroke-dasharray="13 8"`); };
+    g += LAYOUT.filter(x => !rugs(x)).map(x => (x[3] === 'heli' ? frame(D.exits.heli, 0.3) : '') + put(x)).join(''); // 停機坪的出口框畫在直升機下面；停機坪是深灰色，紅底要濃一點才看得出來
     // 樓梯
-    for (const [n, a, b] of D.stairs) for (const c of [a, b]) { const [x, y] = xy(c); g += R(x + 4, y + 4, C - 8, C - 8, '#5c3820', L()) + Pa([1, 2, 3, 4, 5].map(i => `M${x + 6} ${y + 4 + i * 10.7}h${C - 12}`).join(''), 'none', L(2.5, '#a87c52')) + O(x + C / 2, y + C / 2, 22, INK, L(2, '#e8d5b0')) + T(x + C / 2, y + C / 2 + 10, n, 28, '#fff', `font-family="${SERIF}"`); }
+    for (const [, a, b] of D.stairs) for (const c of [a, b]) { const [x, y] = xy(c); g += R(x + 4, y + 4, C - 8, C - 8, '#5c3820', L()) + Pa([1, 2, 3, 4, 5].map(i => `M${x + 6} ${y + 4 + i * 10.7}h${C - 12}`).join(''), 'none', L(2.5, '#a87c52')); }
     // 牆、門
     D.floors.forEach((F, f) => F.rooms.forEach(([, a, b, c, d]) => { const [x, y] = pos(f, a, b); g += R(x, y, (c - a + 1) * C, (d - b + 1) * C, 'none', `stroke="${INK}" stroke-width="14"`); }));
     for (const d of D.doors) for (const [a, b] of d.edges) { const [x, y] = xy(a), [X, Y] = xy(b); g += X > x ? R(X - 7, Y + 7, 14, C - 14, '#d18f3f', L()) : R(X + 7, Y - 7, C - 14, 14, '#d18f3f', L()); }
     // 出口的格子框起來：要站在框裡才能逃出
-    for (const [k, e] of Object.entries(D.exits)) { if (k === 'heli') continue; const p = e.cells.map(xy), x = Math.min(...p.map(q => q[0])), y = Math.min(...p.map(q => q[1])), X = Math.max(...p.map(q => q[0])), Y = Math.max(...p.map(q => q[1])); g += R(x + 9, y + 9, X - x + C - 18, Y - y + C - 18, RED, `fill-opacity=".1" stroke="${RED}" stroke-width="4" stroke-dasharray="13 8"`); }
-    // 停機坪的出口上面有直升機，看不清楚是哪幾格：底下墊白、淡化直升機，外框粗紅虛線，格子之間細紅虛線
-    { const p = D.exits.heli.cells.map(xy), x = Math.min(...p.map(q => q[0])), y = Math.min(...p.map(q => q[1])), S = 2 * C, dash = (w, a) => `stroke="${RED}" stroke-width="${w}" stroke-dasharray="${a}"`; g += R(x, y, S, S, '#fff', 'fill-opacity=".62"') + R(x, y, S, S, RED, 'fill-opacity=".16" ' + dash(10, '20 11')) + Pa(`M${x + C} ${y + 5}v${S - 10}M${x + 5} ${y + C}h${S - 10}`, 'none', dash(5, '12 8')); }
+    for (const [k, e] of Object.entries(D.exits)) if (k !== 'heli') g += frame(e);
     // 出口：玄關大門、車庫鐵捲門、下水道鐵柵
     { const [x, y] = pos(2, 2, 9); g += R(x, y - 8, 2 * C, 18, RED, L()) + Pa(`M${x + C} ${y - 8}v18`, 'none', L(3)); }
     { const [x, y] = pos(3, 6, 9); g += R(x + 2, y - 10, 2 * C - 4, 20, '#d9dfe2', L(3.5)) + Pa(`M${x + 6} ${y - 4}h${2 * C - 12}M${x + 6} ${y + 3}h${2 * C - 12}`, 'none', L(2, '#70757a')); }

@@ -666,11 +666,11 @@ class Game {
   canGive(c) { return c.k !== 'virus' || this.round >= c.got + 2; } // 病毒拿到後隔 1 輪才能傳
   // 聊天中公開說的：want 缺的、hold 有但自己也要用的、have 多的；rally 完成任務後號召大家去哪個出口、第幾輪能逃出，join 答應跟誰去。電腦玩家靠這個商量交換，說的不一定是真的
   // turn：這是第幾個回合說的。只是回答別人時照舊，才不會讓他在自己的回合開頭不說話
-  speak(pid, { want = [], hold = [], have = [], to = null, arm, heard = 0, claims = [], rally = null, join = null, turn = this.turnNo, meet, chat, help, fight, clear, nag, spot = null }) { // nag 在催誰，有 at 就是請他離開那個出口； clear 答應誰要讓開哪個出口或哪一格； arm 要武器（gun 要槍、weapon 什麼都可以）；meet 和誰約好碰面、在哪一格；chat 剛回答過誰；help 感染後從第幾個回合開始求救；fight 說好要去打哪個喪屍（lead 是他號召的）；spot 這次通報了哪個喪屍。沒提到就照舊
+  speak(pid, { want = [], hold = [], have = [], to = null, arm, heard = 0, claims = [], rally = null, join = null, turn = this.turnNo, meet, chat, help, fight, clear, nag, called = null, spot = null }) { // called 真人剛說的號召：{ text, kind }，go 去某個出口、where 沒說去哪、off 取消； nag 在催誰，有 at 就是請他離開那個出口； clear 答應誰要讓開哪個出口或哪一格； arm 要武器（gun 要槍、weapon 什麼都可以）；meet 和誰約好碰面、在哪一格；chat 剛回答過誰；help 感染後從第幾個回合開始求救；fight 說好要去打哪個喪屍（lead 是他號召的）；spot 這次通報了哪個喪屍。沒提到就照舊
     const old = this.asks[pid] || {};
     if (spot) this.spotted[spot] = this.turnNo;
     if (nag && nag.at) { const s = this.stuck[nag.id]; this.stuck[nag.id] = { at: nag.at, n: s && s.at === nag.at ? s.n : 0, asked: true }; }
-    this.asks[pid] = { want, hold, have, to, arm: arm === undefined ? old.arm || null : arm, heard, rally, join, meet: meet === undefined ? old.meet || null : meet && { ...meet, turn: this.turnNo }, chat: chat ? { id: chat, no: this.askNo + 1 } : old.chat || null, help: help === undefined ? old.help || null : help, fight: fight === undefined ? old.fight || null : fight && { ...fight, turn: this.turnNo }, clear: clear === undefined ? old.clear || null : clear && { ...clear, turn: this.turnNo }, turn, no: ++this.askNo };
+    this.asks[pid] = { called, want, hold, have, to, arm: arm === undefined ? old.arm || null : arm, heard, rally, join, meet: meet === undefined ? old.meet || null : meet && { ...meet, turn: this.turnNo }, chat: chat ? { id: chat, no: this.askNo + 1 } : old.chat || null, help: help === undefined ? old.help || null : help, fight: fight === undefined ? old.fight || null : fight && { ...fight, turn: this.turnNo }, clear: clear === undefined ? old.clear || null : clear && { ...clear, turn: this.turnNo }, turn, no: ++this.askNo };
     for (const { id, as, half } of claims) if (half) { // half：「其中一個是壞人」，懷疑只算一半，也不會蓋掉說得更確定的話
       const mine = this.claims[pid] ||= {};
       if (!mine[id] || mine[id].half) mine[id] = { as, half: true, seen: false, no: this.askNo };
