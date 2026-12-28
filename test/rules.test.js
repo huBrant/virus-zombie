@@ -557,13 +557,34 @@ test('公開動作路線：移動、對象、拿取，收回時一起拿掉，�
   assert.throws(() => g.act('a', { type: 'take', cell: from })); assert.equal(last().ev.length, 2);
   g.act('a', { type: 'end' }); assert.equal(g.view('b').trails.length, 2); assert.equal(last().id, 'b');
 });
-test('被看穿、身分查驗、情報交流時，被查的人遊戲紀錄多 1 行只有自己看得到的，不跳通知', () => {
-  const mine = (g, id) => g.view(id).logs.filter(l => l.quiet).map(l => [l.kind, l.text, l.peek]), one = (g, by, id, text) => { assert.deepEqual(mine(g, id), [['private', text, undefined]]); for (const p of g.players) if (p.id !== id) assert.deepEqual(mine(g, p.id), [], '別人看不到'); };
+test('被看穿、身分查驗、情報交流時，被查的人遊戲紀錄多 1 行只有自己看得到的，也跳通知', () => {
+  const mine = (g, id) => g.view(id).logs.filter(l => l.mine).map(l => [l.kind, l.text, l.peek]), one = (g, by, id, text) => { assert.deepEqual(mine(g, id), [['private', text, undefined]]); for (const p of g.players) if (p.id !== id) assert.deepEqual(mine(g, p.id), [], '別人看不到'); };
   let g = setup(); g.P.a.role = 'detective'; g.act('a', { type: 'ability', target: 'b' }); one(g, 'a', 'b', 'A 對你使用看穿，知道你是人類');
   g = setup(); g.P.a.role = 'detective'; g.act('a', { type: 'ability', target: 'c' }); one(g, 'a', 'c', 'A 對你使用看穿，知道你是喪屍'); assert.ok(!g.P.c.revealed);
   g = setup(); let [i] = g.give('a', 'viewer'); g.give('b', 'knife', 'medkit'); g.act('a', { type: 'use', card: i, target: 'b' }); one(g, 'a', 'b', `A 對你使用身分查驗，知道你是人類，也看到任務「${MISSIONS[1].name}」和 2 張手牌`);
   g = setup(); [i] = g.give('a', 'viewer'); g.P.b.hand = []; g.act('a', { type: 'use', card: i, target: 'b' }); assert.match(mine(g, 'b')[0][1], /」和 0 張手牌$/);
   g = setup(); [i] = g.give('a', 'inspect'); g.act('a', { type: 'use', card: i, target: 'b' }); one(g, 'a', 'b', `A 對你使用情報交流，知道你是人類，也看到任務「${MISSIONS[1].name}」`); assert.equal(g.view('b').me.peeks.length, 1, '看到對方任務的那 1 行還在');
+});
+test('別人對你做的事：你會收到寫著「你」的通知，別人看到的不變、也不會收到你的', () => {
+  // f 做一件事，回傳 id 收到的通知；同時確認其他人都沒有收到「對你」的通知
+  const got = (id, f, set = () => {}) => { const g = setup(); at(g, 'a', 3, 2); at(g, 'b', 4, 2); at(g, 'c', 3, 3); g.turn('a'); set(g, g.P); f(g); for (const p of g.players) if (p.id !== id) assert.deepEqual(g.view(p.id).logs.filter(l => l.mine), [], p.id); assert.ok(!g.view('d').logs.some(l => /你/.test(l.pop || ''))); return g.view(id).logs.filter(l => l.mine).map(l => l.pop || l.text); };
+  const use = (k, target = 'b') => g => { const [c] = g.give('a', k); g.act('a', { type: 'use', card: c, target }); }, skill = (p, target) => g => g.act(p, { type: 'ability', target });
+  assert.deepEqual(got('b', use('web')), ['A 對你使用麻醉槍，你下一回合最多走 2 步']); assert.deepEqual(got('b', use('needle')), ['A 對你使用電擊槍，你下一回合不能移動']);
+  assert.deepEqual(got('c', use('circle', 'c'), (g, P) => { P.c.revealed = true; }), ['A 對你使用捕獸夾，你跳過下一回合']);
+  assert.deepEqual(got('b', use('steal'), g => g.give('b', 'knife')), ['A 對你使用順手牽羊，抽走你的刀子'], '同一件事只跳 1 次'); assert.match(got('b', use('viewer'))[0], /^A 對你使用身分查驗，知道你是人類/);
+  const hit = (roll, r) => g => { const [k] = g.give('a', 'knife'); g.dice = [roll]; g.act('a', { type: 'attack', card: k, target: 'b' }); if (g.pending) g.ans(r || {}); };
+  assert.deepEqual(got('b', hit(1)), ['A 用刀子攻擊你，沒打中']); assert.deepEqual(got('b', hit(4)), ['A 用刀子攻擊你，你扣 4 滴血']); assert.deepEqual(got('b', hit(4), (g, P) => { P.b.hp = 4; }), ['A 用刀子攻擊你，你扣 4 滴血，出局了']);
+  assert.deepEqual(got('b', hit(4, { use: 'shield' }), g => g.give('b', 'shield')), ['A 用刀子攻擊你，被你擋下']);
+  const bite = (roll, role = 'hunter', o = {}, r) => got('b', g => { g.turn('c'); g.dice = [roll]; g.act('c', { type: 'bite', target: 'b' }); if (g.pending) g.ans(r || {}); }, (g, P) => { at(g, 'c', 5, 2); Object.assign(P.c, { king: false, revealed: true, role }); g.P.b.hand = []; Object.assign(P.b, o); });
+  assert.deepEqual(bite(1), ['C 撕咬你，沒撕咬到']); assert.deepEqual(bite(3), ['C 撕咬你，你扣 4 滴血，感染了']); assert.deepEqual(bite(6), ['C 撕咬你，你變成喪屍了']); assert.deepEqual(bite(3, 'hunter', { hp: 4 }), ['C 撕咬你，你扣 4 滴血', '你被撕咬到血量歸零，變成喪屍了']);
+  assert.deepEqual(bite(3, 'alchemist').sort(), ['C 撕咬你，你扣 4 滴血，感染了', 'C 的消極：你下一回合移動 −3']); assert.deepEqual(bite(3, 'doctor').sort(), ['C 撕咬你，你扣 4 滴血，感染了', 'C 的劇毒：你每回合改扣 3 滴血'].sort());
+  assert.deepEqual(bite(3, 'detective', { hand: [{ id: 990, k: 'medkit', got: 1 }] }), ['C 的搜刮：你的急救箱掉在腳下', 'C 撕咬你，你扣 4 滴血，感染了']); assert.deepEqual(bite(3, 'hunter', { role: 'guard', hUses: 1 }, { use: 'block' }), ['C 撕咬你，被你擋下']);
+  const own = role => (g, P) => Object.assign(P.a, { role, hUses: 1 }), z = role => (g, P) => { g.turn('c'); at(g, 'b', 3, 5); Object.assign(P.c, { king: false, revealed: true, role, zUses: 1 }); };
+  assert.deepEqual(got('b', skill('a', 'b'), (g, P) => { own('doctor')(g, P); P.b.hp = 2; }), ['A 對你使用急救，你的血補滿了']); assert.deepEqual(got('a', skill('a', 'a'), (g, P) => { own('doctor')(g, P); P.a.hp = 2; }), [], '對自己用不算');
+  assert.deepEqual(got('b', skill('a', 'b'), own('alchemist')), ['A 對你使用加班，你下一回合不能移動']); assert.deepEqual(got('b', skill('a', 'b'), own('detective')), ['A 對你使用看穿，知道你是人類']);
+  assert.deepEqual(got('c', skill('a', 'c'), (g, P) => { own('priest')(g, P); P.c.revealed = true; }), ['A 對你使用拘留，你跳過下一回合']); assert.deepEqual(got('b', skill('c', 'b'), z('priest')), ['C 對你使用鎮壓，你下一回合最多走 3 步']);
+  assert.deepEqual(got('b', skill('c', 'b'), z('merchant')), ['C 對你使用封殺，到你下一回合結束前，不能交易也不能逃出']); assert.deepEqual(got('b', skill('c', 'b'), z('locksmith')), ['C 對你使用誘惑，把你拉過去']);
+  assert.deepEqual(got('b', skill('c', 'b'), (g, P) => { z('locksmith')(g, P); g.traps.add(g.pullPath(P.c, P.b).find(x => x !== P.b.pos)); }), ['C 對你使用誘惑，把你拉過去', '你踩到狗便便，下一回合不能移動']);
 });
 test('使用功能卡和物品卡的紀錄是橘色（use），職業能力是橘色粗體（skill），攻擊和撕咬不是', () => {
   const kind = (g, re) => { const l = g.view('d').logs.filter(l => re.test(l.text)); assert.equal(l.length, 1); return l[0].kind; };
@@ -594,7 +615,7 @@ test('捕獸夾：正被困住的不能再困；跳過回合後可以撿回來�
   g.P.a.hand = [{ id: k, k: 'circle', got: 4 }]; g.act('a', { type: 'use', card: k, target: 'c' }); g.P.c.skipNext = false; g.turn('a'); assert.deepEqual(who(), ['d'], '同一隻最多 2 次');
 });
 test('下方的精簡文字：拿取、交易、攻擊、咬人、用牌都有，寫出數值；別人看到的一樣，不洩漏是什麼牌；自己拿到牌時改看自己的', () => {
-  const pops = (g, id) => g.view(id).logs.filter(l => l.pop).map(l => l.pop), other = (g, ids = ['c', 'd']) => { assert.deepEqual(pops(g, ids[0]), pops(g, ids[1])); return pops(g, ids[0]); };
+  const pops = (g, id) => g.view(id).logs.filter(l => l.pop).map(l => l.pop), other = (g, ids = ['c', 'd']) => { const [x, y] = ids.map(id => g.view(id).logs.filter(l => l.pop)); assert.deepEqual(x.map(l => l.mine || l.pop), y.map((l, i) => (x[i] || {}).mine || l.pop), '除了對自己做的事，看到的都一樣'); return pops(g, ids[1]); };
   let g = setup(); at(g, 'a', 3, 2); at(g, 'b', 4, 2); g.turn('a'); const [e, h, w] = g.give('a', 'energy', 'medkit', 'knife'), [m] = g.give('b', 'medkit'); g.P.a.hp = g.P.a.maxHp - 1;
   g.act('a', { type: 'use', card: h }); g.turn('a'); g.act('a', { type: 'use', card: e }); g.turn('a'); g.swap('a', 'b', [w], [m]);
   assert.deepEqual(other(g), ['A 用急救箱，回復 1 滴血', 'A 用能量飲料，這回合和下一回合移動 +5', 'A 想和 B 交易', 'A 和 B 交易，1 張換 1 張']); assert.equal(pops(g, 'a').at(-1), '交易完成，拿到急救箱'); assert.ok(!pops(g, 'a').some(t => /張換/.test(t)), '同一件事不顯示 2 次');

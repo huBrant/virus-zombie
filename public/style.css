@@ -254,6 +254,8 @@ svg .glow{pointer-events:none}svg .glow.cur circle{animation:pulse 1.4s ease-in-
 #toasts{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;z-index:300;pointer-events:none;width:min(92vw,420px)}
 .toast{background:#312e81;color:#fff;padding:6px 14px;max-width:100%;border:1px solid #a78bfa;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.4);animation:in .2s ease-out}
 .toast.bad{background:#881337;border-color:var(--red)}
+/* 別人對你做的事 */
+.toast.mine,.t-zombie .toast.mine:not(.bad){background:#8a3208;border:2px solid #ffb454;font-weight:700}
 /* 大家都看得到的事：打開視窗或資訊時先不顯示，不蓋住內容 */
 body:has(.sheet) #toasts .pop,body:has(#layer>*) #toasts .pop{display:none}
 @keyframes in{from{opacity:0;transform:translateY(10px)}}

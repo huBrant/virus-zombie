@@ -58,6 +58,7 @@ const rng = () => crypto.randomInt(2 ** 32) / 2 ** 32;
 const GAMES = [{ id: 'zombie', name: '喪屍病毒', icon: '🧟', desc: '逃出淪陷的城市，小心身邊的喪屍', min: 4, max: 7 }];
 
 // ---------- 帳號（只在記憶體，伺服器重啟就清空） ----------
+const pickOne = a => a[crypto.randomInt(a.length)];
 const users = new Map(); // 暱稱 -> { name, salt, hash, token, sock, room, seen }
 const hashPw = (pw, salt) => crypto.scryptSync(pw, salt, 32);
 function checkName(v) {
@@ -86,6 +87,8 @@ class Room {
   add(name, isBot) {
     if (this.playing) fail('遊戲進行中，無法加入');
     if (this.members.length >= this.capacity) fail('房間人數已滿');
+    const twin = !isBot && this.members.find(b => b.bot && b.name === name + '(AI)'); // 真人叫「星野」時，「星野(AI)」換 1 個名字，說「星野」才知道是誰
+    if (twin) twin.name = pickOne(this.botNames([name]));
     const m = { id: crypto.randomBytes(6).toString('hex'), name, bot: !!isBot, sock: null, total: 0, offAt: Date.now() };
     this.members.push(m);
     if (!this.host && !isBot) this.host = m.id;
@@ -150,13 +153,13 @@ class Room {
   }
   // 這個座位現在由電腦操作嗎：電腦玩家、自己開啟代打、按了離開、或離線太久
   auto(m) { return m.bot || m.proxy || (!m.sock && (m.left || Date.now() - m.offAt > AWAY_MS)); }
+  botNames(no = []) { const ns = [...no, ...this.members.map(m => m.name)], free = BOT_NAMES.filter(x => !ns.includes(x) && !ns.includes(x.slice(0, -4))); return free; }
   setBots(n) {
     const bots = this.members.filter(m => m.bot);
     if (!Number.isInteger(n) || n < 0 || n > BOT_NAMES.length) fail('AI 玩家人數不正確');
     if (this.members.length - bots.length + n > this.capacity) fail('房間人數已滿');
     for (const b of bots.slice(n)) this.remove(b);
-    const free = BOT_NAMES.filter(x => !this.members.some(m => m.name === x));
-    for (let i = bots.length; i < n; i++) this.add(free.splice(crypto.randomInt(free.length), 1)[0], true);
+    for (let i = bots.length; i < n; i++) this.add(pickOne(this.botNames()), true);
     if (n !== bots.length) this.say('', n ? `房主設定 AI 玩家：${n} 位` : '房主移除了所有 AI 玩家', 1);
   }
   // 現在要動作的人。邀請逃出時好幾個人同時要回答，電腦操作的先答
@@ -170,7 +173,7 @@ class Room {
     if (!q) return;
     // 叫的是真人（「小明你在哪裡」），電腦不搶著回答
     const named = x => text.includes(x.name.replace(/\(AI\)$/, ''));
-    if (['offer', 'where', 'come', 'go', 'eta', 'clear', 'rally', 'map'].includes(q.kind) && !q.who.some(named) && this.members.some(x => !x.bot && !x.spec && x.id !== m.id && named(x))) return;
+    if (['offer', 'where', 'come', 'go', 'eta', 'clear', 'rally', 'map', 'swap', 'card', 'drop'].includes(q.kind) && !q.who.some(named) && this.members.some(x => !x.bot && !x.spec && x.id !== m.id && named(x))) return;
     if (q.kind === 'report') g.report(m.id, q.place.cells);
     // 找病毒血清、找人幫忙：各自看自己的手牌決定，能幫的人回答（最多 2 位）；都沒有就 1 位說沒有
     if (q.all) { const a = q.who.map(p => [p, bot.reply(g.view(p.id), m.id, q.kind, q.place)]).filter(x => x[1]), yes = a.filter(x => x[1].yes).sort((x, y) => y[1].yes - x[1].yes); // 有血清的先說，再來是有急救箱的

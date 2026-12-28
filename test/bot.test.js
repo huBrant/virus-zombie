@@ -597,3 +597,46 @@ test('喪屍分工：不偷看人類的手牌和任務，也不把還不知道�
   assert.deepEqual(go(g => { g.give('b', 'silver', 'gold'); g.P.b.mission = 3; g.P.d.mission = 7; }), base);
   assert.equal(go(g => { g.P.c.revealed = false; }), null, '沒現身又不認識，就當作只有自己'); assert.deepEqual(go(g => { g.P.c.revealed = false; g.P.a.know.c = 'king'; }), base, '認識的喪屍王還沒現身也算隊友');
 });
+const CREW = [{ id: 'a', name: '星野(AI)', pos: 0, ask: null }, { id: 'd', name: '小楓(AI)', pos: 3, ask: null }];
+const got = (s, old = null) => { const h = bot.hear(s, old, CREW); return h ? [h.want.length ? '缺' + h.want : '', h.have.length ? '有' + h.have : '', h.arm ? '要' + h.arm : '', ...h.claims.map(c => c.id + (c.as === 'zombie' ? '壞' : '好'))].filter(Boolean).join(' ') : null; };
+const who = (s, old = null) => { const me = { id: 'b', name: '甲', pos: 1, poison: 0 }; me.ask = bot.hear(s, old, CREW) || old; const q = bot.asked(s, CREW, me); return q ? q.kind + ' ' + q.who.map(p => p.id).join('') + (q.place && q.place.cards ? ' ' + q.place.cards : '') : null; };
+const O = (...want) => ({ want, hold: [], have: [], arm: null });
+test('聽懂改口：「搞錯了」退回說錯之前，再聽後面的；說別人搞錯、「沒說錯」不算', () => {
+  for (const s of ['我缺繩索...搞錯了，我是缺安全扣', '我缺繩索…說錯了，是安全扣', '我缺繩索 打錯 我缺安全扣', '我缺繩索，不對，是安全扣', '我缺安全扣才對，不是繩索', '我缺的不是繩索，是安全扣', '不是繩索是安全扣，我缺安全扣']) assert.equal(got(s), '缺hook', s);
+  assert.equal(got('我有手套，搞錯了，是鐵鎚'), '有hammer'); assert.equal(got('星野是喪屍，說錯了，小楓是喪屍'), 'd壞'); assert.equal(got('不是繩索，是安全扣', O('rope')), '缺hook');
+  const was = { want: ['gloves'], have: [], arm: null }; assert.equal(got('搞錯了，是安全扣', { ...O('gloves', 'rope'), was }), '缺gloves,hook', '改上一則，更早說的還在'); assert.equal(got('說錯了', { ...O('rope'), was: { want: [], have: [], arm: null } }), '');
+  for (const s of ['星野你搞錯了，我缺繩索', '星野(AI)搞錯了，我缺繩索', '我沒說錯，我缺繩索', '我缺繩索，不對嗎']) assert.equal(got(s), '缺rope', s); assert.equal(got('這裡不對勁'), null);
+});
+test('聽懂要功能卡和道具：說名稱、只說「功能卡」都可以；在說用牌不算', () => {
+  for (const [s, k] of [['我想要身分查驗', 'viewer'], ['我缺情報交流', 'inspect'], ['誰有毫髮無傷', 'shield'], ['我想要順手牽羊', 'steal'], ['我想要能量飲料', 'energy'], ['我要防彈衣', 'vest'], ['誰有鐵鍊', 'chain'], ['我想要電擊槍', 'needle'], ['我需要麻醉槍', 'web']]) { assert.equal(got(s), '缺' + k, s); assert.equal(who(s), 'card ad ' + k, s); }
+  for (const s of ['有人有多的功能卡/功能牌嗎?', '誰有功能卡', '有功能卡可以給我嗎']) assert.equal(who(s), 'card ad viewer,inspect,shield,steal', s); assert.equal(who('星野，我想要身分查驗'), 'card a viewer'); assert.equal(got('我有多的功能卡'), null, '不知道是哪張');
+  for (const s of ['小心狗便便', '我要拆鐵鍊', '我被電擊槍打到了', '我對星野用身分查驗', '我要用身分查驗']) { assert.equal(got(s), null, s); assert.equal(who(s), null, s); } assert.equal(got('我用身分查驗查過星野，他是好人'), 'a好'); assert.equal(got('我想要槍'), '要gun');
+});
+test('聽懂「你要用什麼跟我換」和「我不用了」，叫名字就是那一位回答', () => {
+  for (const s of ['我有多的鐵鎚，你要用什麼跟我換?', '我有多的鐵鎚，誰要換', '你要用什麼換我的鐵鎚']) { assert.equal(got(s), '有hammer', s); assert.equal(who(s), 'swap ad hammer', s); } assert.equal(who('小楓(AI)，我有多的鐵鎚，你要用什麼跟我換?'), 'swap d hammer'); assert.equal(who('我有多的鐵鎚'), null);
+  for (const s of ['星野，我不用繩索了', '星野(AI)，我不缺繩索了', '星野，不用給我繩索']) { assert.equal(got(s, O('rope')), '', s); assert.equal(who(s, O('rope')), 'drop a rope', s); } assert.equal(who('我不用繩索了', O('rope')), null, '沒有人正要拿給他，就不用回答'); assert.equal(got('要不要給我繩索'), '缺rope');
+});
+// b 對 a 說話，a 回答並記住
+const chat = (g, s) => { g.speak('b', bot.hear(s, g.asks.b, [{ id: 'a', name: 'A' }]) || g.asks.b); const vs = g.view('b').players, q = bot.asked(s, vs.filter(p => p.id === 'a'), vs.find(p => p.id === 'b')), t = bot.reply(g.view('a'), 'b', q.kind, q.place); g.speak('a', t); return t.text; };
+// b 找 a 交易，放上 k，回傳 a 放了什麼
+const barter = (g, k) => { g.turnIdx = 1; g.P.a.pos = M.at(2, 3, 2); g.P.b.pos = M.at(2, 4, 2); g.act('b', { type: 'trade', target: 'a' }); assert.equal(bot.answer(g.view('a')).agree, true); g.respond('a', g.pending.id, { agree: true }); g.respond('b', g.pending.id, { put: g.P.b.hand.find(c => c.k === k).id }); for (let i = 0; i < 6; i++) { const r = bot.answer(g.view('a')); if (!r) break; g.respond('a', g.pending.id, r); if (r.ok) break; } const ks = g.pending.sides.a.cards.map(id => g.P.a.hand.find(c => c.id === id).k); g.respond('b', g.pending.id, { ok: true, v: g.pending.v }); return ks; };
+test('「你要用什麼跟我換」：缺的人說出要拿哪張牌換，交易時真的拿那張；不缺就說不缺', () => {
+  let g = setup(3, 8); g.P.a.hand = []; g.give('a', 'gloves', 'energy', 'rope'); g.give('b', 'hammer'); assert.match(chat(g, '我有多的鐵鎚，你要用什麼跟我換?'), /^回覆B，我缺鐵鎚，可以用繩索跟你換，/); assert.deepEqual(barter(g, 'hammer'), ['rope']); assert.ok(g.P.a.hand.some(c => c.k === 'hammer')); assert.equal(g.asks.a.deal, null, '換完就忘記');
+  g = setup(3, 8); g.give('a', 'gloves', 'trap'); g.give('b', 'hammer'); assert.match(chat(g, '我有多的鐵鎚，你要用什麼跟我換?'), /可以用狗便便跟你換/); assert.deepEqual(barter(g, 'hammer'), ['trap']);
+  g = setup(3, 8); g.give('a', 'gloves', 'hammer'); assert.equal(chat(g, '我有多的鐵鎚，你要用什麼跟我換?'), '回覆B，我不缺鐵鎚'); g = setup(3, 8); g.give('a', 'gloves'); assert.equal(chat(g, '我有多的鐵鎚，你要用什麼跟我換?'), '回覆B，我缺鐵鎚，但沒有多的牌可以跟你換');
+  g = setup(3, 8); g.P.a.know = {}; g.claims = {}; g.give('a', 'trap'); g.P.c.revealed = false; g.P.c.king = false; g.proof = { d: 3 }; assert.match(chat(g, '我有多的鐵鎚，你要用什麼跟我換?'), /我還不確定你是不是人類/);
+});
+test('要功能卡：有的人說可以換，交易時拿出來；要到了就不再缺；帶著有用的只有 1 張就自己留著', () => {
+  let g = setup(3, 3); g.give('a', 'viewer', 'steal'); g.give('b', 'trap'); assert.match(chat(g, '有人有多的功能卡/功能牌嗎?'), /^回覆B，我有身分查驗、順手牽羊，可以跟你換，/); assert.deepEqual(barter(g, 'trap'), ['viewer']); assert.deepEqual(g.asks.b.want, [], '拿到 1 張就夠了');
+  g = setup(3, 3); g.give('a', 'steal'); assert.equal(chat(g, '我想要身分查驗'), '回覆B，我沒有身分查驗'); g = setup(3, 3); assert.equal(chat(g, '誰有功能卡'), '回覆B，我沒有功能卡');
+  g = setup(3, 3); g.give('a', 'shield'); assert.equal(chat(g, '我想要毫髮無傷'), '回覆B，我的毫髮無傷自己要用'); g.give('a', 'shield'); assert.match(chat(g, '我想要毫髮無傷'), /我有毫髮無傷，可以跟你換/);
+  g = setup(3, 3); Object.assign(g.P.a, { zombie: true }); g.give('a', 'viewer'); g.give('b', 'trap'); assert.match(chat(g, '我想要身分查驗'), /我有身分查驗，可以跟你換/); assert.deepEqual(barter(g, 'trap'), ['viewer'], '躲著的喪屍也會拿出來');
+});
+test('「我不用繩索了」：電腦回答先留著，也不再去找他', () => {
+  const g = pals(), v = () => g.view('a'); g.speak('b', bot.hear('我缺繩索', null)); g.speak('a', { ...bot.reply(v(), 'b', 'come') }); assert.equal(g.asks.a.meet.id, 'b');
+  assert.equal(chat(g, 'A，我不用繩索了'), '回覆B，好，繩索我先留著，先不去找你了'); assert.equal(g.asks.a.meet, null); assert.deepEqual(g.asks.b.want, []); assert.equal(chat(g, 'A，我不用手套了'), '回覆B，好，我知道了');
+});
+test('稱呼電腦玩家要加「(AI)」，真人只打前面的名字也聽得懂', () => {
+  const g = setup(3, 8); g.give('a', 'rope'); g.P.b.name = '星野(AI)'; g.P.c.name = '小楓(AI)'; g.speak('b', bot.hear('我缺繩索', null)); assert.match(bot.talk(g.view('a')).text, /星野\(AI\)，我有你要的繩索/); assert.match(bot.reply(g.view('a'), 'b', 'offer').text, /^回覆星野\(AI\)，/);
+  g.P.c.pos = M.at(2, 4, 2); assert.match(bot.reply(g.view('a'), 'b', 'scan').text, /小楓\(AI\)在/); assert.equal(got('星野是喪屍'), 'a壞'); assert.equal(got('星野(AI)和小楓(AI)都是喪屍'), 'a壞 d壞'); assert.equal(who('星野(AI)，你在哪裡'), 'eta a'); assert.equal(who('星野，你在哪裡'), 'eta a');
+});

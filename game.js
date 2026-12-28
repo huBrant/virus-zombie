@@ -2,6 +2,8 @@
 const M = require('./map');
 const { MODES, copies, HOMES, ROLES, CARDS, SETUP, MISSIONS, MAP_SPOTS, RANGE } = require('./data');
 
+// 「誰攻擊誰」改寫成被攻擊的人看的：誰攻擊你
+const toYou = (what, t) => what.slice(0, -t.name.length - 1) + '你';
 class RuleError extends Error {}
 const fail = msg => { throw new RuleError(msg); };
 const LAST_ROUND = 15;
@@ -69,10 +71,10 @@ class Game {
   // ---------- 工具 ----------
   d6() { return 1 + Math.floor(this.rng() * 6); }
   shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(this.rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
-  // text 是遊戲紀錄的完整內容；pop 是畫面下方短暫顯示的精簡文字，只能放公開的內容。tip：{ 玩家 id: 文字 } 這些人改看自己的文字，空字串是不顯示（自己另外有通知）
+  // text 是遊戲紀錄的完整內容；pop 是畫面下方短暫顯示的精簡文字，只能放公開的內容。tip：{ 玩家 id: 文字 } 這些人改看自己的文字，用來告訴他別人對他做了什麼（畫面會特別標出來）；空字串是不顯示（自己另外有通知）
   // up：地圖上頭像上面浮起的字 [玩家, 文字, 顏色]，每個人都看得到，只能放公開的內容。r 紅（受傷、被限制）、o 橘（動作）、b 藍（牌、步數）、g 綠（回復）、w 白（沒效果）
   log(text, kind = '', tip, pop, up) { this.logs.push({ id: this.nextLog++, text, kind, ...(tip && { tip }), ...(pop && { pop }), ...(up && { up: up.map(([p, t, c]) => [p.id, t, c, p.pos]) }) }); }
-  // 只告訴 1 個人。畫面下方顯示 extra.pop，沒有就顯示 text；extra.quiet 是只寫進遊戲紀錄，不跳出來
+  // 只告訴 1 個人。畫面下方顯示 extra.pop，沒有就顯示 text；extra.mine 是別人對他做的事
   tell(p, text, extra) { if (extra && extra.peek) extra.peek.round = this.round; this.logs.push({ id: this.nextLog++, text, kind: 'private', to: p.id, ...extra }); }
   get cur() { return this.players[(this.first + this.turnIdx) % this.n]; }
   byId(id) { return this.players.find(p => p.id === id); }
@@ -213,7 +215,7 @@ class Game {
   discardVirus(n) { if (n) { this.removedVirus += n; this.log(`${n} 張病毒牌公開移到地圖旁邊，不再使用`); } }
   turnByBite(t, by, how) {
     t.zombie = true; t.infectedBy = { by: by.id, how: 'bite' };
-    this.log(`${t.name} ${how}，變成喪屍了！`, 'zombie', null, `${t.name} 變成喪屍`, [...(how === '被撕咬' ? [[by, '撕咬', 'r']] : []), [t, '變成喪屍', 'r']]);
+    this.log(`${t.name} ${how}，變成喪屍了！`, 'zombie', { [t.id]: how === '被撕咬' ? `${by.name} 撕咬你，你變成喪屍了` : `你${how}，變成喪屍了` }, `${t.name} 變成喪屍`, [...(how === '被撕咬' ? [[by, '撕咬', 'r']] : []), [t, '變成喪屍', 'r']]);
     this.reveal(t, true);
     this.checkEnd();
   }
@@ -338,7 +340,7 @@ class Game {
   enter(p, cell, ownTurn) {
     p.pos = cell;
     if (this.traps.delete(cell)) {
-      this.log(`${p.name} 踩到狗便便！`, 'use');
+      this.log(`${p.name} 踩到狗便便！`, 'use', !ownTurn && { [p.id]: '你踩到狗便便，下一回合不能移動' });
       if (ownTurn) p.halt = 'trap'; else p.next.stun = true;
     }
   }
@@ -592,13 +594,13 @@ class Game {
       });
     };
     const roll = aim && w.k !== 'pistol' ? 0 : this.d6(), miss = !aim && roll <= (w.k === 'sniper' ? 2 : 1);
-    this.log(`${what}${roll ? `，擲出 ${roll}` : ''}${miss ? '，失敗' : '，命中'}`, 'hit', null, miss ? `${what}，失敗` : '', miss && [[p, '攻擊', 'r'], [t, '沒打中', 'w']]);
+    this.log(`${what}${roll ? `，擲出 ${roll}` : ''}${miss ? '，失敗' : '，命中'}`, 'hit', miss && { [t.id]: `${toYou(what, t)}，沒打中` }, miss ? `${what}，失敗` : '', miss && [[p, '攻擊', 'r'], [t, '沒打中', 'w']]);
     if (!miss) hit(roll);
   }
   weaponDamage(p, t, dmg, what) {
     t.hp -= dmg;
     const dead = t.hp + (t.zombie && !t.revealed ? tough(t) : 0) <= 0; // 還沒現身的喪屍現身時會加血，可能還活著
-    this.log(`${t.name} 扣 ${dmg} 滴血，${dead ? '出局' : '存活'}`, dead ? 'dead' : 'hit', null, `${what}，對方扣 ${dmg} 滴血`, [[p, '攻擊', 'r'], [t, `-${dmg}🩸`, 'r']]);
+    this.log(`${t.name} 扣 ${dmg} 滴血，${dead ? '出局' : '存活'}`, dead ? 'dead' : 'hit', { [t.id]: `${toYou(what, t)}，你扣 ${dmg} 滴血${dead ? '，出局了' : ''}` }, `${what}，對方扣 ${dmg} 滴血`, [[p, '攻擊', 'r'], [t, `-${dmg}🩸`, 'r']]);
     if (t.hp > 0) return;
     if (t.zombie && !t.revealed) { this.reveal(t); if (t.hp > 0) return; }
     t.hp = 0;
@@ -616,27 +618,28 @@ class Game {
   // 被攻擊者決定是否防禦。沒有防禦手段也會詢問，避免洩漏手牌
   // what：精簡文字的前半句（誰攻擊誰）；bite：被撕咬才能用武術家的格擋
   defend(t, what, info, bite, cb) {
-    if (t.shieldTurn === this.turnNo) { this.log(`${t.name} 的「毫髮無傷」擋下了傷害`, '', null, `${what}，被擋下`, [[this.cur, bite ? '撕咬' : '攻擊', 'r'], [t, '擋下', 'g']]); return cb('shield'); }
+    if (t.shieldTurn === this.turnNo) { this.log(`${t.name} 的「毫髮無傷」擋下了傷害`, '', { [t.id]: `${toYou(what, t)}，被你擋下` }, `${what}，被擋下`, [[this.cur, bite ? '撕咬' : '攻擊', 'r'], [t, '擋下', 'g']]); return cb('shield'); }
     if (t.revealed) return cb('');
     const block = bite && t.role === 'guard' && this.human(t) && t.hUses > 0;
     this.ask(t, 'defend', { ...info, shield: !!this.holds(t, 'shield'), block }, {}, r => {
       const s = this.holds(t, 'shield');
       if (r.use === 'shield' && s) {
         this.take(t, s.id); t.shieldTurn = this.turnNo;
-        this.log(`${t.name} 打出「毫髮無傷」，擋下全部傷害`, 'use', null, `${what}，被擋下`, [[this.cur, bite ? '撕咬' : '攻擊', 'r'], [t, '擋下', 'g']]);
+        this.log(`${t.name} 打出「毫髮無傷」，擋下全部傷害`, 'use', { [t.id]: `${toYou(what, t)}，被你擋下` }, `${what}，被擋下`, [[this.cur, bite ? '撕咬' : '攻擊', 'r'], [t, '擋下', 'g']]);
         return cb('shield');
       }
-      if (r.use === 'block' && block) { t.hUses--; this.log(`${t.name} 使用格擋，完全擋下這次撕咬`, 'skill', null, `${what}，被擋下`, [[this.cur, bite ? '撕咬' : '攻擊', 'r'], [t, '擋下', 'g']]); return cb('block'); }
+      if (r.use === 'block' && block) { t.hUses--; this.log(`${t.name} 使用格擋，完全擋下這次撕咬`, 'skill', { [t.id]: `${toYou(what, t)}，被你擋下` }, `${what}，被擋下`, [[this.cur, bite ? '撕咬' : '攻擊', 'r'], [t, '擋下', 'g']]); return cb('block'); }
       cb('');
     });
   }
   // 喪屍一直有效的能力（不用按按鈕）發揮作用時，也寫進遊戲紀錄
-  power(p, text) { this.log(`${p.name} 的${ROLES[p.role].z[0]}：${text}`, 'skill'); }
+  // t、mine：對 t 有影響時，畫面下方告訴他
+  power(p, text, t, mine) { const by = `${p.name} 的${ROLES[p.role].z[0]}：`; this.log(by + text, 'skill', t && { [t.id]: by + mine }); }
   bite(p, t) {
     const roll = this.d6(), what = `${p.name} 撕咬 ${t.name}`, direct = !t.zombie && (roll === 6 || (roll === 5 && p.role === 'mage'));
     if (p.role === 'hunter' && this.dist(p, t) > 1) this.power(p, `從距離 2 撕咬 ${t.name}`);
-    this.log(`${p.name} 撕咬 ${t.name}，擲出 ${roll}${roll === 1 ? '，失敗' : direct ? '，直接變喪屍' : ''}`, 'hit', null, roll === 1 && !t.zombie ? `${what}，失敗` : '', roll === 1 && !t.zombie && [[p, '撕咬', 'r'], [t, '沒撕咬到', 'w']]);
-    if (t.zombie) { this.log(`${t.name} 其實也是喪屍，撕咬無效`, '', null, `${what}，無效`, [[p, '撕咬', 'r'], [t, '無效', 'w']]); return this.reveal(t); } // 擲出 1 也要現身
+    this.log(`${p.name} 撕咬 ${t.name}，擲出 ${roll}${roll === 1 ? '，失敗' : direct ? '，直接變喪屍' : ''}`, 'hit', roll === 1 && !t.zombie && { [t.id]: `${toYou(what, t)}，沒撕咬到` }, roll === 1 && !t.zombie ? `${what}，失敗` : '', roll === 1 && !t.zombie && [[p, '撕咬', 'r'], [t, '沒撕咬到', 'w']]);
+    if (t.zombie) { this.log(`${t.name} 其實也是喪屍，撕咬無效`, '', { [t.id]: `${toYou(what, t)}，無效` }, `${what}，無效`, [[p, '撕咬', 'r'], [t, '無效', 'w']]); return this.reveal(t); } // 擲出 1 也要現身
     if (roll === 1) return;
     if (direct && roll === 5) this.power(p, '擲出 5 也會直接變成喪屍');
     const base = p.king && this.round >= 5 ? 7 : 4;
@@ -644,17 +647,17 @@ class Game {
       if (def) return;
       if (p.role === 'detective' && t.hand.length) {
         const c = t.hand[Math.floor(this.rng() * t.hand.length)];
-        if (c.k !== 'virus') { this.drop(t.pos, [this.take(t, c.id)]); this.power(p, `${t.name} 掉了 1 張手牌在腳下`); }
+        if (c.k !== 'virus') { this.drop(t.pos, [this.take(t, c.id)]); this.power(p, `${t.name} 掉了 1 張手牌在腳下`, t, `你的${CARDS[c.k][0]}掉在腳下`); }
       }
       if (direct) return this.turnByBite(t, p, '被撕咬');
       const dmg = Math.max(0, base - (this.holds(t, 'vest') ? 2 : 0));
-      this.log(`${t.name} 扣 ${dmg} 滴血${t.hp > dmg ? '，存活' : ''}`, 'hit', null, `${what}，對方扣 ${dmg} 滴血`, [[p, '撕咬', 'r'], [t, `-${dmg}🩸`, 'r']]);
+      this.log(`${t.name} 扣 ${dmg} 滴血${t.hp > dmg ? '，存活' : ''}`, 'hit', { [t.id]: `${toYou(what, t)}，你扣 ${dmg} 滴血${dmg && t.hp > dmg && !t.poison ? '，感染了' : ''}` }, `${what}，對方扣 ${dmg} 滴血`, [[p, '撕咬', 'r'], [t, `-${dmg}🩸`, 'r']]);
       if (!dmg) return;
       t.hp -= dmg;
       if (t.hp <= 0) return this.turnByBite(t, p, '被撕咬到血量歸零');
-      if (p.role === 'alchemist') { t.next.slow += 3; this.power(p, `${t.name} 下一回合移動 −3`); }
+      if (p.role === 'alchemist') { t.next.slow += 3; this.power(p, `${t.name} 下一回合移動 −3`, t, '你下一回合移動 −3'); }
       if (!t.poison) this.log(`${t.name} 感染了，每次自己的回合結束都會扣血`, 'hit');
-      if (p.role === 'doctor' && !(t.poison && t.poison.toxic)) this.power(p, `${t.name} 每回合改扣 3 滴血`);
+      if (p.role === 'doctor' && !(t.poison && t.poison.toxic)) this.power(p, `${t.name} 每回合改扣 3 滴血`, t, '你每回合改扣 3 滴血');
       t.poison = { by: p.id, toxic: p.role === 'doctor' || !!(t.poison && t.poison.toxic) };
     });
   }
@@ -672,11 +675,12 @@ class Game {
   canGive(c) { return c.k !== 'virus' || this.round >= c.got + 2; } // 病毒拿到後隔 1 輪才能傳
   // 聊天中公開說的：want 缺的、hold 有但自己也要用的、have 多的；rally 完成任務後號召大家去哪個出口、第幾輪能逃出，join 答應跟誰去。電腦玩家靠這個商量交換，說的不一定是真的
   // turn：這是第幾個回合說的。只是回答別人時照舊，才不會讓他在自己的回合開頭不說話
-  speak(pid, { want = [], hold = [], have = [], to = null, arm, heard = 0, claims = [], rally = null, join = null, turn = this.turnNo, meet, chat, help, fight, clear, nag, called = null, spot = null }) { // called 真人剛說的號召：{ text, kind }，go 去某個出口、where 沒說去哪、off 取消、map 有地圖殘頁但沒說幾號； nag 在催誰，有 at 就是請他離開那個出口； clear 答應誰要讓開哪個出口或哪一格； arm 要武器（gun 要槍、weapon 什麼都可以）；meet 和誰約好碰面、在哪一格；chat 剛回答過誰；help 感染後從第幾個回合開始求救；fight 說好要去打哪個喪屍（lead 是他號召的）；spot 這次通報了哪個喪屍。沒提到就照舊
+  speak(pid, { want = [], hold = [], have = [], to = null, arm, heard = 0, claims = [], rally = null, join = null, turn = this.turnNo, meet, chat, help, fight, clear, nag, called = null, spot = null, was = null, deal }) { // was 說這句話之前的缺和有，改口「搞錯了」時退回去；deal 說好要拿哪張牌跟誰換
+    // called 真人剛說的號召：{ text, kind }，go 去某個出口、where 沒說去哪、off 取消、map 有地圖殘頁但沒說幾號； nag 在催誰，有 at 就是請他離開那個出口； clear 答應誰要讓開哪個出口或哪一格； arm 要武器（gun 要槍、weapon 什麼都可以）；meet 和誰約好碰面、在哪一格；chat 剛回答過誰；help 感染後從第幾個回合開始求救；fight 說好要去打哪個喪屍（lead 是他號召的）；spot 這次通報了哪個喪屍。沒提到就照舊
     const old = this.asks[pid] || {};
     if (spot) this.spotted[spot] = this.turnNo;
     if (nag && nag.at) { const s = this.stuck[nag.id]; this.stuck[nag.id] = { at: nag.at, n: s && s.at === nag.at ? s.n : 0, asked: true }; }
-    this.asks[pid] = { called, want, hold, have, to, arm: arm === undefined ? old.arm || null : arm, heard, rally, join, meet: meet === undefined ? old.meet || null : meet && { ...meet, turn: this.turnNo }, chat: chat ? { id: chat, no: this.askNo + 1 } : old.chat || null, help: help === undefined ? old.help || null : help, fight: fight === undefined ? old.fight || null : fight && { ...fight, turn: this.turnNo }, clear: clear === undefined ? old.clear || null : clear && { ...clear, turn: this.turnNo }, turn, no: ++this.askNo };
+    this.asks[pid] = { called, want, hold, have, to, arm: arm === undefined ? old.arm || null : arm, heard, rally, join, meet: meet === undefined ? old.meet || null : meet && { ...meet, turn: this.turnNo }, was, deal: deal === undefined ? old.deal || null : deal, chat: chat ? { id: chat, no: this.askNo + 1 } : old.chat || null, help: help === undefined ? old.help || null : help, fight: fight === undefined ? old.fight || null : fight && { ...fight, turn: this.turnNo }, clear: clear === undefined ? old.clear || null : clear && { ...clear, turn: this.turnNo }, turn, no: ++this.askNo };
     for (const { id, as, half } of claims) if (half) { // half：「其中一個是壞人」，懷疑只算一半，也不會蓋掉說得更確定的話
       const mine = this.claims[pid] ||= {};
       if (!mine[id] || mine[id].half) mine[id] = { as, half: true, seen: false, no: this.askNo };
@@ -738,6 +742,9 @@ class Game {
       to.hand.push(...cards.filter(c => c.k !== 'virus'));
       const a = this.asks[to.id]; if (a && a.arm && cards.some(c => (a.arm === 'gun' ? RANGE[c.k] >= 5 : CARDS[c.k][2] === 'weapon'))) a.arm = null; // 要的武器拿到了
       if (a && cards.some(c => c.k === 'medkit')) a.want = a.want.filter(k => k !== 'medkit');
+      const func = cards.some(c => CARDS[c.k][2] === 'func'); // 要的功能卡或道具拿到了；只說要功能卡的，拿到 1 張就夠
+      if (a) a.want = a.want.filter(k => isTask(k) || k === 'antidote' || !(cards.some(c => c.k === k) || (func && CARDS[k][2] === 'func')));
+      for (const x of [this.asks[p.id], this.asks[t.id]]) if (x && x.deal && [p.id, t.id].includes(x.deal.id)) x.deal = null; // 換完了
       this.tell(to, cards.length ? `交易完成，對方給你${cards.map(c => `「${CARDS[c.k][0]}」`).join('')}` : '交易完成，對方沒有給你牌', { pop: `交易完成，${cards.length ? `拿到${cards.map(c => CARDS[c.k][0]).join('、')}` : '沒拿到牌'}` });
     }
     for (const { from, to, cards } of moves) for (const c of cards) if (c.k === 'virus') this.gainVirus(to, c, from, q.sides[to.id].anti);
@@ -766,7 +773,9 @@ class Game {
       circle: [[t, '跳過回合', 'r']], viewer: [[t, '被查驗', 'b']], inspect: [[t, '被查身分', 'b']], steal: [[p, '+1🃏', 'b'], [t, '-1🃏', 'r']],
     }[k] || [])];
     // 用牌和踩到狗便便的紀錄（use）是橘色字，職業能力（skill）是橘色粗體
-    if (t) this.log(`${p.name} 對 ${t.name} 使用${name}`, 'use', null, `${p.name} 對 ${t.name} 使用${name}，${fx}`, up); else if (k !== 'chain') this.log(`${p.name} 使用${name}`, 'use', null, `${p.name} 用${name}，${fx}`, up);
+    // 對方看到的寫「你」；查身分和抽牌另外有只給他看的通知
+    const mine = { web: '你下一回合最多走 2 步', needle: '你下一回合不能移動', circle: '你跳過下一回合' }[k];
+    if (t) this.log(`${p.name} 對 ${t.name} 使用${name}`, 'use', { [t.id]: mine ? `${p.name} 對你使用${name}，${mine}` : '' }, `${p.name} 對 ${t.name} 使用${name}，${fx}`, up); else if (k !== 'chain') this.log(`${p.name} 使用${name}`, 'use', null, `${p.name} 用${name}，${fx}`, up);
     switch (k) {
       case 'energy': p.now.bonus += 5; p.next.bonus += 5; return;
       case 'medkit': p.hp = Math.min(p.maxHp, p.hp + 2); return;
@@ -784,7 +793,7 @@ class Game {
       case 'steal': {
         const c = t.hand[Math.floor(this.rng() * t.hand.length)];
         this.take(t, c.id);
-        this.tell(t, `${p.name} 抽走了你的「${CARDS[c.k][0]}」`, { pop: `${p.name} 抽走你的${CARDS[c.k][0]}` });
+        this.tell(t, `${p.name} 抽走了你的「${CARDS[c.k][0]}」`, { mine: 1, pop: `${p.name} 對你使用順手牽羊，抽走你的${CARDS[c.k][0]}` });
         if (c.k !== 'virus') { p.hand.push(c); this.tell(p, `你抽到「${CARDS[c.k][0]}」`, { pop: `抽到${CARDS[c.k][0]}` }); return; }
         this.learn(p, t);
         return this.drawn(p, c);
@@ -798,7 +807,7 @@ class Game {
     this.learn(p, t);
     this.tell(p, `${t.name} 是${t.zombie ? '喪屍' : '人類'}`, { peek: { id: t.id, name: t.name, zombie: t.zombie, ...extra } });
     const saw = extra.mission ? `，也看到任務「${MISSIONS[t.mission].name}」${extra.hand ? `和 ${extra.hand.length} 張手牌` : ''}` : '';
-    this.tell(t, `${p.name} 對你使用${how}，知道你是${extra.mission === 2 ? '喪屍王' : t.zombie ? '喪屍' : '人類'}${saw}`, { quiet: 1 });
+    this.tell(t, `${p.name} 對你使用${how}，知道你是${extra.mission === 2 ? '喪屍王' : t.zombie ? '喪屍' : '人類'}${saw}`, { mine: 1 });
   }
   // 只有人類能用：查對方的身分、互看任務牌，對方是還沒現身的喪屍就要現身。用得出這張牌就代表是人類，所以對方也會知道
   inspect(p, t) {
@@ -809,7 +818,8 @@ class Game {
   useAbility(p, a, u) {
     if (u.players && !u.players.includes(a.target)) fail('不能選這個人');
     const t = u.players && this.byId(a.target), z = p.zombie, name = ROLES[p.role][z ? 'z' : 'h'][0];
-    this.log(`${p.name} ${t ? `對 ${t === p ? '自己' : t.name} ` : ''}使用${name}`, 'skill', null, '', [[p, name, 'o'], ...({
+    const mine = t && t !== p && { doctor: '你的血補滿了', alchemist: '你下一回合不能移動', merchant: '到你下一回合結束前，不能交易也不能逃出', priest: z ? '你下一回合最多走 3 步' : '你跳過下一回合', locksmith: '把你拉過去' }[p.role]; // 看穿另外有通知
+    this.log(`${p.name} ${t ? `對 ${t === p ? '自己' : t.name} ` : ''}使用${name}`, 'skill', mine && { [t.id]: `${p.name} 對你使用${name}，${mine}` }, '', [[p, name, 'o'], ...({
       doctor: [[t, `+${t && t.maxHp - t.hp}🩸`, 'g']], messenger: [[p, '+6👟', 'b']], alchemist: [[t, '不能移動', 'r']], merchant: [[t, '不能交易', 'r']], detective: [[t, '被查驗', 'b']],
       priest: [[t, z ? '最多 3👟' : '跳過回合', 'r']], mage: [[p, '解除感染', 'g']],
     }[p.role] || [])]);
@@ -876,7 +886,7 @@ class Game {
         legal: this.legal(me),
         undo: me === this.cur && !q && !end && this.undos.length > 0,
       },
-      logs: this.logs.filter(l => !l.to || l.to === pid).slice(-200).map(({ to, tip, ...l }) => (tip && pid in tip ? { ...l, pop: tip[pid] } : l)),
+      logs: this.logs.filter(l => !l.to || l.to === pid).slice(-200).map(({ to, tip, ...l }) => (tip && pid in tip ? { ...l, pop: tip[pid], ...(tip[pid] && { mine: 1 }) } : l)),
       over: this.over,
     };
   }

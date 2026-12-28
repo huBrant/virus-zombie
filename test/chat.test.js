@@ -34,12 +34,19 @@ test('問「你有什麼東西可以跟我換」，叫到名字的電腦馬上�
     assert.ok(all().slice(k2).every(x => /^.+：回覆甲，(我有多的手槍|我還不確定)/.test(x)), all().slice(k2).join()); n0b = k2;
     // 說有地圖殘頁但沒說幾號：1 位電腦反問，回答號碼後記住
     const kM = all().length; assert.ok((await s.ask('chat', { text: '我有地圖' })).ok); await wait(() => all().slice(kM).some(x => /^.+：回覆甲，你的地圖殘頁是幾號？$/.test(x))); assert.ok((await s.ask('chat', { text: '2號' })).ok); assert.ok(g.asks[me.id].have.includes('map2') && !g.asks[me.id].have.includes('map1'));
+    // 要換鐵鎚、要功能卡、說不用了：幫得上的電腦回答；稱呼電腦都加 (AI)
+    for (const p of g.players) p.hand = p.hand.filter(c => !['hammer', 'viewer', 'inspect', 'steal', 'shield'].includes(c.k)); const B0 = g.players.find(p => p.id === b.id); B0.hand.push({ id: 994, k: 'viewer', got: 1 });
+    for (const [x, re] of [['我有多的鐵鎚，你要用什麼跟我換?', /：回覆甲，(我不缺鐵鎚|我缺鐵鎚，|我還不確定)/], ['有人有多的功能卡/功能牌嗎?', /：回覆甲，(我有身分查驗，可以跟你換|我還不確定)/], ['我想要身分查驗', /：回覆甲，(我有身分查驗，可以跟你換|我還不確定)/], [n + '，我不用身分查驗了', /：回覆甲，好，/]]) {
+      const k5 = all().length; room.replies = []; assert.ok((await s.ask('chat', { text: x })).ok); await wait(() => all().length > k5); assert.match(all()[k5], re, x); if (!/鐵鎚/.test(x)) assert.ok(all()[k5].startsWith(b.name + '：'), all()[k5]);
+    }
+    // 改口：上一則說錯了，這一則才更正
+    g.asks[me.id] = undefined; await s.ask('chat', { text: '我缺繩索' }); assert.deepEqual(g.asks[me.id].want, ['rope']); await s.ask('chat', { text: '搞錯了，我是缺安全扣' }); assert.deepEqual(g.asks[me.id].want, ['hook']);
     // 要急救箱
     for (const p of g.players) { p.hp = p.id === me.id ? 3 : 7; p.hand = p.hand.filter(c => c.k !== 'medkit'); } g.players.find(p => p.id === b.id).hand.push({ id: 993, k: 'medkit', got: 1 });
     const k4 = all().length; for (const x of ['我需要急救箱', '我想要補血的', '我需要藥箱']) { const k5 = all().length; assert.ok((await s.ask('chat', { text: x })).ok); await wait(() => all().length > k5); }
     assert.ok(all().slice(k4).every(x => /^.+：回覆甲，(我有急救箱|我還不確定)/.test(x)), all().slice(k4).join());
     room.replies = []; room.hearAsk(b, '甲你在哪裡？'); assert.equal(room.replies.length, 0, '問的是真人，電腦不搶答'); // 電腦互相問，被問的那一位會回答
-    const k1 = all().length, cn = c.name.replace(/\(AI\)$/, ''); room.hearAsk(b, cn + '你在哪裡？'); await wait(() => all().slice(k1).some(x => x.startsWith(`${c.name}：回覆${n}，我`)));
+    const k1 = all().length, cn = c.name.replace(/\(AI\)$/, ''); room.hearAsk(b, cn + '你在哪裡？'); await wait(() => all().slice(k1).some(x => x.startsWith(`${c.name}：回覆${b.name}，我`)));
     assert.ok(all().slice(n0, n0b).every(x => /現在沒有現身的喪屍/.test(x)), all().slice(n0, n0b).join());
     // 擋住出口：站在出口上的那一位回答，輪到他就真的走開
     const at = M.exits.duct.cells[0], B = g.players.find(p => p.id === b.id); for (const p of g.players) Object.assign(p, { know: {}, hand: [], poison: null, pos: M.at(2, 3 + p.seat, 1) }); B.pos = at; g.players.find(p => p.id === me.id).pos = M.at(1, 10, 3); room.replies = [];

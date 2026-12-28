@@ -27,10 +27,13 @@ const cardImg = k => img('card-' + k, D.cards[k]);
 const btn = (t, f, c = '', o = {}) => h('button', { onclick: f, class: c, type: 'button', ...o }, t);
 
 // 通知：只有短短的文字。open：大家都看得到的事，最多同時 3 則，不擠掉自己的通知
-function toast(t, bad, open) {
-  const e = h('div.toast', { class: (bad ? 'bad ' : '') + (open ? 'pop' : '') }, t.replace(/\(AI\)/g, '')), old = document.querySelectorAll('#toasts .pop');
+// mine：別人對你做的事，用不同顏色，停留久一點；畫面沒開著（切到別的 App）就等回來才開始算時間
+function toast(t, bad, open, mine) {
+  const e = h('div.toast', { class: (bad ? 'bad ' : '') + (open ? 'pop' : mine ? 'mine' : '') }, t), old = document.querySelectorAll('#toasts .pop');
   if (open && old.length > 2) old[0].remove();
-  $('#toasts').append(e); seatToasts(); setTimeout(() => e.remove(), 4000);
+  $('#toasts').append(e); seatToasts();
+  const go = () => setTimeout(() => e.remove(), mine ? 7000 : 4000);
+  if (mine && document.hidden) document.addEventListener('visibilitychange', go, { once: true }); else go();
 }
 // 通知都在畫面下方。遊戲中放在下方橫列的上面；聊天橫跨畫面時（手機、平板）再往上，不蓋住聊天
 function seatToasts() {
@@ -494,7 +497,7 @@ function players() {
 // 房間聊天和遊戲中的公開發言是兩個頻道，只顯示目前畫面的那一個
 const msgs = () => (inPlay() ? S.talk : S.chat);
 const canSay = () => !(S.spec && S.game && !S.game.over);
-const chatLines = () => msgs().map(c => h('div', { class: c.sys ? 'sys' : '' }, c.name && h('b', {}, canSay() ? h('span.pick', { title: '點一下把名稱放進訊息欄', 'data-name': c.name.replace(/\(AI\)$/, '') }, c.name) : c.name, '：'), c.text));
+const chatLines = () => msgs().map(c => h('div', { class: c.sys ? 'sys' : '' }, c.name && h('b', {}, canSay() ? h('span.pick', { title: '點一下把名稱放進訊息欄', 'data-name': c.name }, c.name) : c.name, '：'), c.text));
 // ---------- 點聊天的玩家名稱放進訊息欄（和狼人殺相同）----------
 // 名稱在訊息欄裡變色，按一次 Backspace 就整個刪掉。picked：這則訊息點過的名稱
 const picked = new Set();
@@ -933,7 +936,7 @@ function news() {
     if (x.up) floatUp(x.up);
     if (x.peek) queue.push(() => showPeek(x.peek)); else if (x.alert) queue.push(() => dialog('alert', [h('h2', {}, '你變成喪屍了'), h('p', { style: 'margin:0' }, x.text + '。別露出破綻，幫喪屍族獲勝。'), foot(btn('知道了', close, 'go'))]));
     else if (g.over) continue; // 遊戲結束就不再跳通知，不蓋住結算
-    else if (x.kind === 'private') { if (!x.quiet) toast(x.pop || x.text); } else if (x.pop) toast(x.pop, x.kind === 'zombie', x.kind !== 'zombie');
+    else if (x.mine) toast(x.pop || x.text, 0, 0, 1); else if (x.kind === 'private') toast(x.pop || x.text); else if (x.pop) toast(x.pop, x.kind === 'zombie', x.kind !== 'zombie');
   }
   seen.log = last;
   const turn = `${g.turnNo}:${g.waiting}`, cur = P(g.current);
