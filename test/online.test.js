@@ -21,6 +21,10 @@ test('4 位真人＋1 位電腦連線玩完一場，含斷線重連', { timeout:
   const Z = make(), burst = await Promise.all(Array.from({ length: 60 }, () => ask(Z, 'act', {})));
   assert.ok(burst.some(x => /太快/.test(x.error))); await new Promise(r => setTimeout(r, 400));
   assert.match((await ask(Z, 'act', {})).error, /登入/); Z.disconnect();
+  // 更新資料有壓縮；網路短暫不穩不會馬上算斷線；還沒登入也能確認連線還在
+  const W = io(url, { forceNew: true, transports: ['websocket'] }); await until(() => W.connected);
+  assert.match(W.io.engine.transport.ws.extensions, /permessage-deflate/); assert.ok(W.io.engine._pingTimeout >= 40000 || W.io.engine.pingTimeout >= 40000);
+  assert.equal(await new Promise(r => W.timeout(2000).emit('hi', {}, r)), null); W.emit('hi'); W.emit('hi', null); assert.equal(await new Promise(r => W.timeout(2000).emit('hi', {}, r)), null); W.disconnect();
   const S = [make(), make(), make(), make()];
   for (const s of S) s.on('rooms', x => { s.rooms = x; });
   const R = 'zombie1', N = ['甲', '乙', '丙', '丁'], tok = [];

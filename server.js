@@ -15,7 +15,8 @@ const server = http.createServer(app);
 // Node 預設閒置 5 秒就關閉連線，主機商（Render）的代理還在重複使用時會變成 502，所以延長
 server.keepAliveTimeout = 120000;
 server.headersTimeout = 125000; // 要比 keepAliveTimeout 長
-const io = new Server(server, { maxHttpBufferSize: 2e4 });
+// 每次更新都送整份畫面，和上一份幾乎一樣，壓縮後很小。網路短暫不穩時多等一下，不要太快當成斷線
+const io = new Server(server, { maxHttpBufferSize: 2e4, perMessageDeflate: { threshold: 512 }, pingInterval: 20000, pingTimeout: 40000 });
 const BOT_MS = Number(process.env.BOT_MS || 1100);
 
 app.disable('x-powered-by');
@@ -318,6 +319,7 @@ const backTo = u => seatIn(rooms.get(u.room), u.name) || seatsOf(u.name).filter(
 io.on('connection', sock => {
   let me = null, tokens = 20, last = Date.now(), tries = 0;
   sock.emit('ver', VERSION);
+  sock.on('hi', (_, ack) => { if (typeof ack === 'function') ack(); }); // 網頁切回來時問一聲，確認連線還在
   const user = () => { const u = me && users.get(me); if (!u || u.sock !== sock) fail('請重新登入'); return u; };
   const here = () => { const u = user(), r = u.room && rooms.get(u.room), m = r && [...r.members, ...r.specs].find(x => !x.bot && x.name === me); if (!m || m.sock !== sock) fail('你不在房間裡'); return { u, r, m }; };
   const host = () => { const x = here(); if (x.r.host !== x.m.id) fail('只有房主可以操作'); if (x.r.playing) fail('遊戲進行中'); return x; };

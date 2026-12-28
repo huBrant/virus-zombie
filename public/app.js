@@ -1,6 +1,6 @@
 'use strict';
 const D = window.DATA, $ = s => document.querySelector(s);
-const sock = io();
+const sock = io({ reconnectionDelay: 500, reconnectionDelayMax: 3000, rememberUpgrade: true }); // rememberUpgrade：接回來時直接用上次成功的快速連線方式
 let S = null, U = null, rooms = [], gameSel = null, backAt = '', mode = null, sel = null, place = null, // place 是手動切換去看的房間，null 表示跟著目前輪到的人
    got = 0, tapAt = null, // tapAt 上次點地圖的螢幕位置
   tab = null; // 遊戲中下方橫列打開的資訊：task 角色與任務、items 物品、map 地圖、people 遊戲玩家、log 遊戲紀錄
@@ -1000,7 +1000,15 @@ sock.on('connect', () => {
   });
 });
 sock.on('ver', v => { if (v === D.v) return; try { if (sessionStorage.rv === v) return; sessionStorage.rv = v; } catch { return; } location.reload(); });
-sock.on('disconnect', () => U && toast('連線中斷，重新連線中…', 1));
+sock.on('disconnect', () => setTimeout(() => { if (U && !sock.connected) toast('連線中斷，重新連線中…', 1); }, 1500)); // 馬上就接回來的不用提醒
+// 手機鎖螢幕、切到別的 App 或換網路後，連線可能已經斷了但網頁還不知道：回來時問伺服器一聲，沒有回應就馬上重新連線
+let asking = false;
+function alive() {
+  if (document.hidden || !sock.connected || asking) return;
+  const id = sock.id; asking = true;
+  sock.timeout(5000).emit('hi', {}, e => { asking = false; if (e && sock.connected && sock.id === id) sock.disconnect().connect(); });
+}
+document.addEventListener('visibilitychange', alive); addEventListener('online', alive); addEventListener('pageshow', alive);
 sock.on('kicked', t => { noAuto = true; store(sessionStorage, null); signedOut(t); sock.disconnect(); });
 // 免費伺服器 15 分鐘沒有流量會休眠；在房間裡時定期敲一下
 setInterval(() => { if (S) fetch('/health').catch(() => {}); }, 240000);
