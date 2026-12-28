@@ -1466,7 +1466,7 @@ function hope(v, gone = []) {
 }
 const team = (v, gone) => TEAM * hope(v, gone);
 // 逃出時要帶誰：每帶 1 人多 2 分，留在屋裡的人也變少，人類隊更容易獲勝；但只要有 1 個喪屍同意，自己就出局。從最不可疑的開始，期望的分數變高才帶
-const nth = v => Math.max(3, 7 - new Set(v.players.filter(p => p.escaped).map(p => p.escaped)).size) + (v.me.mission === 12 || v.me.mission === 4 && v.mode === 'normal' ? 1 : 0); // 下一個逃出的分數，任務 12 和一般模式的任務 4 再多 1 分
+const nth = v => Math.max(3, 7 - new Set(v.players.filter(p => p.escaped).map(p => p.escaped)).size) + ([4, 12].includes(v.me.mission) ? 1 : 0); // 下一個逃出的分數，任務 4、12 再多 1 分
 function bring(v, ids) {
   const G = guess(v), own = nth(v), to = [];
   let best = own + team(v), risk = 0;

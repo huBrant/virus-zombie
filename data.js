@@ -12,10 +12,11 @@ const ROLES = {
   mage: { name: '科學家', h: ['調劑', 1, '用 1 張急救箱解除自己的感染，不能抵銷病毒'], z: ['突變', 0, '撕咬擲出 5 或 6，對方都直接變成喪屍'] },
 };
 // 第 3 項：func 是功能卡，其他都是物品卡（task 任務物品，鐵鎚也能當武器、weapon 武器、tool 其他、virus 病毒）
+// 任務物品每種 1 張；任務 1、7 都要繩索和安全扣，只有 1 張會很難湊齊，所以各 2 張
 const CARDS = {
-  hook: ['安全扣', 2, 'task'], rope: ['繩索', 2, 'task'], gold: ['直升機鑰匙', 2, 'task'], silver: ['汽車鑰匙', 2, 'task'],
-  map1: ['地圖殘頁 1', 2, 'task'], map2: ['地圖殘頁 2', 2, 'task'], map3: ['地圖殘頁 3', 2, 'task'],
-  circle: ['捕獸夾', 2, 'task'], hammer: ['鐵鎚', 2, 'task'], gloves: ['手套', 2, 'task'],
+  hook: ['安全扣', 2, 'task'], rope: ['繩索', 2, 'task'], gold: ['直升機鑰匙', 1, 'task'], silver: ['汽車鑰匙', 1, 'task'],
+  map1: ['地圖殘頁 1', 1, 'task'], map2: ['地圖殘頁 2', 1, 'task'], map3: ['地圖殘頁 3', 1, 'task'],
+  circle: ['捕獸夾', 1, 'task'], hammer: ['鐵鎚', 1, 'task'], gloves: ['手套', 1, 'task'],
   medkit: ['急救箱', 3, 'tool'], shoes: ['運動鞋', 2, 'tool'], viewer: ['身分查驗', 2, 'func'], inspect: ['情報交流', 2, 'func'],
   antidote: ['病毒血清', 2, 'tool'], energy: ['能量飲料', 2, 'tool'], scroll: ['電梯磁扣', 2, 'tool'], shield: ['毫髮無傷', 2, 'func'],
   trap: ['狗便便', 2, 'tool'], web: ['麻醉槍', 2, 'tool'], needle: ['電擊槍', 1, 'tool'], steal: ['順手牽羊', 2, 'func'],
@@ -23,20 +24,19 @@ const CARDS = {
   virus: ['病毒', 1, 'virus'],
   knife: ['刀子', 4, 'weapon'], pistol: ['手槍', 4, 'weapon'], sniper: ['狙擊槍', 1, 'weapon'], shotgun: ['散彈槍', 1, 'weapon'],
 };
-// 遊戲模式。normal 一般模式：沒有病毒牌和功能卡，任務物品每種 1 張（TWO 裡的還是 2 張）；crazy 瘋狂模式：加入病毒牌，任務物品每種 2 張
+// 遊戲模式。normal 一般模式：沒有病毒牌和功能卡；crazy 瘋狂模式：加入病毒牌和功能卡。任務物品和發牌張數一樣
 const MODES = { normal: '一般模式', crazy: '瘋狂模式' };
-const TWO = ['rope', 'hook']; // 任務 1、7 都要這 2 樣，只有 1 張會很難湊齊
-const copies = (k, mode) => (mode !== 'normal' ? CARDS[k][1] : CARDS[k][2] === 'func' ? 0 : CARDS[k][2] === 'task' && !TWO.includes(k) ? 1 : CARDS[k][1]);
+const copies = (k, mode) => (mode === 'normal' && CARDS[k][2] === 'func' ? 0 : CARDS[k][1]);
 // 依人數調整。virus 瘋狂模式的病毒張數；deal 每人發幾張；antidote 病毒血清張數（沒寫就是 CARDS 的 2 張）
-// 能發的牌瘋狂模式有 36 張（28 張物品卡和 8 張功能卡混在一起）、一般模式 28 張（沒有功能卡），6～7 人局都多 2 張病毒血清。沒發完的加上病毒洗成 1 疊牌堆，4～7 人局瘋狂模式是 25、22、16、12 張、一般模式是 16、13、6、2 張
-// 標誌 41 個，剛好放滿圓圈：指定房間的牌（見 HOMES）瘋狂模式 22 個、一般模式 14 個，其他都是從牌堆抽 1 張。瘋狂模式 4、5 人局的牌堆夠抽（會剩 6、3 張），其他情況有些標誌是空的
+// 能發的牌瘋狂模式有 36 張（28 張物品卡和 8 張功能卡混在一起）、一般模式 28 張（沒有功能卡），6～7 人局都多 2 張病毒血清。沒發完的加上病毒洗成 1 疊牌堆，4～7 人局瘋狂模式是 25、22、22、19 張、一般模式是 16、13、12、9 張
+// 標誌 41 個，剛好放滿圓圈：14 個是指定房間的牌（見 HOMES），其他 27 個都是從牌堆抽 1 張，牌堆不夠抽，所以有些標誌是空的
 const SETUP = {
   4: { virus: 1, deal: 3 },
   5: { virus: 1, deal: 3 },
-  6: { virus: 2, deal: 4, antidote: 4 },
-  7: { virus: 2, deal: 4, antidote: 4 },
+  6: { virus: 2, deal: 3, antidote: 4 },
+  7: { virus: 2, deal: 3, antidote: 4 },
 };
-// 指定房間的牌：任務物品和 2 把好槍一定在這些房間裡。任務物品每種 2 張：只有 1 種時 2 個房間各放 1 張（一般模式只有 1 張，隨機放其中 1 個房間，地圖殘頁 3 個房間各 1 張）；地圖殘頁有 3 種，3 個房間各放 2 張不同的。2 把好槍各放 1 個房間。哪張在哪裡是隨機的
+// 指定房間的牌：任務物品和 2 把好槍一定在這些房間裡。有 2 張的 2 個房間各放 1 張，只有 1 張的隨機放其中 1 個房間；地圖殘頁有 3 種，3 個房間各放 1 張。2 把好槍各放 1 個房間。哪張在哪裡是隨機的
 const HOMES = [ // 依離大廳起始格的步數排，近的在前面；同一列的房間也是
   { cards: ['map1', 'map2', 'map3'], rooms: ['會議室', '主臥室', '停機坪'] }, { cards: ['silver'], rooms: ['書房', '主臥室'] },
   { cards: ['gloves'], rooms: ['廚房', '實驗室'] }, { cards: ['sniper', 'shotgun'], rooms: ['中控室', '槍械室'] },

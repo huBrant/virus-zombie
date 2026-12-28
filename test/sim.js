@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { Game, RuleError } = require('../game');
-const { MODES, SETUP, CARDS } = require('../data');
+const { MODES, CARDS } = require('../data');
 const bot = require('../bot');
 
 const N = Number(process.env.SIM || 300);
@@ -56,9 +56,8 @@ module.exports = n => { for (const kind of Object.keys(MODES)) for (const mode o
   const stat = {};
   for (let i = 0; i < N / 2; i++) {
     const g = new Game(Array.from({ length: n }, (_, k) => ({ id: 'p' + k, name: 'P' + k })), Math.random, kind);
-    const S = SETUP[n];
-    const total = g.deck.length + n * S.deal + (kind === 'crazy' ? 22 : 14), spare = (kind === 'crazy' ? 19 : 27) - g.deck.length;
-    assert.equal(spare, (kind === 'crazy' ? { 4: -6, 5: -3, 6: 3, 7: 7 } : { 4: 11, 5: 14, 6: 21, 7: 25 })[n]); // 瘋狂模式 4、5 人局會剩 6、3 張牌留在牌堆；其他情況牌比標誌少，有些標誌是空的
+    const total = g.deck.length + n * 3 + 14, spare = 27 - g.deck.length;
+    assert.equal(spare, (kind === 'crazy' ? { 4: 2, 5: 5, 6: 5, 7: 8 } : { 4: 11, 5: 14, 6: 15, 7: 18 })[n]); // 牌比標誌少，有些標誌是空的
     let steps = 0;
     while (!g.over) {
       assert.ok(++steps < 6000, '遊戲卡住');

@@ -101,7 +101,7 @@ class Game {
     const free = this.shuffle([...M.spots]), out = new Map();
     for (const { cards, rooms } of HOMES) {
       const at = this.shuffle([...rooms]);
-      // 同一種的 2 張一定在不同房間；地圖殘頁每個房間 2 張，也一定不同
+      // 同一種的 2 張一定在不同房間
       cards.forEach((k, i) => fixed[k].forEach((c, j) => { const r = at[(i + j) % at.length]; out.set(free.splice(free.findIndex(x => M.cells[x].room === r), 1)[0], c); }));
     }
     for (const c of free) out.set(c, 'card');
@@ -305,7 +305,7 @@ class Game {
       } else { // 出局的人類也留著打死喪屍的分數
         if (p.led) add('受邀逃出', 3);
         else if (p.escaped) add(`第 ${p.escaped} 個逃出`, Math.max(3, 8 - p.escaped)); // 7、6、5、4、3，之後都是 3
-        if (p.escaped && !p.led) add(`任務 ${p.mission} 逃出`, p.mission === 12 || p.mission === 4 && this.mode === 'normal' ? 1 : 0); // 比較難的任務多 1 分，任務 4 在瘋狂模式不難
+        if (p.escaped && !p.led) add(`任務 ${p.mission} 逃出`, [4, 12].includes(p.mission) ? 1 : 0); // 比較難的任務多 1 分
         add(`帶 ${p.guided} 人逃出`, p.guided * 2);
         add(`打死喪屍 ${p.kills} 隻`, p.kills * 2); add('打死喪屍王', p.kingKills * 4);
       }

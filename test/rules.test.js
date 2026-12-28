@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { Game } = require('../game');
 const M = require('../map');
-const { HOMES, MISSIONS, MAP_SPOTS, SETUP, CARDS, ROLES } = require('../data');
+const { HOMES, MISSIONS, MAP_SPOTS, CARDS, ROLES } = require('../data');
 
 // 建立固定局面：a 先手、其他人依序。dice 為之後的擲骰結果
 function setup(n = 4, round = 5) {
@@ -286,8 +286,8 @@ test('人類隊獲勝，每位人類加 2 分：出局的也有，打死喪屍�
 test('喪屍族獲勝：喪屍王 +2、其他喪屍 +4，出局的也有；人類隊獲勝就沒有', () => {
   for (const w of ['zombie', 'human']) for (const out of [false, true]) { const g = setup(), { b, c } = g.P; c.out = out; Object.assign(b, { zombie: true, out }); g.finish(w, ''); assert.deepEqual([1, 2].map(i => g.over.rows[i].score), w === 'zombie' ? [4, 2] : [0, 0]); }
 });
-test('任務 12 自己逃出再加 1 分，任務 4 只有一般模式加；被別人帶出去的不加', () => {
-  for (const [mode, m, n] of [['normal', 4, 1], ['crazy', 4, 0], ['normal', 12, 1], ['crazy', 12, 1], ['normal', 1, 0]]) for (const led of [null, 'b']) { const g = setup(), { a, b } = g.P; g.mode = mode; Object.assign(a, { mission: m, escaped: 1, out: true, led }); Object.assign(b, { mission: 3, escaped: led ? 1 : 2, out: true }); g.finish('zombie', ''); assert.deepEqual(g.over.rows.slice(0, 2).map(r => r.score), led ? [3, 7] : [7 + n, 6]); }
+test('任務 4、12 自己逃出再加 1 分；被別人帶出去的不加', () => {
+  for (const [mode, m, n] of [['normal', 4, 1], ['crazy', 4, 1], ['normal', 12, 1], ['crazy', 12, 1], ['normal', 1, 0]]) for (const led of [null, 'b']) { const g = setup(), { a, b } = g.P; g.mode = mode; Object.assign(a, { mission: m, escaped: 1, out: true, led }); Object.assign(b, { mission: 3, escaped: led ? 1 : 2, out: true }); g.finish('zombie', ''); assert.deepEqual(g.over.rows.slice(0, 2).map(r => r.score), led ? [3, 7] : [7 + n, 6]); }
 });
 test('第 4 輪以前不能逃出；少 1 樣物品不能逃出，也沒有硬闖', () => {
   let g = setup(4, 4); g.P.a.mission = 8; g.give('a', 'gloves', 'hammer'); at(g, 'a', 1, 8); assert.equal(g.legal(g.P.a).mission, null);
@@ -716,19 +716,19 @@ test('物品在哪個房間的表：依離大廳起始格的步數，近的排�
   const rows = HOMES.map(h => h.rooms.map(steps)), up = (a, b) => { for (let i = 0; i < 2; i++) if (a[i] !== b[i]) return a[i] - b[i]; return 0; };
   for (const r of rows) assert.deepEqual(r, [...r].sort((a, b) => a - b)); assert.deepEqual(rows, [...rows].sort(up));
 });
-test('瘋狂模式任務物品每種 2 張，一般模式只有繩索和安全扣 2 張、其他 1 張、沒有病毒和功能卡；任務物品和狙擊槍、散彈槍各在指定的房間，同一種的 2 張不在同一間；鐵鍊、運動鞋、防彈衣和瘋狂模式的功能卡都是 2 張，急救箱 3 張，瘋狂模式病毒 4～7 人局是 1、1、2、2 張，病毒血清 6～7 人局 4 張、其他 2 張，4～5 人每人發 3 張、6～7 人 4 張，標誌放滿 41 個圓圈；開局的牌是物品卡和瘋狂模式的功能卡混在一起發，不會有任務物品和病毒', () => {
+test('繩索和安全扣 2 張、其他任務物品每種 1 張，一般模式沒有病毒和功能卡；任務物品和狙擊槍、散彈槍各在指定的房間，同一種的 2 張不在同一間；鐵鍊、運動鞋、防彈衣和瘋狂模式的功能卡都是 2 張，急救箱 3 張，瘋狂模式病毒 4～7 人局是 1、1、2、2 張，病毒血清 6～7 人局 4 張、其他 2 張，每人發 3 張，標誌放滿 41 個圓圈；開局的牌是物品卡和瘋狂模式的功能卡混在一起發，不會有任務物品和病毒', () => {
   let dealt = 0;
   for (const mode of ['normal', 'crazy']) for (const n of [4, 5, 6, 7]) for (let i = 0; i < 20; i++) {
     const g = new Game(Array.from({ length: n }, (_, k) => ({ id: 'p' + k, name: 'P' + k })), Math.random, mode), crazy = mode === 'crazy';
     const fixed = [...g.markers].filter(([, k]) => k.k), room = k => fixed.filter(([, c]) => c.k === k).map(([c]) => M.cells[c].room);
-    assert.deepEqual(fixed.map(([, c]) => c.k).sort(), [...Object.keys(CARDS).filter(k => CARDS[k][2] === 'task').flatMap(k => (crazy || ['rope', 'hook'].includes(k) ? [k, k] : [k])), 'shotgun', 'sniper'].sort());
+    assert.deepEqual(fixed.map(([, c]) => c.k).sort(), [...Object.keys(CARDS).filter(k => CARDS[k][2] === 'task').flatMap(k => (['rope', 'hook'].includes(k) ? [k, k] : [k])), 'shotgun', 'sniper'].sort());
     for (const { cards, rooms } of HOMES) { const at = cards.map(room), all = at.flat(); assert.ok(at.every(l => new Set(l).size === l.length), '同一種不會放在同一間'); assert.ok(all.every(r => rooms.includes(r))); if (all.length < rooms.length) assert.equal(all.length, 1); else assert.deepEqual([...all].sort(), rooms.flatMap(r => Array(all.length / rooms.length).fill(r)).sort(), '每個房間一樣多'); }
     assert.ok(![...g.deck, ...g.players.flatMap(p => p.hand)].some(c => CARDS[c.k][2] === 'task' || ['sniper', 'shotgun'].includes(c.k)));
     assert.ok(!JSON.stringify(g.view('p0').markers).includes('k'), '看不到標誌裡是什麼');
     for (const [k, c] of [['chain', 2], ['vest', 2], ['shoes', 2], ['medkit', 3], ['antidote', n > 5 ? 4 : 2], ['virus', crazy ? [1, 1, 2, 2][n - 4] : 0], ['viewer', crazy ? 2 : 0], ['inspect', crazy ? 2 : 0], ['steal', crazy ? 2 : 0], ['shield', crazy ? 2 : 0]]) assert.equal([...g.deck, ...g.players.flatMap(p => p.hand)].filter(x => x.k === k).length, c);
-    assert.equal(g.markers.size, 41); assert.equal(M.spots.length, 41); assert.equal([...g.markers.values()].filter(k => k === 'card').length, crazy ? 19 : 27);
-    assert.equal(SETUP[n].deal, n < 6 ? 3 : 4); assert.equal(g.deck.length + n * SETUP[n].deal, (crazy ? [37, 37, 40, 40] : [28, 28, 30, 30])[n - 4]); assert.ok(!g.players.some(p => p.hand.some(c => c.k === 'virus')));
-    for (const p of g.players) { assert.equal(p.hand.length, SETUP[n].deal); assert.ok(p.hand.every(c => ['tool', 'func'].includes(CARDS[c.k][2]) || ['knife', 'pistol'].includes(c.k))); dealt += p.hand.filter(c => CARDS[c.k][2] === 'func').length; }
+    assert.equal(g.markers.size, 41); assert.equal(M.spots.length, 41); assert.equal([...g.markers.values()].filter(k => k === 'card').length, 27);
+    assert.equal(g.deck.length + n * 3, (crazy ? [37, 37, 40, 40] : [28, 28, 30, 30])[n - 4]); assert.ok(!g.players.some(p => p.hand.some(c => c.k === 'virus')));
+    for (const p of g.players) { assert.equal(p.hand.length, 3); assert.ok(p.hand.every(c => ['tool', 'func'].includes(CARDS[c.k][2]) || ['knife', 'pistol'].includes(c.k))); dealt += p.hand.filter(c => CARDS[c.k][2] === 'func').length; }
   }
   assert.ok(dealt > 0, '開局會發到功能卡');
 });

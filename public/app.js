@@ -182,7 +182,7 @@ function switchBtn(key, label, on, text, fn) {
   if (was !== undefined && was !== on) { put(was); requestAnimationFrame(() => requestAnimationFrame(() => put(on))); } else put(on);
   return b;
 }
-const MODE_TIP = { normal: '沒有病毒牌和功能卡。任務物品每種 1 張，只有繩索和安全扣是 2 張。', crazy: '加入病毒牌和功能卡。任務物品每種 2 張。' };
+const MODE_TIP = { normal: '沒有病毒牌和功能卡。', crazy: '加入病毒牌和功能卡，有人會偷偷變成喪屍。' };
 function roomView() {
   const host = S.host === S.you, n = S.members.length, bots = S.members.filter(m => m.bot).length;
   const setPw = () => ask('設定房間密碼', { label: '新密碼（留空 = 取消上鎖）', type: 'password' }, '確定', password => send('opts', { password }));
@@ -739,7 +739,7 @@ function actions() {
   return [no, l.byExit && h('span.hint', {}, '站到「出口」格才能逃出'), lastStep, ...a, end];
 }
 // 任務物品、狙擊槍和散彈槍在哪些房間：where 是一句話，homesTable 是全部的表，自己任務要找的排在最上面、標成金色
-const homeName = o => (o.cards[0] === 'map1' ? '地圖殘頁' : o.cards.map(k => D.cards[k]).join('、')), homeAll = o => o.cards.reduce((s, k) => s + D.copies[G().mode][k], 0), homeRooms = o => (homeAll(o) < o.rooms.length ? `${o.rooms.join('或')}，只有 1 張` : `${o.rooms.join('、')}各 ${homeAll(o) / o.rooms.length} 張`); // homeAll：全部幾張。一般模式有些只有 1 張，在其中 1 個房間
+const homeName = o => (o.cards[0] === 'map1' ? '地圖殘頁' : o.cards.map(k => D.cards[k]).join('、')), homeAll = o => o.cards.reduce((s, k) => s + D.copies[G().mode][k], 0), homeRooms = o => (homeAll(o) < o.rooms.length ? `${o.rooms.join('或')}，只有 1 張` : `${o.rooms.join('、')}各 ${homeAll(o) / o.rooms.length} 張`); // homeAll：全部幾張。有些只有 1 張，在其中 1 個房間
 const wanted = () => (G().me.zombie ? [] : D.homes.filter(o => D.needs[G().me.mission].some(k => o.cards.includes(k))));
 const where = () => G().me.mission === 9 ? '任務物品任意 3 樣' : wanted().map(o => `${homeName(o)}在${homeRooms(o)}`).join('；');
 const homesTable = () => { const w = wanted(); return h('table.homes', {}, h('tr', {}, h('th', {}, '物品'), h('th', {}, '在哪個房間')), [...w, ...D.homes.filter(o => !w.includes(o))].map(o => h('tr', { class: w.includes(o) ? 'on' : '' }, h('td', {}, homeName(o)), h('td', {}, homeRooms(o))))); };
