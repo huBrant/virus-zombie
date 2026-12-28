@@ -22,7 +22,7 @@ class Game {
     this.traps = new Set(); this.piles = new Map(); this.circles = [];
     this.roped = []; this.ropeCards = []; // roped 被封住的門（最多 2 扇），ropeCards 是同順序的鐵鍊
     this.removedVirus = 0;
-    this.asks = {}; this.askNo = 0; this.tried = {}; // asks 每個人在聊天中說過自己缺什麼、有什麼；tried 找誰提過交易
+    this.asks = {}; this.askNo = 0; this.tried = {}; this.spotted = {}; // spotted 誰在第幾個回合被通報過；asks 每個人在聊天中說過自己缺什麼、有什麼；tried 找誰提過交易
     this.claims = {}; this.checks = {}; this.proof = {}; // claims 誰說過誰是人類或喪屍；checks 大家都看到誰查過誰；proof 上次用牌或人類能力的輪數（喪屍不能用牌，那時一定是人類）
 
     const mk = k => ({ id: this.nextCard++, k });
@@ -652,15 +652,25 @@ class Game {
     return u;
   }
   canGive(c) { return c.k !== 'virus' || this.round >= c.got + 2; } // 病毒拿到後隔 1 輪才能傳
-  // 聊天中公開說的：want 缺的、hold 有但自己也要用的、have 多的。電腦玩家靠這個商量交換，說的不一定是真的
-  speak(pid, { want = [], hold = [], have = [], to = null, heard = 0, claims = [] }) {
-    this.asks[pid] = { want, hold, have, to, heard, turn: this.turnNo, no: ++this.askNo };
+  // 聊天中公開說的：want 缺的、hold 有但自己也要用的、have 多的；rally 完成任務後號召大家去哪個出口、第幾輪能逃出，join 答應跟誰去。電腦玩家靠這個商量交換，說的不一定是真的
+  // turn：這是第幾個回合說的。只是回答別人時照舊，才不會讓他在自己的回合開頭不說話
+  speak(pid, { want = [], hold = [], have = [], to = null, heard = 0, claims = [], rally = null, join = null, turn = this.turnNo, meet, chat, help, fight, spot = null }) { // meet 和誰約好碰面、在哪一格；chat 剛回答過誰；help 感染後從第幾個回合開始求救；fight 說好要去打哪個喪屍（lead 是他號召的）；spot 這次通報了哪個喪屍。沒提到就照舊
+    const old = this.asks[pid] || {};
+    if (spot) this.spotted[spot] = this.turnNo;
+    this.asks[pid] = { want, hold, have, to, heard, rally, join, meet: meet === undefined ? old.meet || null : meet && { ...meet, turn: this.turnNo }, chat: chat ? { id: chat, no: this.askNo + 1 } : old.chat || null, help: help === undefined ? old.help || null : help, fight: fight === undefined ? old.fight || null : fight && { ...fight, turn: this.turnNo }, turn, no: ++this.askNo };
     for (const { id, as } of claims) (this.claims[pid] ||= {})[id] = { as, seen: !!(this.checks[pid] && this.checks[pid][id]), no: this.askNo };
+  }
+  // 真人說「儲藏室有喪屍」：那裡有現身的喪屍就當作通報過；只有 1 個還沒現身的人，就當作說他是喪屍
+  report(pid, cells) {
+    const at = this.others(this.byId(pid)).filter(p => cells.has(p.pos)), z = at.filter(p => p.revealed);
+    for (const p of z) this.spotted[p.id] = this.turnNo;
+    if (!z.length && at.length === 1) (this.claims[pid] ||= {})[at[0].id] = { as: 'zombie', seen: !!(this.checks[pid] && this.checks[pid][at[0].id]), no: ++this.askNo };
   }
   prove(p, ok) { if (ok && this.human(p)) this.proof[p.id] = this.round; }
   checked(a, b) { (this.checks[a.id] ||= {})[b.id] = true; }
   // 先問對方要不要交易（看不到牌）。同意後雙方各有物品格，放上去的牌對方才看得到；雙方都確認才交換
   trade(p, t) {
+    for (const [a, b] of [[p, t], [t, p]]) if (this.asks[a.id] && this.asks[a.id].meet && this.asks[a.id].meet.id === b.id) this.asks[a.id].meet = null; // 碰到面了
     (this.tried[p.id] ||= {})[t.id] = { turn: this.turnNo, no: this.askNo };
     this.log(`${p.name} 想和 ${t.name} 交易`, '', null, `${p.name} 想和 ${t.name} 交易`, [[p, '交易', 'o']]);
     this.ask(t, 'tradeAsk', { from: p.name, by: p.id }, { agree: false }, r => {
@@ -823,7 +833,7 @@ class Game {
       trading: deal || null, // 正在交易的 2 個人；放了什麼、確認了沒有，別人都看不到
       pending: mineQ ? { id: q.id, kind: q.kind, data: deal ? this.tradeView(q, me) : q.data } : null,
       markers: [...this.markers.keys()], piles: [...this.piles].map(([c, a]) => [c, a.length]),
-      claims: this.claims, proof: this.proof, gone: this.removedVirus,
+      claims: this.claims, proof: this.proof, spotted: this.spotted, gone: this.removedVirus,
       traps: [...this.traps], circles: this.circles.map(c => c.cell), roped: [...this.roped],
       players: this.players.map(p => ({
         id: p.id, name: p.name, seat: p.seat, role: p.role, revealed: p.revealed, out: p.out, escaped: p.escaped, hp: p.hp, maxHp: p.maxHp,

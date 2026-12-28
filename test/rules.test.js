@@ -473,6 +473,7 @@ test('分段移動：走幾步、行動、再走剩下的步數', () => {
   const go = d => { const L = g.legal(a), c = L.moves.find(c => L.dist[c] === d && M.cells[c].room === '大廳'); g.act('a', { type: 'move', cell: c }); return g.legal(a).max; };
   g.give('a', 'shoes'); assert.equal(g.legal(a).max, 8);
   assert.equal(go(3), 5);
+  g.deck = g.deck.filter(c => (c.k || c) !== 'virus'); // 抽到病毒會變成喪屍，運動鞋就沒有用
   g.markers.set(a.pos, 'card'); g.act('a', { type: 'take', cell: a.pos });
   assert.equal(g.legal(a).max, 5, '拿完還剩 5 步');
   assert.ok(Object.values(g.legal(a).dist).every(d => d >= 1 && d <= 5));

@@ -128,6 +128,7 @@ class Room {
     }
     this.game = new Game(this.members, rng, this.mode);
     this.voice.clear(); // 等待房間的語音到此結束，遊戲中要說話再開麥克風
+    this.replies = [];
     this.gameNo++; this.talk = []; this.scored = false; this.key = ''; this.idleAt = 0;
     for (const m of this.members) m.proxy = false;
   }
@@ -161,6 +162,36 @@ class Room {
     const g = this.game, q = g.pending, ids = q ? q.left || [q.pid] : [g.cur.id], ms = this.members.filter(m => ids.includes(m.id));
     return ms.find(m => this.auto(m)) || ms[0];
   }
+  // 真人問「有什麼可以跟我換」「在哪裡交易」「你能來找我嗎」：電腦玩家過一下就回答，不必等輪到自己
+  hearAsk(m, text) {
+    const g = this.game, bots = this.members.filter(x => x.bot && x.id !== m.id), all = g.view(m.id).players, q = g.byId(m.id).out ? null : bot.asked(text, all.filter(p => !p.out && bots.some(b => b.id === p.id)), all.find(p => p.id === m.id));
+    if (!q) return;
+    if (q.kind === 'report') g.report(m.id, q.place.cells);
+    // 找病毒血清、找人幫忙：各自看自己的手牌決定，能幫的人回答（最多 2 位）；都沒有就 1 位說沒有
+    if (q.all) { const a = q.who.map(p => [p, bot.reply(g.view(p.id), m.id, q.kind, q.place)]).filter(x => x[1]), yes = a.filter(x => x[1].yes).sort((x, y) => y[1].yes - x[1].yes); // 有血清的先說，再來是有急救箱的
+      q.who = (yes.length ? yes.slice(0, 2) : a.slice(0, 1)).map(([p, t]) => ({ ...p, t })); }
+    for (const p of q.who) { this.replies = this.replies.filter(r => r.id !== p.id || r.by !== m.id); this.replies.push({ id: p.id, by: m.id, kind: q.kind, place: q.place, t: p.t }); }
+    this.replyAt = Date.now() + BOT_MS;
+  }
+  tickReply(now) {
+    if (!this.replies || !this.replies.length || now < this.replyAt) return;
+    const { id, by, kind, place, t: ready } = this.replies.shift(), g = this.game, m = this.members.find(x => x.id === id), old = g.asks[id];
+    this.replyAt = now + BOT_MS;
+    const t = m && m.bot && this.members.some(x => x.id === by) && !g.byId(id).out && !g.byId(by).out && (ready || bot.reply(g.view(id), by, kind, place));
+    if (!t) return;
+    if (t.want) g.speak(id, { ...t, turn: old ? old.turn : -1 });
+    this.say(m.name, t.text); this.push();
+  }
+  // 剛被感染的電腦玩家馬上求救，不等輪到自己
+  tickCry(now) {
+    const g = this.game;
+    if (g.pending || now - (this.botAt || 0) < BOT_MS) return;
+    for (const p of g.players) {
+      const m = p.poison && !p.out && this.members.find(x => x.id === p.id), t = m && m.bot && bot.cry(g.view(p.id)), old = g.asks[p.id];
+      if (!t) continue;
+      this.botAt = now; g.speak(p.id, { ...t, turn: old ? old.turn : -1 }); this.say(m.name, t.text); return this.push();
+    }
+  }
   // 交易視窗：兩個人都能動作，電腦操作的那一邊輪流做一個動作
   tickTrade(now) {
     const g = this.game, q = g.pending;
@@ -182,6 +213,7 @@ class Room {
     // 沒有任何真人在線：整局暫停（電腦也不動），有人回來再繼續
     if (!this.members.some(m => m.sock)) { this.idleAt = this.idleAt || now; return; }
     if (this.idleAt) { if (this.deadline) this.deadline += now - this.idleAt; this.idleAt = 0; this.push(); }
+    this.tickReply(now); this.tickCry(now);
     const autos = this.members.filter(m => !m.bot && this.auto(m)).map(m => m.id).join();
     if (autos !== this.autos) { this.autos = autos; this.push(); }
     if (g.pending && g.pending.pids) return this.tickTrade(now);
@@ -360,7 +392,7 @@ io.on('connection', sock => {
   on('start', () => { const { r } = host(); r.start(); r.push(); });
   on('act', d => { const { r, m } = seated(); if (!r.game) fail('遊戲還沒開始'); if (m.proxy) fail('電腦代打中，請先取消代打'); r.game.act(m.id, d); r.push(); });
   on('respond', d => { const { r, m } = seated(); if (!r.game) fail('遊戲還沒開始'); if (m.proxy) fail('電腦代打中，請先取消代打'); r.game.respond(m.id, d.id, d.r); r.push(); });
-  on('chat', d => { const { r, m } = here(); if (m.spec && r.playing) fail('觀戰中不能發言'); const t = String(d.text || '').trim().slice(0, 200); if (t) { if (r.playing) { const h = bot.hear(t, r.game.asks[m.id], r.game.players.filter(p => p.id !== m.id)); if (h) r.game.speak(m.id, h); } r.say(me, t, 0, r.playing || (!!r.game && d.game === true)); r.push(); } });
+  on('chat', d => { const { r, m } = here(); if (m.spec && r.playing) fail('觀戰中不能發言'); const t = String(d.text || '').trim().slice(0, 200); if (t) { if (r.playing) { const h = bot.hear(t, r.game.asks[m.id], r.game.players.filter(p => p.id !== m.id), r.game.asks, !!r.game.byId(m.id).poison); if (h) r.game.speak(m.id, h); } r.say(me, t, 0, r.playing || (!!r.game && d.game === true)); if (r.playing) r.hearAsk(m, t); r.push(); } });
   // 語音：等待房間、遊戲中、遊戲結束後都能開／關麥克風。聲音在玩家之間直接傳，這裡只轉送連線協調訊息
   on('voice', d => {
     const { r, m } = here(), want = !!d.on;
