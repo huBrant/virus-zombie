@@ -32,6 +32,8 @@ test('問「你有什麼東西可以跟我換」，叫到名字的電腦馬上�
     for (const p of g.players) p.hand = p.hand.filter(c => !['knife', 'pistol', 'shotgun', 'sniper'].includes(c.k)); g.players.find(p => p.id === b.id).hand.push({ id: 991, k: 'pistol', got: 1 }, { id: 992, k: 'sniper', got: 1 });
     const k2 = all().length; for (const x of ['我需要武器', '我想要槍']) { const k3 = all().length; assert.ok((await s.ask('chat', { text: x })).ok); await wait(() => all().length > k3); }
     assert.ok(all().slice(k2).every(x => /^.+：回覆甲，(我有多的手槍|我還不確定)/.test(x)), all().slice(k2).join()); n0b = k2;
+    // 說有地圖殘頁但沒說幾號：1 位電腦反問，回答號碼後記住
+    const kM = all().length; assert.ok((await s.ask('chat', { text: '我有地圖' })).ok); await wait(() => all().slice(kM).some(x => /^.+：回覆甲，你的地圖殘頁是幾號？$/.test(x))); assert.ok((await s.ask('chat', { text: '2號' })).ok); assert.ok(g.asks[me.id].have.includes('map2') && !g.asks[me.id].have.includes('map1'));
     // 要急救箱
     for (const p of g.players) { p.hp = p.id === me.id ? 3 : 7; p.hand = p.hand.filter(c => c.k !== 'medkit'); } g.players.find(p => p.id === b.id).hand.push({ id: 993, k: 'medkit', got: 1 });
     const k4 = all().length; for (const x of ['我需要急救箱', '我想要補血的', '我需要藥箱']) { const k5 = all().length; assert.ok((await s.ask('chat', { text: x })).ok); await wait(() => all().length > k5); }

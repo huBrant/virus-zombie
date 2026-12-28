@@ -168,7 +168,7 @@ class Room {
     if (!q) return;
     // 叫的是真人（「小明你在哪裡」），電腦不搶著回答
     const named = x => text.includes(x.name.replace(/\(AI\)$/, ''));
-    if (['offer', 'where', 'come', 'go', 'eta', 'clear', 'rally'].includes(q.kind) && !q.who.some(named) && this.members.some(x => !x.bot && !x.spec && x.id !== m.id && named(x))) return;
+    if (['offer', 'where', 'come', 'go', 'eta', 'clear', 'rally', 'map'].includes(q.kind) && !q.who.some(named) && this.members.some(x => !x.bot && !x.spec && x.id !== m.id && named(x))) return;
     if (q.kind === 'report') g.report(m.id, q.place.cells);
     // 找病毒血清、找人幫忙：各自看自己的手牌決定，能幫的人回答（最多 2 位）；都沒有就 1 位說沒有
     if (q.all) { const a = q.who.map(p => [p, bot.reply(g.view(p.id), m.id, q.kind, q.place)]).filter(x => x[1]), yes = a.filter(x => x[1].yes).sort((x, y) => y[1].yes - x[1].yes); // 有血清的先說，再來是有急救箱的

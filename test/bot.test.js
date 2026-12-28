@@ -532,6 +532,24 @@ test('聽懂真人號召去出口：「要去停機坪的一起來」「要走�
   assert.equal(bot.hear('我少繩子', h2, ps).rally.at, 'heli', '說別的話，號召還在'); for (const s of ['先別來了', '我不能逃了', '取消']) assert.equal(bot.hear(s, h2, ps).rally, null, s); assert.equal(bot.hear('取消', null, ps), null);
   const j = bot.hear('一起去大門', null, ps, { a: { no: 1, rally: { at: 'gate', by: 5 } } }); assert.equal(j.join, 'a', '別人在號召時，是要跟他'); assert.equal(j.rally, null);
 });
+test('地圖殘頁：只說「殘頁」也聽得懂；說有地圖但沒說幾號，不當成 3 種都有，電腦反問，回答號碼後記住', () => {
+  const f = (s, old) => { const r = bot.hear(s, old || null); return r && [r.want.join(), r.have.join(), r.called ? r.called.kind : ''].join('|'); }, all = 'map1,map2,map3';
+  for (const [s, w] of [['我缺殘頁', all + '||'], ['我缺地圖', all + '||'], ['誰有殘頁', all + '||'], ['我缺2號地圖', 'map2||'], ['我缺一號和三號殘頁', 'map1,map3||'], ['我有地圖', '||map'], ['我有多的殘頁可以換', '||map'], ['我有2張地圖', '||map'], ['我有地圖，缺手套', 'gloves||map'], ['地圖換手套', 'gloves||map'], ['我有地圖殘頁1和3', '|map1,map3|'], ['3種地圖我都有', '|' + all + '|'], ['我不缺殘頁', '||']]) assert.equal(f(s), w, s);
+  const h = bot.hear('我有地圖', null); for (const [s, w] of [['1號', '|map1|'], ['是2和3', '|map2,map3|'], ['二號', '|map2|'], ['3種都有', '|' + all + '|'], ['我缺繩索', 'rope||']]) assert.equal(f(s, h), w, s);
+  for (const s of ['我有2張', '2樓', '好']) assert.equal(f(s, h), null, s); assert.equal(f('1號'), null, '沒在問就不算'); assert.equal(f('我有地圖', bot.hear('我有地圖1', null)), '|map1|', '說過幾號就不再問');
+  const g = pals(), vs = () => g.view('b').players, q = s => { g.speak('b', bot.hear(s, g.asks.b)); return bot.asked(s, vs().filter(p => ['a', 'd'].includes(p.id)), vs().find(p => p.id === 'b')); };
+  g.speak('d', { want: ['map2'] }); let r = q('我有地圖'); assert.equal(r.kind, 'map'); assert.deepEqual(r.who.map(p => p.id), ['d'], '缺地圖殘頁的人來問'); assert.equal(bot.reply(g.view('d'), 'b', 'map').text, '回覆B，你的地圖殘頁是幾號？');
+  assert.deepEqual(q('A，我有地圖').who.map(p => p.id), ['a'], '叫到名字的人來問'); assert.equal(q('我有地圖，誰有血清').kind, 'serum', '問了別的就先回答那一句'); g.P.b.revealed = true; assert.match(bot.reply(g.view('a'), 'b', 'map').text, /不跟喪屍換/);
+});
+test('跟人要東西：「我能跟你拿刀嗎」「跟星野借槍」「拿你的刀」都當成想要；自己去拿、別人在拿、不要了都不算', () => {
+  const ps = [{ id: 'a', name: '星野(AI)', pos: 0 }, { id: 'd', name: '小楓(AI)', pos: 3 }], f = s => { const h = bot.hear(s, null, ps), q = bot.asked(s, ps, { id: 'b', name: 'B', pos: 1, ask: h && { ...h, no: 1 } }); return (h ? h.want.join() + '/' + h.have.join() + '/' + (h.arm || '') : '') + '|' + (q ? q.kind + ':' + q.who.map(p => p.id).join() : ''); };
+  const all = {
+    '//weapon|arm:a,d': '我能跟你拿刀嗎?|我可以跟你拿刀嗎|我能跟你借刀嗎|能跟你要刀嗎|我可以拿你的刀嗎|能不能跟你拿刀|我想跟你要武器', '//weapon|arm:a': '星野，我能跟你拿刀嗎?|星野我能跟你拿刀嗎|我能跟星野拿刀嗎', '//gun|arm:a,d': '我能跟你拿手槍嗎|能借你的槍嗎', '//gun|arm:d': '我想跟小楓借手槍',
+    'rope//|': '我能跟你拿繩索嗎|能跟你要繩索嗎', 'medkit//|heal:a,d': '我能跟你拿急救箱嗎', 'antidote//|serum:a,d': '能跟你要血清嗎|我能跟你拿血清嗎', 'map2//|': '我能跟你拿2號地圖嗎',
+    '/knife/|': '你要刀嗎|誰要刀', '/rope/|': '你要的繩索我有', '|': '我去拿刀|我拿刀打他|我跟你去拿刀|星野跟小楓拿刀|我用刀打星野|他要跟你拿刀|我不想跟你拿繩索', '//|': '不用跟你拿刀了|我跟你拿到刀了',
+  };
+  for (const [w, list] of Object.entries(all)) for (const s of list.split('|')) assert.equal(f(s), w, s);
+});
 test('真人號召後：電腦衡量再回答，答應了就走到出口 4 格以內、不擋住出口；不跟會說原因；取消就不去了', () => {
   // b 是真人，站在大門外不遠；a 是電腦
   const mk = (round = 12, f = () => {}) => { const g = setup(round, 3); g.P.b.pos = M.at(2, 3, 6); g.P.a.pos = M.at(2, 9, 2); g.proof = { b: round }; f(g); return g; };
