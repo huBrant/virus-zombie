@@ -896,3 +896,23 @@ test('任務 9：對方拿自己沒有的任務物品來就願意換；對方沒
   assert.equal(chat(mk(['gloves', 'rope'], ['rope']), s), '回覆B，我沒有多的手套', '繩索已經有了'); g = mk(['gloves'], ['rope']); g.P.a.zombie = true; assert.match(chat(g, s), /我沒有多的手套/);
   g = mk(['gloves', 'hook'], ['rope', 'map1']); chat(g, 'A，我用繩索和地圖殘頁1換你的手套和安全扣'); assert.deepEqual(trade(g, 'b', 'rope', 'map1'), ['map1,rope', 'gloves,hook'], '2 種換 2 種');
 });
+test('看到交易後當場用病毒血清抵銷：旁觀的電腦也知道給病毒的是喪屍，會提醒大家，說過就不重複', () => {
+  // b 把病毒給 a，a 抵銷；c 是現身的喪屍王，d、e 在旁邊看
+  const mk = (anti = true) => {
+    const g = new Game(['a', 'b', 'c', 'd', 'e'].map(id => ({ id, name: id.toUpperCase() })), undefined, 'crazy'); g.first = 0; g.turnIdx = 1; g.round = 5; g.pending = null; g.traps.clear(); g.markers.clear();
+    const far = [M.at(2, 2, 2), M.at(2, 3, 2), M.at(4, 11, 8), M.at(4, 6, 0), M.at(4, 8, 0)];
+    g.players.forEach((p, i) => Object.assign(p, { role: 'guard', mission: [8, 3, 2, 1, 6][i], king: i === 2, zombie: i === 1 || i === 2, revealed: false, hp: 7, poison: null, know: {}, hand: [], pos: far[i], moved: false, acted: false })); g.P = Object.fromEntries(g.players.map(p => [p.id, p]));
+    g.P.a.hand = anti ? [{ id: 900, k: 'antidote', got: 1 }] : []; g.P.b.hand = [{ id: 901, k: 'virus', got: 1 }];
+    g.act('b', { type: 'trade', target: 'a' }); g.respond('a', g.pending.id, { agree: true }); g.respond('b', g.pending.id, { put: 901 }); for (const p of ['b', 'a']) g.respond(p, g.pending.id, { ok: true, v: g.pending.v }); return g;
+  };
+  const turn = (g, p) => { g.turnIdx = g.P[p].seat; g.turnNo++; Object.assign(g.P[p], { moved: false, acted: false }); const x = bot.talk(g.view(p)); if (x) g.speak(p, x); return x ? x.text : ''; }, sus = (g, p) => bot.guess(g.view(p));
+  let g = mk(); assert.equal(sus(g, 'd').b, 1); assert.equal(sus(g, 'e').b, 1); assert.ok(sus(g, 'd').c > 0.1 && sus(g, 'd').c < 0.6, '只知道 b 是喪屍，不知道誰是喪屍王'); assert.deepEqual(g.P.d.know, {}, '只是推理，不算查驗過');
+  assert.match(turn(g, 'd'), /A和B交易後用了病毒血清，B是喪屍，大家小心/); assert.ok(!/病毒血清，B/.test(turn(g, 'e')), '有人說過就不重複'); assert.ok(!/B是喪屍/.test(turn(g, 'd')), '自己說過也不重複');
+  assert.match(turn(g, 'a'), /B想把病毒傳給我，是喪屍/);
+  // 別人問、號召、交易：都當他是喪屍
+  g = mk(); assert.match(bot.reply(g.view('d'), 'e', 'who', { as: 'zombie', you: false, ids: ['b'] }).text, /A和B交易後用了病毒血清，B是喪屍/); assert.match(bot.reply(g.view('d'), 'b', 'offer').text, /我不跟喪屍換/);
+  // 躲著的喪屍也看得出來：不咬隊友，也不說他是人類
+  g = mk(); assert.match(bot.reply(g.view('c'), 'e', 'who', { as: 'zombie', you: false, ids: ['b'] }).text, /B是喪屍/); for (let i = 0; i < 30; i++) { g.claims.c = {}; assert.ok(!/B是人類/.test(turn(g, 'c'))); }
+  // 沒有抵銷就看不出來；自己抽到病毒再抵銷，和別人無關
+  g = mk(false); assert.ok(sus(g, 'd').b < 0.9); assert.deepEqual(g.caught, {}); g.P.d.hand = [{ id: 902, k: 'antidote', got: 1 }]; g.gainVirus(g.P.d, { id: 903, k: 'virus' }, null, true); assert.deepEqual(g.caught, {});
+});

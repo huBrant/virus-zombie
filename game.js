@@ -26,6 +26,7 @@ class Game {
     this.roped = []; this.ropeCards = []; // roped 被封住的門（最多 2 扇），ropeCards 是同順序的鐵鍊
     this.removedVirus = 0;
     this.asks = {}; this.askNo = 0; this.tried = {}; this.spotted = {}; this.stuck = {}; // stuck 被請離開出口的人：at 哪個出口、n 請了幾次都沒讓開； spotted 誰在第幾個回合被通報過；asks 每個人在聊天中說過自己缺什麼、有什麼；tried 找誰提過交易
+    this.caught = {}; // 交易後對方當場用病毒血清抵銷：大家都看得到，給病毒的一定是喪屍。by 誰抵銷的、no 那時說到第幾則
     this.claims = {}; this.checks = {}; this.proof = {}; this.deed = {}; // deed 那次用了什麼（紀錄都看得到）；claims 誰說過誰是人類或喪屍；checks 大家都看到誰查過誰；proof 上次用牌或人類能力的輪數（喪屍不能用牌，那時一定是人類）
 
     const mk = k => ({ id: this.nextCard++, k });
@@ -234,6 +235,7 @@ class Game {
     if (this.human(p) && useAntidote && anti) {
       this.take(p, anti.id);
       this.log(`${p.name} 公開打出病毒血清，抵銷了病毒`, 'use', null, `${p.name} 用病毒血清抵銷病毒`, [[p, '使用', 'o'], [p, '抵銷病毒', 'g']]);
+      if (from) this.caught[from.id] = { by: p.id, no: this.askNo };
       return this.discardVirus(1);
     }
     card.got = this.round; p.hand.push(card);
@@ -884,7 +886,7 @@ class Game {
       trading: deal || null, // 正在交易的 2 個人；放了什麼、確認了沒有，別人都看不到
       pending: mineQ ? { id: q.id, kind: q.kind, data: deal ? this.tradeView(q, me) : q.data } : null,
       markers: [...this.markers.keys()], piles: [...this.piles].map(([c, a]) => [c, a.length]),
-      claims: this.claims, proof: this.proof, deed: this.deed, spotted: this.spotted, stuck: this.stuck, gone: this.removedVirus,
+      caught: this.caught, claims: this.claims, proof: this.proof, deed: this.deed, spotted: this.spotted, stuck: this.stuck, gone: this.removedVirus,
       traps: [...this.traps], circles: this.circles.map(c => c.cell), roped: [...this.roped],
       players: this.players.map(p => ({
         id: p.id, name: p.name, seat: p.seat, role: p.role, revealed: p.revealed, out: p.out, escaped: p.escaped, hp: p.hp, maxHp: p.maxHp,

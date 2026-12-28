@@ -15,6 +15,12 @@ function wants(v) { // 自己任務需要的物品
   if (m === 9) return Object.keys(CARDS).filter(isTask);
   return [];
 }
+// 看到有人交易後當場用病毒血清抵銷病毒：給病毒的一定是喪屍，不用等人說。只知道是喪屍，不知道是不是喪屍王
+function wise(v) {
+  const ids = Object.keys(v.caught || {}).filter(id => id !== v.me.id && !v.me.know[id]);
+  return ids.length ? { ...v, me: { ...v.me, know: { ...v.me.know, ...Object.fromEntries(ids.map(id => [id, 'caught'])) } } } : v;
+}
+const deduced = (v, id, n) => { const by = v.players.find(p => p.id === v.caught[id].by); return `${by.id === v.me.id ? '我' : call(by)}和${n}交易後用了病毒血清，${n}是喪屍`; };
 const homeOf = k => HOMES.find(h => h.cards.includes(k)).rooms;
 const self = v => v.players.find(p => p.id === v.me.id);
 // 場上可能是人類的其他玩家：還沒出局、沒現身，自己也不知道他是喪屍。一個都沒有就是只剩自己，不用再說話，專心逃出
@@ -206,7 +212,9 @@ function accuse(v, old) {
     if (back) add(back.by, 'zombie', n => `我是人類，${n}在說謊，他才是喪屍`); // 不管對方是查過還是用猜的，都反咬
     const last = new Map(v.me.peeks.map(k => [k.id, k]));
     for (const [id, k] of last) if (!k.zombie && !v.me.know[id] && !(mine[id] && mine[id].as === 'zombie' && k.round < v.round - 1)) add(id, 'human', n => `${saw(n)}是人類`);
-    for (const id of Object.keys(v.me.know)) add(id, 'zombie', n => (last.has(id) && last.get(id).zombie ? `${saw(n)}是喪屍，大家小心` : `${n}想把病毒傳給我，是喪屍，大家小心`));
+    const told = id => Object.entries(v.claims).some(([by, x]) => by !== v.me.id && x[id] && x[id].as === 'zombie' && x[id].no > v.caught[id].no); // 推理出來的，有人說過就不用再說
+    for (const id of Object.keys(v.me.know)) if (v.me.know[id] !== 'caught' || (last.has(id) && last.get(id).zombie)) add(id, 'zombie', n => (last.has(id) && last.get(id).zombie ? `${saw(n)}是喪屍，大家小心` : `${n}想把病毒傳給我，是喪屍，大家小心`));
+    for (const id of Object.keys(v.me.know)) if (v.me.know[id] === 'caught' && !told(id)) add(id, 'zombie', n => `${deduced(v, id, n)}，大家小心`);
     const G = guess(v), top = Object.keys(G).filter(id => G[id] >= 0.7 && !v.me.know[id]).sort((a, b) => G[b] - G[a])[0];
     const j = jam(v), pest = j && j.who.map(p => p.id).filter(id => balks(v, id) && G[id] >= 0.5 && !v.me.know[id]).sort((a, b) => G[b] - G[a])[0]; // 擋住自己、請了又不讓開的人
     if (pest) add(pest, 'zombie', n => `${n}一直擋住${M.exits[j.at].name}不讓開，我懷疑他是喪屍`);
@@ -214,7 +222,7 @@ function accuse(v, old) {
   } else {
     if (back) add(back.by, 'zombie', n => `我是人類，${n}在說謊，他才是喪屍`);
     if (!claims.length && v.round >= 2 && Object.keys(mine).length < 3 && Math.random() < (v.me.zombie ? 0.35 : 0.8)) {
-      const mates = Object.keys(v.me.know).filter(id => !P(id).revealed && !P(id).out), men = v.players.filter(p => p.id !== v.me.id && !v.me.know[p.id] && !p.revealed && !p.out && !mine[p.id]);
+      const mates = Object.keys(v.me.know).filter(id => !P(id).revealed && !P(id).out && !(v.caught || {})[id]), men = v.players.filter(p => p.id !== v.me.id && !v.me.know[p.id] && !p.revealed && !p.out && !mine[p.id]);
       const t = men.find(p => seen(p.id)) || pick(men.filter(p => !(p.id in v.proof))) || pick(men), mate = pick(mates);
       if (mate && Math.random() < 0.5) add(mate, 'human', n => (seen(mate) ? `${saw(n)}是人類` : `我覺得${n}是人類`));
       else if (t) add(t.id, 'zombie', n => (seen(t.id) ? `${saw(n)}是喪屍，大家小心` : `我猜${n}是喪屍`));
@@ -234,6 +242,7 @@ function judge(v, o, by, G, asks) {
   const evil = v.players.filter(p => p.id !== v.me.id && p.id !== id && !p.revealed && v.claims[p.id] && v.claims[p.id][id] && v.claims[p.id][id].as === 'zombie').map(p => (p.id === by ? '你' : call(p)))[0];
   const hint = balks(v, id) ? `，請${it}離開出口都不讓` : evil ? `，${evil}說過${it}是喪屍` : !r ? `，${it}還沒有用過牌或能力` : '';
   const proven = { text: `${n}${used}，${was(r)}${G[id] >= 0.5 ? '，但後來可能變成喪屍了' : ''}`, rank: G[id] >= 0.5 ? 2 : 0 };
+  if (v.caught && v.caught[id] && (z || v.me.know[id] === 'caught') && !(k && k.zombie)) return { text: deduced(v, id, n), rank: 3, as: 'zombie' }; // 大家都看得出來，躲著的喪屍也照實說
   if (!z) {
     if (v.me.know[id]) return { text: k && k.zombie ? `我看過${n}的身分，是喪屍` : `${n}想把病毒傳給我，是喪屍`, rank: 3, as: 'zombie' };
     if (r && !(k && (asks || k.round > r))) return proven;
@@ -256,7 +265,7 @@ function judge(v, o, by, G, asks) {
 function minds(v, by, only) {
   if (!bad(v)) return guess(v);
   const mine = v.claims[v.me.id] || {}, G = {}, men = v.players.filter(p => p.id !== v.me.id && !p.out && !p.revealed);
-  for (const p of men) G[p.id] = p.id in v.proof && !(viruses(v) > 0 && mine[p.id]) ? 0 : mine[p.id] ? (mine[p.id].as === 'zombie' ? 0.8 : 0.1) : v.me.know[p.id] || v.me.checks.includes(p.id) ? 0.1 : 0.35;
+  for (const p of men) G[p.id] = v.caught && v.caught[p.id] ? 0.97 : p.id in v.proof && !(viruses(v) > 0 && mine[p.id]) ? 0 : mine[p.id] ? (mine[p.id].as === 'zombie' ? 0.8 : 0.1) : v.me.know[p.id] || v.me.checks.includes(p.id) ? 0.1 : 0.35;
   const free = men.filter(p => G[p.id] === 0.35 && (only ? only.includes(p.id) : p.id !== by));
   if (free.length && !men.some(p => G[p.id] >= 0.7) && Math.random() < 0.5) G[pick(free).id] = 0.8;
   return G;
@@ -1519,4 +1528,5 @@ function answer(v) {
   }
   return {};
 }
-module.exports = { decide, answer, talk, hear, asked, reply, cry, settled, calloff, guess, squad };
+const see = f => (v, ...x) => f(wise(v), ...x);
+module.exports = { decide: see(decide), answer: see(answer), talk: see(talk), hear, asked, reply: see(reply), cry: see(cry), settled: see(settled), calloff: see(calloff), guess: see(guess), squad: see(squad) };
