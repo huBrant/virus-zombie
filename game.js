@@ -482,9 +482,11 @@ class Game {
       case 'end': this.endTurn(p); return;
       case 'move': {
         inside(L.moves, a.cell, '走不到那一格');
+        const base = p.revealed && p.role === 'messenger' && !p.now.web && !p.now.curse ? this.moveMax(p) - 2 : Infinity, run = p.steps <= base; // 狂奔：這回合第 1 次走超過沒有加成時的步數才寫
         p.moved = true; p.steps += L.dist[a.cell]; if (p.acted) p.bites = 0;
         const from = M.cells[p.pos], to = M.cells[a.cell]; if (M.isLift(a.cell) && !(M.isLift(p.pos) && from.f === to.f)) p.boxed = true;
         this.log(from.room === to.room ? `${p.name} 在${to.room}移動` : `${p.name} 從${from.room}走到${to.room}`);
+        if (run && p.steps > base) this.power(p, '這回合移動 +2');
         this.enter(p, a.cell, true);
         return;
       }
@@ -585,7 +587,7 @@ class Game {
         if (def === 'shield') return;
         let dmg = base;
         if (this.holds(t, 'vest')) dmg = Math.max(0, dmg - 2);
-        if (t.revealed && t.role === 'guard') dmg = Math.max(1, dmg - 1); // 厚皮
+        if (t.revealed && t.role === 'guard' && dmg > 1) { dmg--; this.power(t, '武器傷害 −1'); }
         this.weaponDamage(p, t, dmg, what);
       });
     };
@@ -628,18 +630,21 @@ class Game {
       cb('');
     });
   }
+  // 喪屍一直有效的能力（不用按按鈕）發揮作用時，也寫進遊戲紀錄
+  power(p, text) { this.log(`${p.name} 的${ROLES[p.role].z[0]}：${text}`, 'skill'); }
   bite(p, t) {
-    const roll = this.d6(), what = `${p.name} 撕咬 ${t.name}`;
-    this.log(`${p.name} 撕咬 ${t.name}，擲出 ${roll}${roll === 1 ? '，失敗' : ''}`, 'hit', null, roll === 1 && !t.zombie ? `${what}，失敗` : '', roll === 1 && !t.zombie && [[p, '撕咬', 'r'], [t, '沒撕咬到', 'w']]);
+    const roll = this.d6(), what = `${p.name} 撕咬 ${t.name}`, direct = !t.zombie && (roll === 6 || (roll === 5 && p.role === 'mage'));
+    if (p.role === 'hunter' && this.dist(p, t) > 1) this.power(p, `從距離 2 撕咬 ${t.name}`);
+    this.log(`${p.name} 撕咬 ${t.name}，擲出 ${roll}${roll === 1 ? '，失敗' : direct ? '，直接變喪屍' : ''}`, 'hit', null, roll === 1 && !t.zombie ? `${what}，失敗` : '', roll === 1 && !t.zombie && [[p, '撕咬', 'r'], [t, '沒撕咬到', 'w']]);
     if (t.zombie) { this.log(`${t.name} 其實也是喪屍，撕咬無效`, '', null, `${what}，無效`, [[p, '撕咬', 'r'], [t, '無效', 'w']]); return this.reveal(t); } // 擲出 1 也要現身
     if (roll === 1) return;
-    const direct = roll === 6 || (roll === 5 && p.role === 'mage');
+    if (direct && roll === 5) this.power(p, '擲出 5 也會直接變成喪屍');
     const base = p.king && this.round >= 5 ? 7 : 4;
     this.defend(t, what, { by: p.name, text: direct ? '會直接變成喪屍' : `撕咬：基本傷害 ${base}，並且感染` }, true, def => {
       if (def) return;
       if (p.role === 'detective' && t.hand.length) {
         const c = t.hand[Math.floor(this.rng() * t.hand.length)];
-        if (c.k !== 'virus') { this.drop(t.pos, [this.take(t, c.id)]); this.log(`搜刮：${t.name} 掉了 1 張手牌在腳下`); }
+        if (c.k !== 'virus') { this.drop(t.pos, [this.take(t, c.id)]); this.power(p, `${t.name} 掉了 1 張手牌在腳下`); }
       }
       if (direct) return this.turnByBite(t, p, '被撕咬');
       const dmg = Math.max(0, base - (this.holds(t, 'vest') ? 2 : 0));
@@ -647,8 +652,9 @@ class Game {
       if (!dmg) return;
       t.hp -= dmg;
       if (t.hp <= 0) return this.turnByBite(t, p, '被撕咬到血量歸零');
-      if (p.role === 'alchemist') { t.next.slow += 3; this.log(`消極：${t.name} 下一回合移動 −3`, 'hit'); }
+      if (p.role === 'alchemist') { t.next.slow += 3; this.power(p, `${t.name} 下一回合移動 −3`); }
       if (!t.poison) this.log(`${t.name} 感染了，每次自己的回合結束都會扣血`, 'hit');
+      if (p.role === 'doctor' && !(t.poison && t.poison.toxic)) this.power(p, `${t.name} 每回合改扣 3 滴血`);
       t.poison = { by: p.id, toxic: p.role === 'doctor' || !!(t.poison && t.poison.toxic) };
     });
   }
