@@ -1,7 +1,7 @@
 'use strict';
 const D = window.DATA, $ = s => document.querySelector(s);
 const sock = io();
-let S = null, U = null, rooms = [], gameSel = null, backAt = '', mode = null, sel = null, place = null, placeLv = null, // place 是手動切換去看的房間，null 表示跟著目前輪到的人；placeLv 是那時的大小，null 表示照平常的大小
+let S = null, U = null, rooms = [], gameSel = null, backAt = '', mode = null, sel = null, place = null, // place 是手動切換去看的房間，null 表示跟著目前輪到的人
    got = 0, tapAt = null, // tapAt 上次點地圖的螢幕位置
   tab = null; // 遊戲中下方橫列打開的資訊：task 角色與任務、items 物品、map 地圖、people 遊戲玩家、log 遊戲紀錄
 let seen = { game: 0, log: 0, pend: 0, over: 0, turn: '', chat: 0 }, busy = false, loginErr = '';
@@ -241,7 +241,6 @@ const EXIT = Object.values(D.exits); // 逃生出口只能逃出，不通往別�
 const up = c => (D.cells[STAIR.get(c)].f < D.cells[c].f ? '↑' : '↓'); // 樓層由上往下編號
 const at = c => `${D.cells[c].room}（${D.floors[D.cells[c].f].name}）`;
 // 相通的房間：門或樓梯。[自己這側的格子, 對面的格子, 是不是樓梯]
-const LINKS = [...D.doors.flatMap(d => d.edges.map(e => [...e, false])), ...D.stairs.map(([, a, b]) => [a, b, true])].flatMap(([a, b, z]) => [[a, b, z], [b, a, z]]);
 // 走路：相鄰的格子（同房間、沒被封住的門、樓梯），用來畫走過去的路線和找最近的站位
 const NB = D.cells.map((q, c) => D.cells.flatMap((o, d) => (o.room === q.room && Math.abs(o.c - q.c) + Math.abs(o.r - q.r) === 1 && (LIFT.has(c) === LIFT.has(d) || o.r === q.r) ? [d] : [])));
 const GATES = D.doors.flatMap(d => d.edges.flatMap(([a, b]) => [[a, b, d.id], [b, a, d.id]]));
@@ -268,23 +267,56 @@ const HALL = D.cells.findIndex(q => q.room === '大廳');
 // 開始在地圖上選格子：現在的畫面已經看得到所有選項（移動只要看得到其中一格）就不動，看不到才切回目前輪到的人（選格子的就是他）
 const setMode = m => {
   const { lv, room } = look(), cells = m.cells || (m.doors || []).flatMap(d => D.doors[d].edges.flat());
-  if (lv !== 'all' && !cells[m.move ? 'some' : 'every'](c => (lv === 'floor' ? D.cells[c].f === room.f : D.cells[c].room === room.name))) place = null;
-  mode = m; tab = null; render();
+  if (lv !== 'all' && !cells[m.move ? 'some' : 'every'](c => D.cells[c].f === room.f)) place = null;
+  cam = null; mode = m; tab = null; render();
 };
 const follow = () => { const f = !mode && floats.find(f => f.hold); if (f) return f.hold.at; const p = P(G().current); return p.pos === null ? HALL : p.pos; }; // 中間的地圖跟著目前輪到的人
-const baseLv = () => (innerWidth <= 860 ? 'room' : 'floor'); // 平常的大小：手機看一個房間，電腦看一個樓層
-// 目前看的地方：lv 是大小（all 全部、floor 樓層、room 房間），room 是看的房間。要在地圖上選格子時，自動換成看得到所有選項的大小
+// 目前看的地方：lv 是大小（all 全部、floor 樓層），room 是看的房間。要在地圖上選格子時，自動換成看得到所有選項的大小
 function look() {
   const room = place ? ROOMS.find(r => r.name === place) : roomOf(follow());
-  let lv = (place && placeLv) || baseLv();
-  if (mode && mode.cells && !mode.near) { // near：已經從全部地圖點進其中一個房間
-    if (mode.cells.some(c => D.cells[c].f !== room.f)) lv = 'all';
-    else if (lv === 'room' && mode.cells.some(c => D.cells[c].room !== room.name)) lv = 'floor';
-  }
+  let lv = 'floor';
+  if (mode && mode.cells && !mode.near && mode.cells.some(c => D.cells[c].f !== room.f)) lv = 'all'; // near：已經從全部地圖點進其中一個房間
   return { lv, room };
 }
-const goRoom = n => { place = n; placeLv = tab = null; render(); };
-const reachable = () => { const l = L(); return new Set(l && (!mode || mode.move) ? l.moves.map(c => D.cells[c].room) : []); };
+const goRoom = n => { place = n; cam = tab = null; render(); };
+// ---------- 手機的地圖：1 格固定大小，1 指滑動，2 指放大縮小 ----------
+// cam 是自己滑過的畫面 { at 當時的 place, x, y 畫面中心, u 1 像素是幾個地圖單位 }，place 變了就不算數；view 是現在畫的範圍，電腦和全部地圖不用，是 null
+let cam = null, view = null;
+const CELL = 36, CELL_MAX = 90, AREA = FBOX.map(([x, y, w, h]) => [x, y - 40, w, h + 40]); // 1 格平常、最大是幾像素；AREA 是能滑的範圍，上面多留樓層名稱的位置
+function aim(room, wide, tall) {
+  const [, , W, H] = AREA[room.f], fit = Math.max(W / wide, H / tall), own = place && cam && cam.at === place ? cam : null;
+  const u = own ? own.u : mode && (mode.cells || mode.doors) ? fit : C / CELL; // 選格子時整層都看得到
+  const [x, y] = own ? [own.x, own.y] : place ? [room.x + room.w / 2, room.y + room.h / 2] : xy(follow()).map(v => v + C / 2);
+  view = { room, wide, tall, fit }; return pan(x, y, u, own);
+}
+function pan(x, y, u, own) { // 不滑出這層樓；放得下時左右置中、靠上。自己滑時下面多留一段，被聊天文字蓋住的格子才滑得出來
+  const [X, Y, W, H] = AREA[view.room.f]; u = Math.min(view.fit, Math.max(C / CELL_MAX, u));
+  const w = view.wide * u, h = view.tall * u, left = w >= W ? X - (w - W) / 2 : Math.max(X, Math.min(x - w / 2, X + W - w)), top = Math.max(Y, Math.min(y - h / 2, Y + H + (own ? innerHeight * 0.19 * u : 0) - h));
+  return Object.assign(view, { u, x: left + w / 2, y: top + h / 2, box: [left, top, w, h] }).box;
+}
+const inView = c => { if (!view) return true; const [x, y] = xy(c), [X, Y, w, h] = view.box; return D.cells[c].f === view.room.f && x + C / 2 > X && x + C / 2 < X + w && y + C / 2 > Y && y + C / 2 < Y + h; };
+const keep = () => { place ||= view.room.name; cam = { at: place, x: view.x, y: view.y, u: view.u }; }; // 畫面停在這裡，不再跟著人
+function slidable(el) {
+  const on = new Map(); let from = null, moved = false, ended = 0;
+  const spot = () => { const p = [...on.values()], n = p.length, x = p.reduce((s, q) => s + q[0], 0) / n, y = p.reduce((s, q) => s + q[1], 0) / n; return { x, y, d: n > 1 ? Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]) : 0 }; };
+  const start = () => { from = on.size && view ? { ...spot(), v: { ...view } } : null; }; // 手指數變了就從現在的畫面重新算
+  el.addEventListener('pointerdown', e => { if (e.isPrimary) on.clear(); if (!view || on.size > 1) return; if (!on.size) moved = false; on.set(e.pointerId, [e.clientX, e.clientY]); start(); });
+  el.addEventListener('pointermove', e => {
+    if (!on.has(e.pointerId)) return;
+    on.set(e.pointerId, [e.clientX, e.clientY]);
+    if (!view || !from) return;
+    const now = spot(), { v } = from, r = el.getBoundingClientRect();
+    if (!moved) { if (on.size < 2 && Math.hypot(now.x - from.x, now.y - from.y) < 8) return; moved = true; for (const id of on.keys()) try { el.setPointerCapture(id); } catch { /* 手指已經放開 */ } }
+    const u = Math.min(view.fit, Math.max(C / CELL_MAX, from.d && now.d ? v.u * from.d / now.d : v.u));
+    // 手指按住的那一點一直在手指下面
+    pan(v.box[0] + (from.x - r.left) * v.u - (now.x - r.left) * u + v.wide * u / 2, v.box[1] + (from.y - r.top) * v.u - (now.y - r.top) * u + v.tall * u / 2, u, true);
+    keep(); el.querySelector('svg.map').setAttribute('viewBox', view.box.join(' '));
+  });
+  const end = e => { if (!on.delete(e.pointerId)) return; start(); if (moved && !on.size) { ended = performance.now(); stale = true; setTimeout(flush, 80); } }; // 放開後重畫，字的大小才會照新的比例
+  el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+  el.addEventListener('click', e => { if (moved && performance.now() - ended < 400) { e.stopPropagation(); e.preventDefault(); } }, true); // 滑動放開時不算點格子
+  return el;
+}
 
 // 「地圖」打開後的全部地圖有多大：盡量放大到不用捲動
 function wholeSize() {
@@ -321,13 +353,14 @@ function drawFloats(svg, box, R, px) {
 }
 function mapView(whole) { try { return drawMap(whole); } finally { org = ORG; } }
 function drawMap(whole) {
-  const g = G(), l = L(), now = look(), { room } = now, lv = whole ? 'all' : now.lv, size = whole && wholeSize(), pre = whole ? 'w-' : '', can = reachable(), gold = seek();
-  let plan, box = lv === 'all' ? null : lv === 'floor' ? FBOX[room.f] : [room.x - C * 0.8, room.y - C * 0.8, room.w + C * 1.6, room.h + C * 1.6];
+  const g = G(), l = L(), now = look(), { room } = now, lv = whole ? 'all' : now.lv, size = whole && wholeSize(), pre = whole ? 'w-' : '', gold = seek();
+  let plan, box = lv === 'all' ? null : FBOX[room.f], area;
   // 地圖框實際的大小
   const m = $('.mapp'), wide = whole ? size[0] : m.clientWidth, chat = $('.game .talk'), over = getComputedStyle(chat).position === 'absolute';
   const replan = h => { if (lv === 'all') { plan = whole || innerWidth > 860 ? planFor(wide, h) : MapArt.MAIN; box = plan.box; org = plan.org; } }; replan(whole ? size[1] : m.clientHeight);
   // 寬螢幕的聊天疊在地圖左下的空白處；地圖太寬會碰到聊天時，才把聊天那一行的高度讓出來
   const hit = over && (wide - Math.min(wide, m.clientHeight * box[2] / box[3])) / 2 < chat.offsetWidth, tall = whole ? size[1] : m.clientHeight - (hit ? chat.offsetHeight : 0); replan(tall);
+  if (!whole) { view = null; if (lv === 'floor' && innerWidth <= 860) { box = aim(room, wide, tall); area = AREA[room.f]; } }
   const u = Math.max(box[2] / wide, box[3] / tall), px = (n, min = 0) => Math.max(min, n * u); // 螢幕上的 n 像素換算成地圖單位，縮小時字才不會太小
   const svg = s('svg', { class: 'map lv-' + lv + (whole ? ' whole' : ''), viewBox: box.join(' '), preserveAspectRatio: innerWidth > 860 ? 'xMidYMid' : 'xMidYMin', style: `height:${tall}px` + (whole ? `;width:${wide}px` : ''), role: 'img', 'aria-label': whole ? '全部地圖，點房間切換' : '遊戲地圖' }, MapArt.node(plan, whole ? 'w' : ''));
   const sq = (c, cls, i = 3) => { const [x, y] = xy(c); return s('rect', { x: x + i, y: y + i, width: C - 2 * i, height: C - 2 * i, class: cls }); };
@@ -346,7 +379,7 @@ function drawMap(whole) {
   for (const d of g.roped) doorMark(d, '#aeb6b8');
   // 房名放在房間正中央；閣樓中間是望遠鏡，改放左上
   if (lv === 'all') for (const r of ROOMS) svg.append(label(r.x + r.w * (r.name === '閣樓' ? 0.25 : 0.5), r.y + r.h * ({ 閣樓: 0.22, 停機坪: 0.09, 車庫: 0.7 }[r.name] || 0.5) + px(5), r.name, Math.min(px(12, 40), r.w / r.name.length), { 'stroke-width': px(3) }));
-  if (lv !== 'room') for (const [a, b] of STAIR) { const [x, y] = xy(a), q = D.cells[a], z = lv === 'all' ? px(9, 24) : px(11, 22), r = q.c > D.floors[q.f].w / 2, low = !NB[a].some(n => D.cells[n].r > q.r), t = up(a) + (lv === 'all' ? D.floors[D.cells[b].f].short : D.cells[b].room); svg.append(label(r ? x + C - 4 : x + 4, low ? y - 4 : y + C + z - 4, t, z, { style: `text-anchor:${r ? 'end' : 'start'}`, fill: '#14608f' })); }
+  for (const [a, b] of STAIR) { const [x, y] = xy(a), q = D.cells[a], z = lv === 'all' ? px(9, 24) : px(11, 22), r = q.c > D.floors[q.f].w / 2, low = !NB[a].some(n => D.cells[n].r > q.r), t = up(a) + (lv === 'all' ? D.floors[D.cells[b].f].short : D.cells[b].room); svg.append(label(r ? x + C - 4 : x + 4, low ? y - 4 : y + C + z - 4, t, z, { style: `text-anchor:${r ? 'end' : 'start'}`, fill: '#14608f' })); }
   // 空格上的牌畫在房名和樓梯文字上面，小房間才不會被蓋住；全部地圖的棋子比格子大，所以等棋子畫完再放
   for (const [c, n] of g.piles) if (lv !== 'all' && !stood.has(c)) svg.append(pileMark(c, n));
   // 棋子：全部地圖時畫大一點；先畫別人，自己和目前行動的人在最上面
@@ -374,30 +407,13 @@ function drawMap(whole) {
   // 選到的格子：橘框加圖釘，縮小時也看得到
   if (sel !== null) { const [x, y] = xy(sel), k = Math.max(1, u / 2); svg.append(sq(sel, 'sel', 5), s('path', { class: 'pin', d: `M${x + C / 2} ${y + 14}l${-15 * k} ${-24 * k}a${17 * k} ${17 * k} 0 1 1 ${30 * k} 0z` })); }
   drawTrail(svg, Math.max(1, u * 0.7));
-  if (lv === 'room') { // 房間外面蓋淡，門外標出通往哪裡，點了就切過去
-    const [bx, by, bw, bh] = box, q = 7;
-    svg.append(s('path', { d: `M${bx} ${by}h${bw}v${bh}h${-bw}zM${room.x - q} ${room.y - q}v${room.h + 2 * q}h${room.w + 2 * q}v${-room.h - 2 * q}z`, class: 'mapout', opacity: 0.8 }));
-  }
-  { const [bx, by, bw, bh] = box; svg.append(s('path', { d: `M-9000 -9000h20000v20000h-20000zM${bx} ${by}v${bh}h${bw}v${-bh}z`, class: 'mapout' })); } // 範圍外不露出別的樓層
+  { const [bx, by, bw, bh] = area || box; svg.append(s('path', { d: `M-9000 -9000h20000v20000h-20000zM${bx} ${by}v${bh}h${bw}v${-bh}z`, class: 'mapout' })); } // 範圍外不露出別的樓層
   if (!whole) drawFloats(svg, box, R, px);
   const taps = s('g', {});
   D.cells.forEach((q, c) => {
     if (lv === 'all' || q.f === room.f) { const [x, y] = xy(c); taps.append(s('rect', { x, y, width: C, height: C, class: 'tap', 'data-c': c, onclick: e => tapCell(c, lv, room, e) })); }
   });
   svg.append(taps);
-  if (lv === 'room') {
-    const done = new Set();
-    for (const [a, b, z] of LINKS) {
-      const to = D.cells[b].room; if (D.cells[a].room !== room.name || done.has(z ? a : to)) continue;
-      done.add(z ? a : to);
-      const [x, y] = xy(a), up1 = Math.abs(y - room.y) < 1, dn = Math.abs(y + C - room.y - room.h) < 1; // 樓梯靠哪面牆，名牌就放在那一側外面
-      const [X, Y] = !z ? xy(b) : up1 ? [x, y - C] : dn ? [x, y + C] : [x - C, y], side = Math.abs(X - x) > 1, text = z ? up(a) + to : to, cs = [...text], f = 25;
-      const cx = side ? (X > x ? X + 28 : X + C - 28) : X + C / 2, cy = side ? Y + C / 2 : (Y > y ? Y + 28 : Y + C - 28), w = side ? 38 : cs.length * f + 16, hh = side ? cs.length * f + 14 : 38;
-      const left = Math.max(box[0] + 4, Math.min(cx - w / 2, box[0] + box[2] - w - 4));
-      svg.append(s('g', { class: 'door' + (can.has(to) ? ' can' : ''), onclick: () => { if (!mode) goRoom(to); } }, s('rect', { x: left, y: cy - hh / 2, width: w, height: hh, rx: 7 }),
-        ...(side ? cs.map((t, i) => s('text', { x: left + w / 2, y: cy - hh / 2 + 28 + i * f, 'text-anchor': 'middle', 'font-size': f - 1 }, t)) : [s('text', { x: left + w / 2, y: cy + 9, 'text-anchor': 'middle', 'font-size': f }, text)])));
-    }
-  }
   if (mode && mode.doors) for (const d of mode.doors) doorMark(d, '#f0a020', () => { const m = mode; mode = null; m.cb(d); });
 
   return svg;
@@ -410,9 +426,11 @@ function hpBar(p, x, y, w, h) {
 }
 // 地圖切到別的地方時才出現的「回到」按鈕，和點到電梯、出口時的說明
 function mapNote() {
-  const { lv, room } = look(), home = roomOf(follow()), lift = sel !== null && LIFT.has(sel), exit = sel !== null && EXIT.find(e => e.cells.includes(sel));
+  const { lv, room } = look(), home = roomOf(follow()); if (view && lv === 'floor') aim(room, view.wide, view.tall); // 地圖還沒重畫，先算出等一下的範圍
+  const lift = sel !== null && LIFT.has(sel), exit = sel !== null && EXIT.find(e => e.cells.includes(sel));
   return [(lift || exit) && h('span.warn', {}, lift ? (L() && L().moves.includes(sel) && !(LIFT.has(me().pos) && D.cells[sel].f === D.cells[me().pos].f) ? '⚠ 走進電梯後，這回合不能再走出來' : '電梯：要用電梯磁扣才能搭') : `出口（${exit.name}）：要站在這裡才能逃出`),
-    lv !== 'all' && (lv !== baseLv() && place || (lv === 'floor' ? home.f !== room.f : home !== room)) && btn(G().current === S.you ? '回到我的位置' : '回到輪到的人', () => { place = null; if (mode) mode.near = false; render(); }, 'back')];
+    sel !== null && STAIR.has(sel) && !mode && btn(`看${D.cells[STAIR.get(sel)].room}`, () => { const to = STAIR.get(sel); sel = null; goRoom(D.cells[to].room); }, 'back'),
+    lv !== 'all' && (home.f !== room.f || place && !inView(follow())) && btn(G().current === S.you ? '回到我的位置' : '回到輪到的人', () => { place = null; if (mode) mode.near = false; render(); }, 'back')];
 }
 // 這回合（還沒動作就用上一位）的路線：箭頭是走到哪裡，紅線是對誰做事，圓圈是拿取或放置的格子
 function drawTrail(svg, k) {
@@ -442,9 +460,9 @@ function tapCell(c, lv, room, e) {
     return;
   }
   if (mode) return;
-  if (lv === 'all' || (lv === 'room' && name !== room.name)) return goRoom(name);
+  if (lv === 'all') return goRoom(name);
   if (S.spec) return;
-  if (!place && L()) { place = room.name; placeLv = lv; } // 自己的回合，畫面停在點的地方
+  if (!place && L()) { place = room.name; if (view) keep(); } // 自己的回合，畫面停在點的地方
   sel = sel === c ? null : c; tapAt = spot; render();
 }
 // 點了走不到的格子：說明原因
@@ -791,7 +809,7 @@ function game() {
   const now = h('div.turnbox', { class: mine || g.current === S.you ? 'mine' : '' }, actsRow()), nav = dock(), hold = L() && L().wait;
   if (!root || shown !== key) {
     shown = key; tab = null; at2.log.open = false;
-    $('#app').replaceChildren(h('div.game', {}, top, bar, h('main.stage', {}, now, h('div.mapp', {}), talk()), nav));
+    $('#app').replaceChildren(h('div.game', {}, top, bar, h('main.stage', {}, now, slidable(h('div.mapp', {})), talk()), nav));
     chatFlip(); toEnd('log'); toEnd('chat');
   } else {
     const swap = (q, e, same) => { const o = $(q); if (same && o.innerHTML === e.innerHTML) return o; const y = o.scrollTop; o.replaceWith(e); e.scrollTop = y; return e; };
@@ -902,7 +920,7 @@ function news() {
   seen.log = last;
   const turn = `${g.turnNo}:${g.waiting}`, cur = P(g.current);
   // 自己走到畫面外：地圖跟過去
-  if (cur.pos !== seen.pos) { if (place && cur.id === S.you && cur.pos !== null && !mode) { const v = look(), q = D.cells[cur.pos]; if (v.lv === 'floor' ? q.f !== v.room.f : q.room !== v.room.name) place = null; } seen.pos = cur.pos; }
+  if (cur.pos !== seen.pos) { if (place && cur.id === S.you && cur.pos !== null && !mode) { if (D.cells[cur.pos].f !== look().room.f || !inView(cur.pos)) place = null; } seen.pos = cur.pos; }
   if (turn !== seen.turn) { mode = sel = place = null; if (dlgKey && ['pick', 'cards', 'confirm'].includes(dlgKey)) { dlgKey = null; $('#layer').replaceChildren(); } if (!S.proxy && g.current === S.you && g.waiting === S.you && !g.pending && !g.over && !seen.turn.startsWith(g.turnNo + ':')) toast('輪到你了'); seen.turn = turn; }
 }
 function clock() {
