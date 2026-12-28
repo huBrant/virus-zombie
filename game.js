@@ -5,6 +5,7 @@ const { MODES, copies, HOMES, ROLES, CARDS, SETUP, MISSIONS, MAP_SPOTS, RANGE } 
 class RuleError extends Error {}
 const fail = msg => { throw new RuleError(msg); };
 const LAST_ROUND = 15;
+const tough = p => (p.king ? 7 : 2); // 喪屍現身時加幾滴血
 const isTask = k => CARDS[k][2] === 'task';
 // 取消移動：只能退回走路。做了別的事（用牌、能力、拆除、抽牌、攻擊、交易……）之後，之前走的步就不能再退回
 const UNDO_STATE = ['traps', 'piles']; // 走路會動到的東西
@@ -202,8 +203,8 @@ class Game {
     if (p.revealed) return;
     p.revealed = true; p.poison = null; p.extra = 0;
     if (forced7) p.hp = 7;
-    if (p.king) { p.hp += 7; p.maxHp = 14; }
-    this.log(`${p.name} 現身了！${p.king ? '他就是喪屍王，血量 +7' : '他是喪屍'}`, 'zombie', null, `${p.name} 現身，是${p.king ? '喪屍王，血量 +7' : '喪屍'}`, p.king ? [[p, '現身', 'r'], [p, '+7🩸', 'g']] : forced7 ? null : [[p, '現身', 'r']]);
+    const up = tough(p); p.hp += up; p.maxHp = 7 + up; // 喪屍王 14 滴，其他喪屍 9 滴
+    this.log(`${p.name} 現身了！${p.king ? '他就是喪屍王' : '他是喪屍'}，血量 ${forced7 ? `${p.hp} 滴` : `+${up}`}`, 'zombie', null, `${p.name} 現身，是${p.king ? '喪屍王' : '喪屍'}，血量 ${forced7 ? `${p.hp} 滴` : `+${up}`}`, forced7 && !p.king ? null : [[p, '現身', 'r'], [p, `+${up}🩸`, 'g']]);
     const gone = p.hand.filter(c => isTask(c.k)), virus = p.hand.filter(c => c.k === 'virus');
     p.hand = p.hand.filter(c => !gone.includes(c) && !virus.includes(c));
     if (gone.length) { this.drop(p.pos, gone); this.log(`${p.name} 腳下掉落 ${gone.length} 張任務物品`); }
@@ -594,10 +595,10 @@ class Game {
   }
   weaponDamage(p, t, dmg, what) {
     t.hp -= dmg;
-    const dead = t.hp + (t.king && !t.revealed ? 7 : 0) <= 0; // 還沒現身的喪屍王現身時血量 +7，可能還活著
+    const dead = t.hp + (t.zombie && !t.revealed ? tough(t) : 0) <= 0; // 還沒現身的喪屍現身時會加血，可能還活著
     this.log(`${t.name} 扣 ${dmg} 滴血，${dead ? '出局' : '存活'}`, dead ? 'dead' : 'hit', null, `${what}，對方扣 ${dmg} 滴血`, [[p, '攻擊', 'r'], [t, `-${dmg}🩸`, 'r']]);
     if (t.hp > 0) return;
-    if (t.king && !t.revealed) { this.reveal(t); if (t.hp > 0) return; }
+    if (t.zombie && !t.revealed) { this.reveal(t); if (t.hp > 0) return; }
     t.hp = 0;
     if (t.zombie) {
       this.reveal(t); this.kill(t, true);

@@ -91,7 +91,7 @@ test('狙擊槍打中扣 7 滴，防彈衣減 2、厚皮減 1；喪屍王未現�
   g.turn('a'); g.dice = [6]; g.act('a', { type: 'attack', card: c, target: 'c' });
   assert.ok(g.P.c.out && !g.P.a.out); assert.equal(g.P.a.kingKills, 1);
   const h = setup(), [s] = h.give('a', 'sniper'); h.P.c.role = 'guard'; h.reveal(h.P.c); h.dice = [3]; h.act('a', { type: 'attack', card: s, target: 'c' }); assert.equal(h.P.c.hp, 8, '厚皮減 1');
-  const z = setup(), [q] = z.give('a', 'sniper'); Object.assign(z.P.b, { role: 'guard', zombie: true }); z.reveal(z.P.b); z.dice = [3]; z.act('a', { type: 'attack', card: q, target: 'b' }); assert.deepEqual([z.P.b.hp, z.P.b.out], [1, false], '普通喪屍有厚皮，剩 1 滴');
+  const z = setup(), [q] = z.give('a', 'sniper'); Object.assign(z.P.b, { role: 'guard', zombie: true }); z.reveal(z.P.b); z.dice = [3]; z.act('a', { type: 'attack', card: q, target: 'b' }); assert.deepEqual([z.P.b.hp, z.P.b.out], [3, false], '普通喪屍 9 滴，有厚皮，剩 3 滴');
   const v = setup(), [k] = v.give('a', 'sniper'); v.give('b', 'vest'); v.dice = [3]; v.act('a', { type: 'attack', card: k, target: 'b' }); assert.match(v.view('b').pending.data.text, /狙擊槍：基本傷害 7/); v.ans({}); assert.deepEqual([v.P.b.hp, v.P.b.out], [2, false], '穿防彈衣的人類剩 2 滴');
 });
 test('喪屍的牌只能持有：不管現身了沒，武器、物品卡、功能卡都不能用，運動鞋、防彈衣、毫髮無傷沒有作用；還能交易', () => {
@@ -106,6 +106,12 @@ test('喪屍的牌只能持有：不管現身了沒，武器、物品卡、功�
   const g = setup(), d = g.P.d; d.zombie = true; g.give('d', 'vest', 'shield'); at(g, 'd', 4, 2); at(g, 'a', 3, 2); const [k] = g.give('a', 'knife'); g.turn('a'); g.dice = [4];
   g.act('a', { type: 'attack', card: k, target: 'd' }); assert.equal(g.pending.data.shield, false); g.ans({ use: 'shield' }); assert.equal(d.hp, 3, '防彈衣和毫髮無傷都沒有作用'); assert.equal(d.hand.length, 2); assert.ok(!d.revealed);
 });
+test('普通喪屍上限 9 滴：被咬成喪屍是 9 滴，自願現身加 2 滴；躲著被打到歸零先現身加血，還是歸零才出局', () => {
+  let g = setup(), { a, b, c } = g.P; g.turnByBite(b, c, '被撕咬'); assert.deepEqual([b.hp, b.maxHp], [9, 9]); assert.ok(g.view('a').logs.some(l => l.text === 'B 現身了！他是喪屍，血量 9 滴'));
+  g = setup(); b = g.P.b; Object.assign(b, { zombie: true, hp: 4 }); g.reveal(b); assert.deepEqual([b.hp, b.maxHp], [6, 9]); assert.ok(g.view('a').logs.some(l => l.text === 'B 現身了！他是喪屍，血量 +2'));
+  for (const [hp, left, dead] of [[7, 2, false], [6, 1, false], [5, 0, true]]) { g = setup(); ({ a, b } = g.P); Object.assign(b, { zombie: true, hp }); const [k] = g.give('a', 'sniper'); g.dice = [3]; g.act('a', { type: 'attack', card: k, target: 'b' }); g.ans({}); assert.ok(b.revealed); assert.deepEqual([b.hp, b.out, a.out, a.kills], [left, dead, false, dead ? 1 : 0]); assert.ok(g.view('c').logs.some(l => l.text === `B 扣 7 滴血，${dead ? '出局' : '存活'}`)); }
+  g = setup(); b = g.P.b; Object.assign(b, { zombie: true, hp: 1, poison: { by: 'c', toxic: false } }); g.turn('b'); g.act('b', { type: 'end' }); assert.deepEqual([b.hp, b.revealed, b.out], [9, true, false], '感染扣到 0 才現身，也是 9 滴');
+});
 test('咬人：4 點＋感染，兩個回合後變喪屍並計 3 分', () => {
   const g = setup(4, 3); g.turn('c'); g.dice = [2];
   g.act('c', { type: 'bite', target: 'd' }); g.ans({});
@@ -113,7 +119,7 @@ test('咬人：4 點＋感染，兩個回合後變喪屍並計 3 分', () => {
   assert.deepEqual(g.legal(g.P.c).bite, []);
   g.act('c', { type: 'end' }); g.act('d', { type: 'end' }); assert.equal(g.P.d.hp, 1);
   g.turn('d'); g.act('d', { type: 'end' });
-  assert.ok(g.P.d.zombie && g.P.d.revealed); assert.equal(g.P.d.hp, 7); assert.deepEqual(g.P.d.infectedBy, { by: 'c', how: 'bite' });
+  assert.ok(g.P.d.zombie && g.P.d.revealed); assert.equal(g.P.d.hp, 9); assert.deepEqual(g.P.d.infectedBy, { by: 'c', how: 'bite' });
 });
 test('喪屍王第 5 輪起咬 2 次、7 點；毫髮無傷擋整個回合', () => {
   const g = setup(); g.turn('c'); g.give('b', 'shield'); g.dice = [6, 3];
@@ -418,7 +424,7 @@ test('封殺：到他下一回合結束前，別人也不能找他交易', () =>
 });
 test('咬到未現身的喪屍：擲出 1 對方也要現身；咬人類擲出 1 沒事', () => {
   const g = setup(), c = g.P.c, d = g.P.d; at(g, 'c', 3, 3); at(g, 'd', 4, 3); at(g, 'b', 2, 3); at(g, 'a', 10, 0); d.zombie = true; d.hp = 5;
-  g.turn('c'); g.dice = [1, 1]; g.act('c', { type: 'bite', target: 'd' }); assert.ok(d.revealed); assert.equal(d.hp, 5); assert.equal(g.pending, null);
+  g.turn('c'); g.dice = [1, 1]; g.act('c', { type: 'bite', target: 'd' }); assert.ok(d.revealed); assert.equal(d.hp, 5 + 2, '現身加 2 滴'); assert.equal(g.pending, null);
   g.act('c', { type: 'bite', target: 'b' }); assert.equal(g.P.b.revealed, false); assert.equal(g.P.b.hp, 7);
 });
 test('喪屍殺手：前 4 輪打死也算，第 5 輪起要到大門用行動逃出，4 人局也不會立刻逃出', () => {
@@ -575,7 +581,7 @@ test('下方的精簡文字：拿取、交易、攻擊、咬人、用牌都有�
   g = setup(); at(g, 'a', 3, 2); at(g, 'c', 4, 2); at(g, 'b', 2, 2); const hit = (roll, use, target = 'c') => { g.turn('a'); const [k] = g.give('a', 'knife'); g.dice = [roll]; g.act('a', { type: 'attack', card: k, target }); const wait = pops(g, 'b').length; if (g.pending) { g.ans(use || {}); assert.equal(pops(g, 'b').length, wait + 1, '等結果出來才顯示'); } return other(g, ['b', 'd']).at(-1); };
   assert.equal(hit(1), 'A 用刀子攻擊 C，失敗'); g.give('b', 'shield'); assert.equal(hit(4, { use: 'shield' }, 'b'), 'A 用刀子攻擊 B，被擋下'); assert.equal(hit(4), 'A 用刀子攻擊 C，對方扣 4 滴血');
   const bite = roll => { g.turn('c'); g.dice = [roll]; g.act('c', { type: 'bite', target: 'a' }); if (g.pending) g.ans({}); return other(g, ['b', 'd']).at(-1); };
-  assert.equal(bite(1), 'C 撕咬 A，失敗'); bite(3); assert.deepEqual(other(g, ['b', 'd']).slice(-3), ['C 撕咬 A，對方扣 7 滴血', 'A 變成喪屍', 'A 現身，是喪屍']);
+  assert.equal(bite(1), 'C 撕咬 A，失敗'); bite(3); assert.deepEqual(other(g, ['b', 'd']).slice(-3), ['C 撕咬 A，對方扣 7 滴血', 'A 變成喪屍', 'A 現身，是喪屍，血量 9 滴']);
   g = setup(); at(g, 'a', 3, 2); g.turn('a'); g.markers.clear(); g.markers.set(M.at(2, 4, 2), { id: 801, k: 'rope' }); g.act('a', { type: 'take', cell: M.at(2, 4, 2) }); g.turn('a'); g.drop(M.at(2, 3, 3), [{ id: 802, k: 'pistol', got: 1 }, { id: 803, k: 'steal', got: 1 }]); g.act('a', { type: 'pickup', cell: M.at(2, 3, 3) });
   assert.deepEqual(other(g), ['A 拿取 1 張任務物品', 'A 撿取地上的 2 張物品/功能卡']); assert.deepEqual(pops(g, 'a'), ['拿到繩索', '撿到手槍、順手牽羊']); assert.equal(g.view('b').logs.find(l => l.text === 'A 拿取標誌，找到 1 張任務物品').kind, 'found', '遊戲紀錄用黃底標出來'); assert.ok(!/繩索|手槍/.test(JSON.stringify(g.view('b').logs)), '別人看不到拿了什麼');
 });
