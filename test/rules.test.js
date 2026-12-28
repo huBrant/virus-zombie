@@ -42,7 +42,7 @@ test('地圖：距離、門、牆、樓梯', () => {
   assert.equal(M.adjacent(a(2, 7, 0), a(1, 7, 0)), false);
 });
 test('地圖：五層樓全部走得到，標誌、樓梯、出口不重疊，地圖殘頁指向 3 個密道', () => {
-  assert.deepEqual(M.FLOORS.map(f => f.name), ['別墅三樓', '別墅二樓', '別墅一樓', '地下車庫', '地下實驗室']);
+  assert.deepEqual(M.FLOORS.map(f => f.name), ['別墅三樓', '別墅二樓', '別墅一樓', '地下一樓', '地下二樓']);
   assert.equal(new Set(M.FLOORS.map(f => f.w + 'x' + f.h)).size, 1, '每層一樣大');
   for (const [n, a, b] of M.stairs) assert.deepEqual([M.cells[a].c, M.cells[a].r], [M.cells[b].c, M.cells[b].r], `梯${n}上下層要在同一格`);
   const area = n => M.cells.filter(c => c.room === n).length; assert.ok(area('主臥室') > area('閣樓'), '主臥室要比閣樓大');
@@ -561,7 +561,18 @@ test('下方的精簡文字：拿取、交易、攻擊、咬人、用牌都有�
   const bite = roll => { g.turn('c'); g.dice = [roll]; g.act('c', { type: 'bite', target: 'a' }); if (g.pending) g.ans({}); return other(g, ['b', 'd']).at(-1); };
   assert.equal(bite(1), 'C 撕咬 A，失敗'); bite(3); assert.deepEqual(other(g, ['b', 'd']).slice(-3), ['C 撕咬 A，對方扣 7 滴血', 'A 變成喪屍', 'A 現身，是喪屍']);
   g = setup(); at(g, 'a', 3, 2); g.turn('a'); g.markers.clear(); g.markers.set(M.at(2, 4, 2), { id: 801, k: 'rope' }); g.act('a', { type: 'take', cell: M.at(2, 4, 2) }); g.turn('a'); g.drop(M.at(2, 3, 3), [{ id: 802, k: 'pistol', got: 1 }, { id: 803, k: 'steal', got: 1 }]); g.act('a', { type: 'pickup', cell: M.at(2, 3, 3) });
-  assert.deepEqual(other(g), ['A 拿取 1 張任務物品', 'A 撿取地上的 2 張物品/功能卡']); assert.deepEqual(pops(g, 'a'), ['拿到繩索', '撿到手槍、順手牽羊']); assert.ok(!/繩索|手槍/.test(JSON.stringify(g.view('b').logs)), '別人看不到拿了什麼');
+  assert.deepEqual(other(g), ['A 拿取 1 張任務物品', 'A 撿取地上的 2 張物品/功能卡']); assert.deepEqual(pops(g, 'a'), ['拿到繩索', '撿到手槍、順手牽羊']); assert.equal(g.view('b').logs.find(l => l.text === 'A 拿取標誌，找到 1 張任務物品').kind, 'found', '遊戲紀錄用黃底標出來'); assert.ok(!/繩索|手槍/.test(JSON.stringify(g.view('b').logs)), '別人看不到拿了什麼');
+});
+test('遊戲紀錄：扣血時寫出存活或出局，寫了出局就不再多 1 行，飛字照樣有', () => {
+  const hit = (hp, f = () => {}) => { const g = setup(); at(g, 'a', 3, 2); at(g, 'b', 4, 2); at(g, 'c', 3, 3); g.P.b.hp = g.P.c.hp = hp; f(g); const from = g.logs.length, go = target => { g.turn('a'); const [k] = g.give('a', 'knife'); g.dice = [4]; g.act('a', { type: 'attack', card: k, target }); if (g.pending) g.ans({}); return g.logs.slice(from); }; return { g, go }; };
+  const T = ls => ls.map(l => l.text), ups = ls => ls.flatMap(l => l.up || []).map(u => u[0] + u[1]);
+  let ls = hit(6).go('b'); assert.ok(T(ls).includes('B 扣 4 滴血，存活')); assert.ok(!T(ls).some(t => /出局/.test(t)));
+  ls = hit(4).go('b'); assert.ok(T(ls).includes('B 扣 4 滴血，出局')); assert.ok(!T(ls).includes('B 出局'), '不多寫 1 行'); assert.ok(T(ls).includes('A 出局'), '攻擊者不是因為扣血，照樣寫'); assert.deepEqual(ups(ls).filter(u => /出局/.test(u)), ['b出局', 'a出局']);
+  let x = hit(3); ls = x.go('c'); assert.ok(T(ls).includes('C 扣 4 滴血，存活'), '喪屍王現身 +7，還活著'); assert.ok(!x.g.P.c.out); assert.ok(x.g.P.c.hp > 0);
+  x = hit(3, g => { g.P.c.revealed = true; }); ls = x.go('c'); assert.ok(T(ls).includes('C 扣 4 滴血，出局')); assert.ok(!T(ls).includes('C 出局')); assert.ok(ups(ls).includes('c出局')); assert.ok(x.g.P.c.out);
+  const bite = hp => { const g = setup(); at(g, 'c', 3, 2); at(g, 'b', 4, 2); g.P.c.revealed = true; g.P.b.hp = hp; g.turn('c'); g.dice = [3]; g.act('c', { type: 'bite', target: 'b' }); if (g.pending) g.ans({}); return T(g.logs); };
+  assert.ok(bite(9).includes('B 扣 7 滴血，存活')); ls = bite(7); assert.ok(ls.includes('B 扣 7 滴血')); assert.ok(ls.some(t => /B .*變成喪屍/.test(t)), '變成喪屍不算出局');
+  const g = setup(); g.P.a.hp = 5; g.P.a.poison = { by: 'c', toxic: false }; g.turn('a'); g.act('a', { type: 'end' }); assert.ok(T(g.logs).includes('A 感染中，扣 2 滴血，存活'));
 });
 test('下方的精簡文字：拿取標誌時不寫是物品卡還是功能卡，遊戲紀錄也一樣', () => {
   for (const k of ['medkit', 'viewer']) { const g = setup(); g.deck = [{ id: 701, k }]; at(g, 'a', 3, 2); g.turn('a'); g.markers.clear(); g.markers.set(M.at(2, 4, 2), 'card'); g.act('a', { type: 'take', cell: M.at(2, 4, 2) }); const l = g.view('b').logs.find(x => x.pop); assert.deepEqual([l.pop, l.text], ['A 拿取 1 張物品/功能卡', 'A 拿取標誌，抽了 1 張物品/功能卡']); }

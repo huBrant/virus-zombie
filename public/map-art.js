@@ -85,7 +85,7 @@ const MapArt = (() => {
         + Pa(`M${W} 0H0V${W}H${W}`, 'none', `stroke="${INK}" stroke-width="14" stroke-linecap="square"`) + Pa(`M${W} 0V16M${W} ${W}V${W - 16}`, 'none', `stroke="${INK}" stroke-width="14"`)
         + R(W - 9, 16, 6, C - 17, '#d18f3f', L(2)) + R(W - 1, C + 1, 6, C - 17, '#d18f3f', L(2));
     },
-    // 地下車庫
+    // 地下一樓
     car: c => R(20, -7, 26, 12, '#23292b') + R(112, -7, 26, 12, '#23292b') + R(20, 67, 26, 12, '#23292b') + R(112, 67, 26, 12, '#23292b') + R(0, 0, 164, 72, c, `rx="22" ${L()}`) + Pa('M46 10q-11 26 0 52l18-8v-36z', '#bfe0ea', L(2.5)) + Pa('M128 12q9 24 0 48l-14-7v-34z', '#bfe0ea', L(2.5)) + R(64, 16, 50, 40, c, L(2.5)) + O(7, 16, 5, '#f8e3a0', L(1.5)) + O(7, 56, 5, '#f8e3a0', L(1.5)),
     lines: () => Pa('M0 0h180M0 98h180', 'none', L(6, '#f6f3ea')),
     tools: () => R(0, 0, 134, 40, '#8f4a35', L()) + Pa('M14 12l16 16M30 12l-16 16M50 26h26M50 26v-10M92 12v18M92 12h20v7h-20', 'none', L(5, '#d9dfe2')),
@@ -94,7 +94,7 @@ const MapArt = (() => {
     target: () => O(0, 0, 26, '#f6f0de', L()) + O(0, 0, 17, RED, L(2)) + O(0, 0, 8, '#f6f0de', L(2)),
     barrel: () => O(0, 0, 30, '#6d4a2c', L()) + O(0, 0, 23, '#b07a45', L(2)) + Pa('M-12 -19v38M-4 -22v44M4 -22v44M12 -19v38', 'none', L(1.8, '#6d4a2c')) + O(0, 0, 4, INK),
     wine: () => R(0, 0, 134, 42, '#6d4a2c', L()) + [0, 1, 2, 3, 4, 5].map(i => O(14 + i * 21, 21, 9, i % 2 ? '#7a2733' : '#3e6b4f', L(1.8))).join(''),
-    // 地下實驗室
+    // 地下二樓
     tunnel: () => R(-3, 3, 14, 66, '#1b2a2c', L(3)) + Pa('M-52 66V30q0-24 24-24h26v60z', '#1b2a2c', L()) + Pa('M-52 66h50M-40 66V30q0-12 14-12M-52 48h12M-52 30h12M-34 7v11', 'none', L(3, '#8c9187')), // 密道口：靠右邊外牆的石拱
     waterV: h => R(0, 0, 92, h + 5, '#5f8580') + Pa(`M0 0v${h}M92 0v${h}`, 'none', L(5, '#5b6358')) + R(-6, -4, 104, 22, '#1b2a2c', L()) + Pa('M8 7h76', 'none', `stroke="#9aa3a3" stroke-width="12" stroke-dasharray="5 9"`) + Array.from({ length: Math.floor(h / 80) }, (_, i) => Pa(`M22 ${50 + i * 80}q11-9 22 0t22 0`, 'none', L(3, '#a9c9bf'))).join(''),
     drum: c => O(0, 0, 27, c, L()) + O(0, 0, 19, 'none', L(2.5)) + O(8, -8, 5, INK),
@@ -125,11 +125,11 @@ const MapArt = (() => {
     [2, 1.5, 5.6, 'plant'], [2, 1.5, 8.5, 'plant'],
     [2, 4.45, 6.25, 'meetS'],
     [2, 8.35, 4.1, 'monitorsH'], [2, 9.2, 8.24, 'server'],
-    // 地下車庫
+    // 地下一樓
     [3, 3.2, 3.5, 'car', '#a9473a'], [3, 3.2, 1.3, 'car', '#4d7690'], [3, 1.3, 6.2, 'car', '#c9a24a'], [3, 2.8, 0.12, 'tools'], [3, 2.5, 8.45, 'tires'], [3, 1.6, 8.45, 'drum', '#4d7690'], [3, 4.5, 8.45, 'drum', '#a9473a'],
     [3, 9.5, 0.5, 'barrel'], [3, 10.4, 0.5, 'barrel'], [3, 11.96, 1, 'tunnel'], [3, 9.1, 3.3, 'wine'],
     [3, 8.12, 4.12, 'guns'], [3, 10.02, 4.12, 'ammo'], [3, 8.12, 8.34, 'guns'], [3, 10.02, 8.28, 'ammo'], [3, 11.45, 6.8, 'target'],
-    // 地下實驗室
+    // 地下二樓
     [4, 1.12, 0.12, 'bench'], [4, 3.04, 0.12, 'bench'],
     [4, 5.45, 3.8, 'hazard'], [4, 5.02, 4.3, 'tank'], [4, 5.02, 5.65, 'tank'], [4, 5.02, 7, 'tank'],
     [4, 0.15, 5.45, 'stretcher'], [4, 0.15, 6.65, 'stretcher'], [4, 0.12, 8.28, 'bench'],
@@ -138,11 +138,11 @@ const MapArt = (() => {
     ...[[3, 1], [4, 1], [5, 1], [6, 1], [6, 3], [5, 3], [4, 3], [3, 3]].map(([c, r]) => [2, c + 0.5, r + 0.5, 'start']),
   ];
   // 出口名牌：[樓層, 欄, 列（中心）, 文字, 顏色]
-  const SIGNS = [[0, 6, 6.25, '出口', RED], [1, 11.45, 4.05, '出口', RED], [2, 3, 8.62, '大門', RED], [3, 7, 8.62, '出口', RED], [4, 9, 1.05, '出口', RED], [1, 11.45, 7.02, '密道', RED], [3, 11.45, 2.02, '密道', RED]];
+  const SIGNS = [[0, 6, 5.25, '出口', RED], [1, 11.45, 4.05, '出口', RED], [2, 3, 8.62, '大門', RED], [3, 7, 8.62, '出口', RED], [4, 9, 1.05, '出口', RED], [1, 11.45, 7.02, '密道', RED], [3, 11.45, 2.02, '密道', RED]];
 
-  function build() {
+  function build(org, [size, low]) { // size、low：樓層名稱的大小、離地圖下緣多遠
     let defs = '', g = '';
-    const pos = (f, c, r) => [ORG[f][0] + c * C, ORG[f][1] + r * C];
+    const pos = (f, c, r) => [org[f][0] + c * C, org[f][1] + r * C];
     const xy = c => { const q = D.cells[c]; return pos(q.f, q.c, q.r); };
     D.floors.forEach((F, f) => {
       F.rooms.forEach(([name, a, b, c, d], i) => {
@@ -154,15 +154,17 @@ const MapArt = (() => {
     const rugs = x => /^(carpet|rug|water|lines|zone)/.test(x[3]);
     g += LAYOUT.filter(rugs).map(put).join('');
     // 格線
-    D.floors.forEach((F, f) => { const [x, y] = ORG[f]; let d = ''; for (let c = 1; c < F.w; c++) d += `M${x + c * C} ${y}v${F.h * C}`; for (let r = 1; r < F.h; r++) d += `M${x} ${y + r * C}h${F.w * C}`; g += Pa(d, 'none', `stroke="${INK}" stroke-opacity=".34" stroke-width="2"`); });
+    D.floors.forEach((F, f) => { const [x, y] = org[f]; let d = ''; for (let c = 1; c < F.w; c++) d += `M${x + c * C} ${y}v${F.h * C}`; for (let r = 1; r < F.h; r++) d += `M${x} ${y + r * C}h${F.w * C}`; g += Pa(d, 'none', `stroke="${INK}" stroke-opacity=".34" stroke-width="2"`); });
     g += LAYOUT.filter(x => !rugs(x)).map(put).join('');
     // 樓梯
     for (const [n, a, b] of D.stairs) for (const c of [a, b]) { const [x, y] = xy(c); g += R(x + 4, y + 4, C - 8, C - 8, '#5c3820', L()) + Pa([1, 2, 3, 4, 5].map(i => `M${x + 6} ${y + 4 + i * 10.7}h${C - 12}`).join(''), 'none', L(2.5, '#a87c52')) + O(x + C / 2, y + C / 2, 22, INK, L(2, '#e8d5b0')) + T(x + C / 2, y + C / 2 + 10, n, 28, '#fff', `font-family="${SERIF}"`); }
     // 牆、門
     D.floors.forEach((F, f) => F.rooms.forEach(([, a, b, c, d]) => { const [x, y] = pos(f, a, b); g += R(x, y, (c - a + 1) * C, (d - b + 1) * C, 'none', `stroke="${INK}" stroke-width="14"`); }));
     for (const d of D.doors) for (const [a, b] of d.edges) { const [x, y] = xy(a), [X, Y] = xy(b); g += X > x ? R(X - 7, Y + 7, 14, C - 14, '#d18f3f', L()) : R(X + 7, Y - 7, C - 14, 14, '#d18f3f', L()); }
-    // 出口的格子框起來：站在框裡或旁邊 1 格都能逃出
-    for (const e of Object.values(D.exits)) { const p = e.cells.map(xy), x = Math.min(...p.map(q => q[0])), y = Math.min(...p.map(q => q[1])), X = Math.max(...p.map(q => q[0])), Y = Math.max(...p.map(q => q[1])); g += R(x + 9, y + 9, X - x + C - 18, Y - y + C - 18, RED, `fill-opacity=".1" stroke="${RED}" stroke-width="4" stroke-dasharray="13 8"`); }
+    // 出口的格子框起來：要站在框裡才能逃出
+    for (const [k, e] of Object.entries(D.exits)) { if (k === 'heli') continue; const p = e.cells.map(xy), x = Math.min(...p.map(q => q[0])), y = Math.min(...p.map(q => q[1])), X = Math.max(...p.map(q => q[0])), Y = Math.max(...p.map(q => q[1])); g += R(x + 9, y + 9, X - x + C - 18, Y - y + C - 18, RED, `fill-opacity=".1" stroke="${RED}" stroke-width="4" stroke-dasharray="13 8"`); }
+    // 停機坪的出口上面有直升機，看不清楚是哪幾格：底下墊白、淡化直升機，外框粗紅虛線，格子之間細紅虛線
+    { const p = D.exits.heli.cells.map(xy), x = Math.min(...p.map(q => q[0])), y = Math.min(...p.map(q => q[1])), S = 2 * C, dash = (w, a) => `stroke="${RED}" stroke-width="${w}" stroke-dasharray="${a}"`; g += R(x, y, S, S, '#fff', 'fill-opacity=".62"') + R(x, y, S, S, RED, 'fill-opacity=".16" ' + dash(10, '20 11')) + Pa(`M${x + C} ${y + 5}v${S - 10}M${x + 5} ${y + C}h${S - 10}`, 'none', dash(5, '12 8')); }
     // 出口：玄關大門、車庫鐵捲門、下水道鐵柵
     { const [x, y] = pos(2, 2, 9); g += R(x, y - 8, 2 * C, 18, RED, L()) + Pa(`M${x + C} ${y - 8}v18`, 'none', L(3)); }
     { const [x, y] = pos(3, 6, 9); g += R(x + 2, y - 10, 2 * C - 4, 20, '#d9dfe2', L(3.5)) + Pa(`M${x + 6} ${y - 4}h${2 * C - 12}M${x + 6} ${y + 3}h${2 * C - 12}`, 'none', L(2, '#70757a')); }
@@ -171,9 +173,15 @@ const MapArt = (() => {
     g += '<g class="names">';
     D.floors.forEach((F, f) => F.rooms.forEach(([n]) => { const [, , , c, r] = FLOOR[n], [x, y] = pos(f, c, r), w = n.length * 31 + 20; g += R(x - w / 2, y - 21, w, 42, '#f3eedd', 'fill-opacity=".84" rx="3"') + T(x, y + 11, n, 31, INK, `font-family="${SERIF}"`); }));
     g += '</g>';
-    D.floors.forEach((F, f) => { const [x, y] = ORG[f]; g += T(x, y - 20, `${F.name} ${F.short}`, 34, '#e8c66a', `font-family="${SERIF}" style="text-anchor:start"`); });
+    D.floors.forEach((F, f) => { const [x, y] = org[f]; g += T(x, y - 20, `${F.name} ${F.short}`, 34, '#e8c66a', `class="fname" font-family="${SERIF}" style="text-anchor:start"`) + T(x + F.w * C / 2, y + F.h * C + low, `${F.name} ${F.short}`, size, '#e8c66a', 'class="fname2"'); }); // fname2 給「地圖」用，在每層樓下面置中
     const e = document.createElementNS('http://www.w3.org/2000/svg', 'g'); e.innerHTML = `<defs>${defs}</defs>${g}`; return e;
   }
-  let node = null;
-  return { C, ORG, node: () => node || (node = build()) }; // 只畫一次，之後重複使用同一個節點
+  // 看全部樓層時的排法：2 欄（左欄地上、右欄地下）、3 欄（上排地上、下排地下置中）。間隔只留到放得下樓層名稱
+  const X = 12 * C + 36, two = (gap, cap) => { const Y = 9 * C + gap; return { org: [[0, 0], [0, Y], [0, 2 * Y], [X, 0], [X, Y]], box: [-14, -14, 2 * X - 8, 3 * Y + 14], cap }; };
+  const three = (gap, cap) => { const Y = 9 * C + gap; return { org: [[0, 0], [X, 0], [2 * X, 0], [X / 2, Y], [1.5 * X, Y]], box: [-14, -14, 3 * X - 8, 2 * Y + 14], cap }; };
+  const PLANS = [two(127, [96, 92]), two(106, [84, 80]), two(88, [70, 70]), three(127, [96, 92])]; // 一樣大時用前面的（字比較大）
+  const MAIN = { org: ORG, box: [112, 170, 1868, 2227], cap: [56, 63] }; // 手機的主畫面：下面會被聊天蓋住，排緊一點
+  const nodes = new Map();
+  // 每種排法只畫一次，之後重複使用同一個節點；k 不同就是另一份，同一個畫面才能放兩張地圖
+  return { C, ORG, PLANS, MAIN, node: (p = MAIN, k = '') => { const id = k + p.org.join(); if (!nodes.has(id)) nodes.set(id, build(p.org, p.cap)); return nodes.get(id); } };
 })();

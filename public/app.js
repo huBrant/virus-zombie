@@ -229,10 +229,11 @@ function proxy(on) {
 }
 const G = () => S.game, P = id => G().players.find(p => p.id === id), me = () => P(S.you), L = () => G().me && G().me.legal;
 const { ORG, C } = MapArt;
-const xy = c => { const q = D.cells[c]; return [ORG[q.f][0] + q.c * C, ORG[q.f][1] + q.r * C]; };
-const ROOMS = D.floors.flatMap((F, f) => F.rooms.map(([name, a, b, c, d]) => ({ name, f, x: ORG[f][0] + a * C, y: ORG[f][1] + b * C, w: (c - a + 1) * C, h: (d - b + 1) * C })));
+let org = ORG; // 現在畫的地圖，每層樓的左上角在哪裡；只有畫全部樓層時才換成別的排法
+const xy = c => { const q = D.cells[c]; return [org[q.f][0] + q.c * C, org[q.f][1] + q.r * C]; };
+const ROOMS = D.floors.flatMap((F, f) => F.rooms.map(([name, a, b, c, d]) => ({ name, f, get x() { return org[f][0] + a * C; }, get y() { return org[f][1] + b * C; }, w: (c - a + 1) * C, h: (d - b + 1) * C })));
 const FBOX = D.floors.map((F, f) => [ORG[f][0] - 14, ORG[f][1] - 14, F.w * C + 28, F.h * C + 28]); // 每層樓的範圍
-const ALL = (() => { const r = Math.max(...FBOX.map(b => b[0] + b[2])), d = Math.max(...FBOX.map(b => b[1] + b[3])); return [112, 130, r - 102, d - 120]; })(); // 全部樓層，上面多留一行放樓層名稱
+const zoomOf = (p, w, h) => Math.min(w / p.box[2], h / p.box[3]), planFor = (w, h) => MapArt.PLANS.reduce((a, b) => { const k = zoomOf(b, w, h); return k > zoomOf(a, w, h) && b.cap[0] * k >= 12 ? b : a; }); // 全部樓層：哪種排法放得比較大就用哪種，但樓層名稱不能小於 12
 const roomOf = c => ROOMS.find(r => r.name === D.cells[c].room);
 const STAIR = new Map(D.stairs.flatMap(([, a, b]) => [[a, b], [b, a]])); // 樓梯格 → 另一頭
 const LIFT = new Set(D.lifts.flat()); // 電梯只有右邊是開口；可以走進去，但這回合不能再走出來
@@ -287,8 +288,8 @@ const reachable = () => { const l = L(); return new Set(l && (!mode || mode.move
 
 // 「地圖」打開後的全部地圖有多大：盡量放大到不用捲動
 function wholeSize() {
-  const st = $('.stage'), H = Math.max(240, Math.min(st.clientHeight - 104, (st.clientWidth - 32) * ALL[3] / ALL[2]));
-  return [H * ALL[2] / ALL[3], H];
+  const st = $('.stage'), W = Math.min(680, st.clientWidth) - 18, H = Math.max(240, st.clientHeight - $('.turnbox').offsetHeight - 58), p = planFor(W, H), k = zoomOf(p, W, H);
+  return [p.box[2] * k, p.box[3] * k];
 }
 // 從頭像中間往上飛的字：做了什麼、扣幾滴血、多幾張牌。同一個人有好幾個字時隔半秒飛一個，才不會疊在一起，也不會寬到蓋住隔壁的人。地圖重畫時接著播
 const floats = [], FLOAT = 1500, INK = { r: '#d81f1f', o: '#d96a00', b: '#0b62d6', g: '#14823a', w: '#5a6468' };
@@ -318,16 +319,17 @@ function drawFloats(svg, box, R, px) {
     }
   }
 }
-let art2 = null; // 地圖美術的第二份，給「地圖」用
-function mapView(whole) {
+function mapView(whole) { try { return drawMap(whole); } finally { org = ORG; } }
+function drawMap(whole) {
   const g = G(), l = L(), now = look(), { room } = now, lv = whole ? 'all' : now.lv, size = whole && wholeSize(), pre = whole ? 'w-' : '', can = reachable(), gold = seek();
-  const box = lv === 'all' ? ALL : lv === 'floor' ? FBOX[room.f] : [room.x - C * 0.8, room.y - C * 0.8, room.w + C * 1.6, room.h + C * 1.6];
+  let plan, box = lv === 'all' ? null : lv === 'floor' ? FBOX[room.f] : [room.x - C * 0.8, room.y - C * 0.8, room.w + C * 1.6, room.h + C * 1.6];
   // 地圖框實際的大小
   const m = $('.mapp'), wide = whole ? size[0] : m.clientWidth, chat = $('.game .talk'), over = getComputedStyle(chat).position === 'absolute';
+  const replan = h => { if (lv === 'all') { plan = whole || innerWidth > 860 ? planFor(wide, h) : MapArt.MAIN; box = plan.box; org = plan.org; } }; replan(whole ? size[1] : m.clientHeight);
   // 寬螢幕的聊天疊在地圖左下的空白處；地圖太寬會碰到聊天時，才把聊天那一行的高度讓出來
-  const hit = over && (wide - Math.min(wide, m.clientHeight * box[2] / box[3])) / 2 < chat.offsetWidth, tall = whole ? size[1] : m.clientHeight - (hit ? chat.offsetHeight : 0);
+  const hit = over && (wide - Math.min(wide, m.clientHeight * box[2] / box[3])) / 2 < chat.offsetWidth, tall = whole ? size[1] : m.clientHeight - (hit ? chat.offsetHeight : 0); replan(tall);
   const u = Math.max(box[2] / wide, box[3] / tall), px = (n, min = 0) => Math.max(min, n * u); // 螢幕上的 n 像素換算成地圖單位，縮小時字才不會太小
-  const svg = s('svg', { class: 'map lv-' + lv + (whole ? ' whole' : ''), viewBox: box.join(' '), preserveAspectRatio: innerWidth > 860 ? 'xMidYMid' : 'xMidYMin', style: `height:${tall}px` + (whole ? `;width:${wide}px` : ''), role: 'img', 'aria-label': whole ? '全部地圖，點房間切換' : '遊戲地圖' }, whole ? art2 || (art2 = MapArt.node().cloneNode(true)) : MapArt.node());
+  const svg = s('svg', { class: 'map lv-' + lv + (whole ? ' whole' : ''), viewBox: box.join(' '), preserveAspectRatio: innerWidth > 860 ? 'xMidYMid' : 'xMidYMin', style: `height:${tall}px` + (whole ? `;width:${wide}px` : ''), role: 'img', 'aria-label': whole ? '全部地圖，點房間切換' : '遊戲地圖' }, MapArt.node(plan, whole ? 'w' : ''));
   const sq = (c, cls, i = 3) => { const [x, y] = xy(c); return s('rect', { x: x + i, y: y + i, width: C - 2 * i, height: C - 2 * i, class: cls }); };
   const label = (x, y, t, size, a = {}) => s('text', { x, y, 'text-anchor': 'middle', 'font-size': size, 'font-weight': 700, stroke: '#fff', 'stroke-width': size / 3.6, 'paint-order': 'stroke', ...a }, t);
   for (const c of g.markers) { const [x, y] = xy(c); svg.append(s('circle', { cx: x + C / 2, cy: y + C / 2, r: 27, fill: '#9b3820', stroke: '#1f2623', 'stroke-width': 4 }), s('text', { x: x + C / 2, y: y + C / 2 + 12, 'text-anchor': 'middle', 'font-size': 34, 'font-weight': 700, fill: '#fff' }, '?')); }
@@ -343,7 +345,7 @@ function mapView(whole) {
   const doorMark = (id, cls, on) => { for (const [a, b] of D.doors[id].edges) { const [x, y] = xy(a), [X, Y] = xy(b), w = X > x; const r = { x: w ? X - 13 : X + 5, y: w ? Y + 5 : Y - 13, width: w ? 26 : C - 10, height: w ? C - 10 : 26 }; svg.append(s('rect', { ...r, fill: cls, stroke: '#1f2623', 'stroke-width': 3, onclick: on, style: on && 'cursor:pointer' })); } };
   for (const d of g.roped) doorMark(d, '#aeb6b8');
   // 房名放在房間正中央；閣樓中間是望遠鏡，改放左上
-  if (lv === 'all') for (const r of ROOMS) svg.append(label(r.x + r.w * (r.name === '閣樓' ? 0.25 : 0.5), r.y + r.h * (r.name === '閣樓' ? 0.22 : 0.5) + px(5), r.name, Math.min(px(12, 40), r.w / r.name.length), { 'stroke-width': px(3) }));
+  if (lv === 'all') for (const r of ROOMS) svg.append(label(r.x + r.w * (r.name === '閣樓' ? 0.25 : 0.5), r.y + r.h * ({ 閣樓: 0.22, 停機坪: 0.09 }[r.name] || 0.5) + px(5), r.name, Math.min(px(12, 40), r.w / r.name.length), { 'stroke-width': px(3) }));
   if (lv !== 'room') for (const [a, b] of STAIR) { const [x, y] = xy(a), q = D.cells[a], z = lv === 'all' ? px(9, 24) : px(11, 22), r = q.c > D.floors[q.f].w / 2, low = !NB[a].some(n => D.cells[n].r > q.r), t = up(a) + (lv === 'all' ? D.floors[D.cells[b].f].short : D.cells[b].room); svg.append(label(r ? x + C - 4 : x + 4, low ? y - 4 : y + C + z - 4, t, z, { style: `text-anchor:${r ? 'end' : 'start'}`, fill: '#14608f' })); }
   // 空格上的牌畫在房名和樓梯文字上面，小房間才不會被蓋住；全部地圖的棋子比格子大，所以等棋子畫完再放
   for (const [c, n] of g.piles) if (lv !== 'all' && !stood.has(c)) svg.append(pileMark(c, n));
@@ -405,11 +407,6 @@ function hpBar(p, x, y, w, h) {
   const n = p.maxHp, hp = Math.max(0, Math.min(p.hp, n)), one = w / n, k = hp / n, r = { y, height: h, rx: 2 };
   return [s('rect', { ...r, x, width: w, class: 'hpbg' }), s('rect', { ...r, x, width: one * hp, class: 'hp ' + (k > 0.5 ? 'hi' : k > 0.3 ? 'mid' : 'low') }),
     s('path', { d: Array.from({ length: n - 1 }, (_, i) => `M${x + one * (i + 1)} ${y}v${h}`).join(''), class: 'hptick' }), s('rect', { ...r, x, width: w, class: 'hpline' })];
-}
-// 「地圖」上面的樓層：亮黃色是自己在的樓層，點了就把中間的地圖切過去
-function floorBtns() {
-  const home = roomOf(follow()), mine = me() && me().pos !== null ? D.cells[me().pos].f : -1;
-  return h('div.floors', {}, D.floors.map((F, f) => btn(F.short, () => { place = f !== home.f ? ROOMS.find(r => r.f === f).name : baseLv() === 'floor' ? null : home.name; placeLv = 'floor'; tab = null; render(); }, f === mine ? 'here' : '', { 'aria-label': F.name + (f === mine ? '，你在這裡' : ''), title: F.name })));
 }
 // 地圖切到別的地方時才出現的「回到」按鈕，和點到電梯、出口時的說明
 function mapNote() {
@@ -478,16 +475,64 @@ function players() {
 }
 // 房間聊天和遊戲中的公開發言是兩個頻道，只顯示目前畫面的那一個
 const msgs = () => (inPlay() ? S.talk : S.chat);
-const chatLines = () => msgs().map(c => h('div', { class: c.sys ? 'sys' : '' }, c.name && h('b', {}, c.name + '：'), c.text));
+const canSay = () => !(S.spec && S.game && !S.game.over);
+const chatLines = () => msgs().map(c => h('div', { class: c.sys ? 'sys' : '' }, c.name && h('b', {}, canSay() ? h('span.pick', { title: '點一下把名稱放進訊息欄', 'data-name': c.name.replace(/\(AI\)$/, '') }, c.name) : c.name, '：'), c.text));
+// ---------- 點聊天的玩家名稱放進訊息欄（和狼人殺相同）----------
+// 名稱在訊息欄裡變色，按一次 Backspace 就整個刪掉。picked：這則訊息點過的名稱
+const picked = new Set();
+// 訊息欄還是一般的輸入框；裡面有點過的名稱時，字改由疊在上面的 .sayt 顯示，才能只讓名稱變色
+function sayPaint() {
+  const e = $('#say'), t = $('.sayt'); if (!e || !t) return;
+  if (!e.value) picked.clear();
+  const names = [...picked].sort((a, b) => b.length - a.length), out = []; let s = e.value, on = false;
+  while (s) {
+    const at = names.map(n => [s.indexOf(n), n]).filter(x => x[0] >= 0).sort((a, b) => a[0] - b[0])[0];
+    if (!at) { out.push(s); break; }
+    out.push(s.slice(0, at[0]), h('b', {}, at[1])); s = s.slice(at[0] + at[1].length); on = true;
+  }
+  e.parentNode.classList.toggle('named', on);
+  t.firstChild.replaceChildren(...(on ? out : [])); t.firstChild.style.transform = `translateX(${-e.scrollLeft}px)`;
+}
+function pickName(name) {
+  const e = $('#say'); if (!e) return;
+  Voice.commit();
+  const s = e.selectionStart, pre = e.value.slice(0, s), post = e.value.slice(e.selectionEnd), t = (pre && !/[\s，。！？、,.!?]$/.test(pre) ? ' ' : '') + name + ' ';
+  if (pre.length + t.length + post.length > e.maxLength) return toast('訊息長度超出上限', 1);
+  picked.add(name); e.value = pre + t + post;
+  const b = e.getBoundingClientRect(), v = window.visualViewport, see = b.height > 0 && b.top >= 0 && b.bottom <= (v ? v.offsetTop + v.height : innerHeight) + 2;
+  if (see) e.focus({ preventScroll: true }); else toast(`已把 ${name} 放進訊息欄`); // 訊息欄不在畫面上：只放進去，不移動畫面
+  e.setSelectionRange(s + t.length, s + t.length); if (!post) e.scrollLeft = e.scrollWidth;
+  sayPaint();
+}
+// 刪字時，游標緊鄰點過的名稱（連同後面的 1 個空白）就整個刪掉。手機鍵盤不一定送出 Backspace 按鍵，所以看刪除前後的內容
+let before = null;
+addEventListener('beforeinput', e => { if (e.target.id === 'say') before = { v: e.target.value, s: e.target.selectionStart, e: e.target.selectionEnd }; }, true);
+addEventListener('input', e => {
+  const x = e.target, b = before; if (x.id !== 'say') return;
+  before = null;
+  const back = e.inputType === 'deleteContentBackward';
+  if (b && b.s === b.e && (back || e.inputType === 'deleteContentForward')) for (const n of [...picked].sort((a, c) => c.length - a.length)) {
+    const L = b.v.slice(0, b.s), R = b.v.slice(b.s), sp = R.startsWith(n + ' ') ? 1 : 0;
+    const from = back ? (L.endsWith(n + ' ') ? b.s - n.length - 1 : L.endsWith(n) ? b.s - n.length : -1) : R.startsWith(n) ? b.s : -1;
+    if (from < 0) continue;
+    x.value = b.v.slice(0, from) + b.v.slice(back ? b.s : b.s + n.length + sp); x.setSelectionRange(from, from); break;
+  }
+  sayPaint();
+}, true);
+addEventListener('scroll', e => { if (e.target.id === 'say') sayPaint(); }, true);
+document.addEventListener('selectionchange', () => { if (picked.size && document.activeElement && document.activeElement.id === 'say') sayPaint(); });
+// 按下就處理，訊息欄的游標和手機鍵盤才會留著
+addEventListener('mousedown', e => { const p = e.button === 0 && e.target.closest && e.target.closest('.lines .pick'); if (p) { e.preventDefault(); pickName(p.dataset.name); } });
 function talk(lob) {
   const g = S.game, old = $('#say');
   const say = h('input', { id: 'say', maxLength: 200, placeholder: '說點什麼（可以說謊）', value: old && !!old.closest('.game') === !lob ? old.value : '', 'aria-label': '聊天訊息', autocomplete: 'off' });
-  const go = e => { e.preventDefault(); Voice.commit(); const v = say.value.trim(); if (v) { say.value = ''; sock.emit('chat', { text: v, game: !lob }, r => r.error && toast(r.error, 1)); } };
-  const mute = S.spec && g && !g.over, bar = Voice.live();
+  const go = e => { e.preventDefault(); Voice.commit(); const v = say.value.trim(); if (v) { say.value = ''; sayPaint(); sock.emit('chat', { text: v, game: !lob }, r => r.error && toast(r.error, 1)); } };
+  const mute = !canSay(), bar = Voice.live();
+  queueMicrotask(sayPaint); // 重畫訊息欄後，名稱的顏色也要重畫
   // 遊戲中：紀錄透明疊在地圖下緣，用「送出」右邊的按鈕收放
   const flip = !lob && btn('', () => { at2.chat.open = !at2.chat.open; try { localStorage.vz_chat_closed = at2.chat.open ? '0' : '1'; } catch { /* 不能存 */ } chatFlip(); if (at2.chat.open && at2.chat.end) toEnd('chat'); else { if (!at2.chat.open) at2.chat.seen = lastId('chat'); mark('chat'); } }, 'flip');
   return h('div.talk', {}, lob && h('div.tabs', {}, btn('房間聊天', null, 'sel')),
-    h('div.lwrap', { class: bar ? 'voice-on' : '' }, box('chat', chatLines()), bar), mute ? h('div.say', {}, h('p.mute', {}, '觀戰中不能發言'), flip) : h('form.say', { onsubmit: go }, say, h('span.micw', {}, Voice.micBtn()), h('button', {}, '送出'), flip));
+    h('div.lwrap', { class: bar ? 'voice-on' : '' }, box('chat', chatLines()), bar), mute ? h('div.say', {}, h('p.mute', {}, '觀戰中不能發言'), flip) : h('form.say', { onsubmit: go }, h('div.sayw', {}, say, h('div.sayt', { 'aria-hidden': 'true' }, h('span'))), h('span.micw', {}, Voice.micBtn()), h('button', {}, '送出'), flip));
 }
 function chatFlip() {
   const t = $('.game .talk'), b = $('.flip'), on = at2.chat.open; if (!b) return;
@@ -496,7 +541,7 @@ function chatFlip() {
 }
 // 聊天疊在地圖上：點到字就當成點下面的地圖，紀錄本身仍可捲動
 function through(e) {
-  if (!e.target.closest('.game .talk .lines')) return;
+  if (!e.target.closest('.game .talk .lines') || e.target.closest('.pick')) return;
   const w = $('.game .lwrap'); w.style.visibility = 'hidden'; const t = document.elementFromPoint(e.clientX, e.clientY); w.style.visibility = '';
   if (t && t.closest('svg.map')) t.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: e.detail, clientX: e.clientX, clientY: e.clientY }));
 }
@@ -666,8 +711,9 @@ function actions() {
     const none = !l.invite.length && '距離 4 以內沒有可以邀請的玩家';
     a.unshift(btn('自己逃出', () => act({ type: 'mission' }), 'go'), none ? btn('邀請逃出', () => toast(none), 'off', { 'aria-disabled': 'true', title: none }) : btn('邀請逃出', () => dialog('pick', inviteBody(l.invite, to => { close(); act({ type: 'mission', invite: to }); }, btn('取消', close)))));
   }
-  // 結束：這回合還沒移動就先確認，免得按錯。可以不動，所以不擋；已經行動過、又不能再走時直接結束
-  const finish = () => act({ type: 'end' }), idle = !m.moved && (!stuck ? `你還沒移動${m.acted ? '' : '，也還沒行動'}。` : !m.acted && '這回合不能移動，你也還沒行動。');
+  // 結束：這回合還沒移動就先確認，免得按錯。可以不動，所以不擋；已經行動過、又不能再走時直接結束。被牌或能力限制成不能移動時，還有事可做才提醒，並寫出能做什麼
+  const can = [Object.keys(l.cards).length && '用牌', Object.keys(l.weapons).length && '攻擊', l.bite.length && '撕咬', l.trade.length && '交易', grabs.length && '拿取', l.mission && '逃出'].filter(Boolean).join('、');
+  const finish = () => act({ type: 'end' }), idle = !m.moved && (!stuck ? `你還沒移動${m.acted ? '' : '，也還沒行動'}。` : !l.max ? can && `這回合不能移動，但還可以${can}。` : !m.acted && `${stuck}，你也還沒行動。`);
   const end = btn('結束', () => (idle ? confirmBox('直接結束回合？', idle, '結束', finish, 'go') : finish()), m.acted && !l.moves.length && !l.wait && !l.takes.length ? 'go' : '');
   return [no, l.byExit && h('span.hint', {}, '站到「出口」格才能逃出'), lastStep, ...a, end];
 }
@@ -712,16 +758,18 @@ const TAB = {
       m.zombie && !m.king && h('p.muted', {}, '你是喪屍，任務作廢。'), !m.zombie && where() && h('p', {}, where() + '。'),
       lim > 0 && lim < 9 && (!m.zombie || p.revealed) && h('div.muted', {}, `${r[m.zombie ? 'z' : 'h'][0]}剩 ${n} 次`), h('div.row', {}, m.slayer && !m.zombie && h('span.tag.g', {}, '已打死過喪屍'), m.cages > 0 && !m.zombie && h('span.tag.g', {}, '已用捕獸夾困住過喪屍'), m.lab > 0 && !m.zombie && h('span.tag.g', {}, `實驗室停留 ${m.lab}／5 回合`)))), homesTable()];
   },
-  map: () => [floorBtns(), mapView(true)],
+  map: () => mapView(true),
   people: players,
   log: () => [G().me && h('p.muted', {}, '🔒 開頭的只有你看得到'), h('div.logw', {}, box('log', logLines()))],
 };
+// 「地圖」標題旁邊的字：自己在哪一層；觀戰或已經出局的人只有後半句
+const mapHint = () => h('span.subt', {}, me() && me().pos !== null && [h('b', {}, `你在${D.floors[D.cells[me().pos].f].name.replace('別墅', '')}`), '·'], '點選可切換樓層');
 function sheet() { // 已經打開的只換內容，捲動位置不動
   const old = $('.sheet'), a = at2.log, was = a.open; a.open = tab === 'log';
   if (was && !a.open) a.seen = Math.max(a.seen, lastId('log'));
   if (!tab) { if (old) old.remove(); return mark('log'); }
-  if (old && old.dataset.t === tab) { if (tab === 'log') return fill('log', logLines()); const b = old.querySelector('.sbody'), y = b.scrollTop; b.replaceChildren(...h('div', {}, TAB[tab]()).childNodes); b.scrollTop = y; return mark('log'); }
-  const name = TABS.find(t => t[0] === tab)[2], e = h('section.sheet', { 'data-t': tab, 'aria-label': name }, h('div.shead', {}, h('h2', {}, name), h('span.subt', {}, tab === 'map' && '點選地點可切換視角'), btn('✕', () => openTab(null), 'ghost', { 'aria-label': '關閉' })), h('div.sbody', {}, TAB[tab]()));
+  if (old && old.dataset.t === tab) { if (tab === 'log') return fill('log', logLines()); const b = old.querySelector('.sbody'), y = b.scrollTop; b.replaceChildren(...h('div', {}, TAB[tab]()).childNodes); b.scrollTop = y; if (tab === 'map') old.querySelector('.subt').replaceWith(mapHint()); return mark('log'); }
+  const name = TABS.find(t => t[0] === tab)[2], e = h('section.sheet', { 'data-t': tab, 'aria-label': name }, h('div.shead', {}, h('h2', {}, name), tab === 'map' ? mapHint() : h('span.subt'), btn('✕', () => openTab(null), 'ghost', { 'aria-label': '關閉' })), h('div.sbody', {}, TAB[tab]()));
   if (old) old.replaceWith(e); else $('.stage').append(e);
   if (tab === 'log') toEnd('log'); else mark('log');
 }
@@ -738,7 +786,7 @@ function moreBtns(b) { b.classList.toggle('more', b.scrollWidth - b.clientWidth 
 function game() {
   const g = G(), key = [gid(), !!g.me, S.spec && !g.over].join(), root = $('.game'), mine = g.waiting === S.you && !g.over && !S.proxy;
   const top = roombar(btn('規則', showRules), btn('離開', leave));
-  const rounds = h('div.rounds', { 'aria-label': `第 ${g.round} 輪，共 ${g.last} 輪` }, Array.from({ length: g.last }, (_, i) => h('i', { class: (i < 4 ? 'shut' : '') + (i + 1 === g.round ? ' now' : '') }, i + 1)));
+  const rounds = h('div.rounds', { 'aria-label': `第 ${g.round} 輪，共 ${g.last} 輪` }, Array.from({ length: g.last }, (_, i) => h('i', { class: (i < 2 ? '' : i < 4 ? 'bite' : i + 1 === g.last ? 'last' : 'open') + (i + 1 === g.round ? ' now' : '') }, i + 1)));
   const bar = h('div.bar', {}, h('div.phase', {}, h('span.turn', { class: mine ? 'mine' : '' }, g.over ? '遊戲結束' : S.proxy && g.waiting === S.you ? '電腦代打中' : mine ? (g.pending ? '輪到你回應' : '輪到你了') : `等 ${P(g.waiting).name}`), rounds), h('span.time', { id: 'time' }));
   const now = h('div.turnbox', { class: mine || g.current === S.you ? 'mine' : '' }, actsRow()), nav = dock(), hold = L() && L().wait;
   if (!root || shown !== key) {

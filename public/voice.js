@@ -227,6 +227,7 @@ const Voice = (() => {
       el.value = pre + t + post;
       if (on) { const mv = p => (p < a ? p : p <= a + len ? a + t.length : p - len + t.length); el.setSelectionRange(mv(c), mv(c2)); }
       if (!on || c >= a) el.scrollLeft = el.scrollWidth;
+      sayPaint();
     }
     live1 = final || !t ? null : { at: a, len: t.length };
   }

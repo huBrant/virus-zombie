@@ -166,6 +166,9 @@ class Room {
   hearAsk(m, text) {
     const g = this.game, bots = this.members.filter(x => x.bot && x.id !== m.id), all = g.view(m.id).players, q = g.byId(m.id).out ? null : bot.asked(text, all.filter(p => !p.out && bots.some(b => b.id === p.id)), all.find(p => p.id === m.id));
     if (!q) return;
+    // 叫的是真人（「小明你在哪裡」），電腦不搶著回答
+    const named = x => text.includes(x.name.replace(/\(AI\)$/, ''));
+    if (['offer', 'where', 'come', 'go', 'eta', 'clear'].includes(q.kind) && !q.who.some(named) && this.members.some(x => !x.bot && !x.spec && x.id !== m.id && named(x))) return;
     if (q.kind === 'report') g.report(m.id, q.place.cells);
     // 找病毒血清、找人幫忙：各自看自己的手牌決定，能幫的人回答（最多 2 位）；都沒有就 1 位說沒有
     if (q.all) { const a = q.who.map(p => [p, bot.reply(g.view(p.id), m.id, q.kind, q.place)]).filter(x => x[1]), yes = a.filter(x => x[1].yes).sort((x, y) => y[1].yes - x[1].yes); // 有血清的先說，再來是有急救箱的
@@ -222,7 +225,7 @@ class Room {
     if (ai && now - (this.botAt || 0) >= BOT_MS) {
       this.botAt = now;
       const v = g.view(m.id), t = m.bot && !g.pending && bot.talk(v); // 電腦玩家在回合開頭用聊天商量要換什麼；幫真人代打時不替他說話
-      if (t) { g.speak(m.id, t); this.say(m.name, t.text); this.push(); return; }
+      if (t) { g.speak(m.id, t); this.say(m.name, t.text); if (t.nag) this.hearAsk(m, t.nag.text); this.push(); return; } // 問的是電腦玩家，對方也會回答
       try {
         if (g.pending) g.respond(m.id, g.pending.id, bot.answer(v)); else g.act(m.id, bot.decide(v) || { type: 'end' });
       } catch (e) {

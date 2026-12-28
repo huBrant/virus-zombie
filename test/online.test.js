@@ -91,6 +91,7 @@ test('4 位真人＋1 位電腦連線玩完一場，含斷線重連', { timeout:
     await new Promise(r => setTimeout(r, did ? 15 : 40));
   }
   assert.ok(rooms.get(R).game.over);
+  await new Promise(r => setTimeout(r, 1000)); // 上面連續操作，可能剛好用完「操作太快了」的額度，等它補回來
   await until(() => S[0].state.game.over);
   assert.equal(S[0].state.game.over.rows.length, 5); assert.ok('mission' in S[0].state.game.players[0]);
   assert.equal((await ask(S[0], 'start', {})).ok, true, '可以再玩一場');

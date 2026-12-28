@@ -5,6 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { io } = require('socket.io-client');
 const { server, rooms } = require('../server');
+const M = require('../map');
 
 test('問「你有什麼東西可以跟我換」，叫到名字的電腦馬上回答，不必等輪到自己；「我都缺」會記下來', { timeout: 30000 }, async () => {
   await new Promise(r => server.listen(0, r));
@@ -15,18 +16,32 @@ test('問「你有什麼東西可以跟我換」，叫到名字的電腦馬上�
     assert.ok((await s.ask('login', { name: '甲', password: 'p' })).ok);
     await s.ask('create', { room: 'zombie1', password: 'k' }); await s.ask('opts', { capacity: 4 }); await s.ask('bots', { count: 3 }); assert.ok((await s.ask('start')).ok);
     const g = room.game, me = room.members.find(m => !m.bot), b = room.members.find(m => m.bot), n = b.name.replace(/\(AI\)$/, '');
-    await wait(() => g.cur.id === me.id && !g.pending); // 輪到真人，電腦都在等
+    await wait(() => { if (g.pending && (g.pending.left || g.pending.pids || [g.pending.pid]).includes(me.id)) g.timeout(); return g.cur.id === me.id && !g.pending; }); // 輪到真人，電腦都在等
     const from = room.talk.length, turn = g.turnNo, said = () => room.talk.slice(from).filter(m => m.name === b.name).map(m => m.text);
     assert.ok((await s.ask('chat', { text: n + '，你有什麼東西可以跟我換' })).ok); await wait(() => said().length === 1);
-    assert.match(said()[0], /^甲，/); assert.equal(g.turnNo, turn, '還是真人的回合');
+    assert.match(said()[0], /^回覆甲，/); assert.equal(g.turnNo, turn, '還是真人的回合');
     assert.ok((await s.ask('chat', { text: '我都缺' })).ok); assert.equal(g.asks[me.id].want.length, 10);
     // 找病毒血清：有的那一位回答；電腦剛被咬，不等輪到自己就求救
     for (const p of g.players) Object.assign(p, { know: {}, zombie: false, king: false, revealed: false, mission: 8, poison: null, hand: p.hand.filter(c => c.k !== 'antidote') });
     g.claims = {}; g.players.find(p => p.id === b.id).hand.push({ id: 990, k: 'antidote', got: 1 });
     const k = room.talk.length, all = () => room.talk.slice(k).filter(m => !m.sys && m.name !== '甲').map(m => m.name + '：' + m.text);
-    assert.ok((await s.ask('chat', { text: '誰有病毒血清?' })).ok); await wait(() => all().length === 1); assert.ok(all()[0].startsWith(b.name + '：甲，我有病毒血清') || /不確定|自己要用/.test(all()[0]), all()[0]);
-    const c = g.players.find(p => p.id !== b.id && p.id !== me.id); c.hp = 3; c.poison = { by: b.id, toxic: false }; await wait(() => all().some(x => x.startsWith(c.name + '：我被感染了'))); assert.equal(g.turnNo, turn);
-    const n0 = all().length; for (const x of ['哪裡有喪屍？', '誰能幫忙打喪屍?', '誰可以來救我?']) { const k0 = all().length; assert.ok((await s.ask('chat', { text: x })).ok); await wait(() => all().length > k0); }
-    assert.ok(all().slice(n0).every(x => /現在沒有現身的喪屍/.test(x)), all().slice(n0).join());
+    assert.ok((await s.ask('chat', { text: '誰有病毒血清?' })).ok); await wait(() => all().length === 1); assert.ok(all()[0].startsWith(b.name + '：回覆甲，我有病毒血清') || /不確定|自己要用/.test(all()[0]), all()[0]);
+    const c = g.players.find(p => p.id !== b.id && p.id !== me.id); c.hp = 3; c.hUses = 0; if (g.asks[c.id]) g.asks[c.id].help = null; /* 醫師、法師能自己治療，就不會求救 */ c.poison = { by: b.id, toxic: false }; await wait(() => all().some(x => x.startsWith(c.name + '：我被感染了'))); assert.equal(g.turnNo, turn);
+    let n0b; const n0 = all().length; for (const x of ['哪裡有喪屍？', '誰能幫忙打喪屍?', '誰可以來救我?']) { const k0 = all().length; assert.ok((await s.ask('chat', { text: x })).ok); await wait(() => all().length > k0); }
+    // 要武器：有多的那一位回答
+    for (const p of g.players) p.hand = p.hand.filter(c => !['knife', 'pistol', 'shotgun', 'sniper'].includes(c.k)); g.players.find(p => p.id === b.id).hand.push({ id: 991, k: 'pistol', got: 1 }, { id: 992, k: 'sniper', got: 1 });
+    const k2 = all().length; for (const x of ['我需要武器', '我想要槍']) { const k3 = all().length; assert.ok((await s.ask('chat', { text: x })).ok); await wait(() => all().length > k3); }
+    assert.ok(all().slice(k2).every(x => /^.+：回覆甲，(我有多的手槍|我還不確定)/.test(x)), all().slice(k2).join()); n0b = k2;
+    // 要急救箱
+    for (const p of g.players) { p.hp = p.id === me.id ? 3 : 7; p.hand = p.hand.filter(c => c.k !== 'medkit'); } g.players.find(p => p.id === b.id).hand.push({ id: 993, k: 'medkit', got: 1 });
+    const k4 = all().length; for (const x of ['我需要急救箱', '我想要補血的', '我需要藥箱']) { const k5 = all().length; assert.ok((await s.ask('chat', { text: x })).ok); await wait(() => all().length > k5); }
+    assert.ok(all().slice(k4).every(x => /^.+：回覆甲，(我有急救箱|我還不確定)/.test(x)), all().slice(k4).join());
+    room.replies = []; room.hearAsk(b, '甲你在哪裡？'); assert.equal(room.replies.length, 0, '問的是真人，電腦不搶答'); // 電腦互相問，被問的那一位會回答
+    const k1 = all().length, cn = c.name.replace(/\(AI\)$/, ''); room.hearAsk(b, cn + '你在哪裡？'); await wait(() => all().slice(k1).some(x => x.startsWith(`${c.name}：回覆${n}，我`)));
+    assert.ok(all().slice(n0, n0b).every(x => /現在沒有現身的喪屍/.test(x)), all().slice(n0, n0b).join());
+    // 擋住出口：站在出口上的那一位回答，輪到他就真的走開
+    const at = M.exits.duct.cells[0], B = g.players.find(p => p.id === b.id); for (const p of g.players) Object.assign(p, { know: {}, hand: [], poison: null, pos: M.at(2, 3 + p.seat, 1) }); B.pos = at; g.players.find(p => p.id === me.id).pos = M.at(1, 10, 3); room.replies = [];
+    for (const x of ['不要擋住出口', '請離開出口一下', '你擋住我了']) { const k6 = all().length; assert.ok((await s.ask('chat', { text: x })).ok); await wait(() => all().length > k6); assert.equal(all()[k6], b.name + '：回覆甲，好，輪到我就讓開', x); }
+    assert.equal(g.turnNo, turn); g.act(me.id, { type: 'end' }); await wait(() => { if (g.pending && (g.pending.left || g.pending.pids || [g.pending.pid]).includes(me.id)) g.timeout(); return B.pos !== at; });
   } finally { s.close(); server.close(); }
 });
