@@ -48,6 +48,6 @@ test('下一場開始時，按了離開沒回來的人不算在內', () => {
 });
 
 test('真人叫「星野」時，房間裡的電腦就不叫「星野(AI)」', () => {
-  const r = rooms.get('zombie3'); r.reset(); r.opts && (r.capacity = 7); r.add('主'); r.setBots(4); const b = r.members[1], n = b.name.replace('(AI)', ''); r.add(n);
+  const r = rooms.get('zombie3'); r.reset(); { const n = r.chat.length; r.say('甲', ''); r.say('甲', ' '); assert.equal(r.chat.length, n, '沒有字就不送出'); r.say('甲', '好'); assert.equal(r.chat.length, n + 1); r.reset(); } r.opts && (r.capacity = 7); r.add('主'); r.setBots(4); const b = r.members[1], n = b.name.replace('(AI)', ''); r.add(n);
   assert.notEqual(b.name, n + '(AI)'); assert.match(b.name, /\(AI\)$/); assert.equal(new Set(r.members.map(m => m.name)).size, r.members.length); r.setBots(5); assert.ok(!r.members.some(m => m.name === n + '(AI)')); r.reset();
 });

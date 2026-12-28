@@ -338,7 +338,7 @@ test('通報喪屍：說樓層和房間，1 輪只有 1 個人說；有槍就號
   const h = pals(); h.P.c.pos = M.at(2, 7, 3); h.give('a', 'pistol'); h.give('b', 'web'); const call = bot.talk(h.view('a')); assert.match(call.text, /有喪屍C，我有槍，誰要跟我一起去打/); h.speak('a', call);
   next(h, 'b'); const go = bot.talk(h.view('b')); assert.match(go.text, /A，我跟你一起去打C/); next(h, 'a');
   const d = () => M.distances([h.P.c.pos]).get(h.P.a.pos), was = d(), did = play(h); assert.ok(d() < was || did.some(x => x.type === 'attack') || h.pending, '真的去打');
-  const weak = pals(); weak.P.c.pos = M.at(2, 7, 3); weak.give('a', 'pistol'); weak.P.a.hp = 4; assert.match(bot.talk(weak.view('a')).text, /大家小心/, '血太少就不號召');
+  const weak = pals(); weak.P.c.pos = M.at(2, 7, 3); weak.give('a', 'pistol'); weak.P.a.hp = 3; assert.match(bot.talk(weak.view('a')).text, /大家小心/, '血太少就不號召');
 });
 test('聽得出「2樓有喪屍」「儲藏室有喪屍」「哪裡有喪屍」「誰能幫忙打喪屍」「誰可以來救我」', () => {
   const ps = [{ id: 'a', name: 'A', pos: 0 }], k = (s, poison = 0) => { const r = bot.asked(s, ps, { id: 'b', pos: 1, poison }); return r && r.kind + (r.place ? ':' + r.place.name : ''); };
@@ -350,9 +350,9 @@ test('回答喪屍在哪裡、要不要去打：說了要去就真的去；幫�
   const at = (...ks) => { const g = pals(); g.P.c.pos = M.at(2, 9, 6); g.give('a', ...ks); return g; };
   let g = at(); assert.match(say2(g, '1樓有喪屍'), /對，C在1F的中控室，我會小心/); assert.equal(g.spotted.c, g.turnNo); assert.match(say2(g, '哪裡有喪屍？'), /有，C在1F的中控室/); assert.match(say2(g, '2樓有喪屍嗎？'), /現在沒有現身的喪屍/);
   g.P.d.pos = M.at(1, 9, 0); assert.match(say2(g, '儲藏室有喪屍'), /你是說D是喪屍嗎/); assert.equal(g.claims.b.d.as, 'zombie');
-  assert.match(say2(g, '誰能幫忙打喪屍?'), /沒有能打喪屍的武器/);
+  assert.match(say2(g, '誰能幫忙打喪屍?'), /抱歉，我沒有能打喪屍的武器/);
   g = at('pistol'); assert.match(say2(g, '誰能幫忙打喪屍?'), /好，我去1F的中控室打C/); const d = () => M.distances([g.P.c.pos]).get(g.P.a.pos), was = d(), did = play(g); assert.ok(d() < was || did.some(x => x.type === 'attack') || g.pending);
-  g = at('pistol'); assert.match(say2(g, '誰可以來救我?'), /好，我去/); g = at('pistol'); g.P.a.hp = 2; assert.match(say2(g, '誰可以來救我?'), /血量太少/);
+  g = at('pistol'); assert.match(say2(g, '誰可以來救我?'), /好，我去/); g = at('pistol'); g.P.a.hp = 2; assert.match(say2(g, '誰可以來救我?'), /回覆B，抱歉，我只剩 2 滴血，過去會有危險$/);
   g = at('pistol'); g.P.c.revealed = false; assert.match(say2(g, '誰能幫忙打喪屍?'), /現在沒有現身的喪屍/);
   g = at('pistol'); g.P.a.know.b = 'zombie'; assert.match(say2(g, '誰可以來救我?'), /你是喪屍，我不幫你/);
 });
@@ -669,7 +669,7 @@ test('回答「你要來停機坪嗎」「你要去停機坪嗎」：要跟就�
 });
 test('「我有多的運動鞋」「誰要情報交流」：想要的電腦說要用什麼換，交易時真的換；都不缺就 1 位說不缺', () => {
   for (const [s, k] of [['我有多的運動鞋', 'shoes'], ['誰要情報交流', 'inspect'], ['有人要情報交流嗎', 'inspect'], ['運動鞋誰要', 'shoes'], ['我用不到運動鞋', 'shoes'], ['我有2張運動鞋', 'shoes'], ['誰要手套', 'gloves'], ['我想用運動鞋換手套', 'shoes']]) assert.equal(who(s), 'swap ad ' + k, s); assert.equal(who('星野，我有多的運動鞋'), 'swap a shoes');
-  for (const s of ['我有運動鞋', '我沒有多的運動鞋', '誰要用情報交流查我', '我把多的運動鞋給他了']) assert.equal(who(s), null, s);
+  for (const s of ['我有運動鞋', '我沒有多的運動鞋', '誰要用情報交流查我']) assert.equal(who(s), null, s);
   for (const [k, s] of [['shoes', '我有多的運動鞋'], ['inspect', '誰要情報交流']]) { const g = setup(3, 8); g.P.b.pos = M.at(2, 5, 2); g.give('a', 'gloves', 'trap'); g.give('b', k); assert.match(chat(g, s), /^回覆B，我想要(運動鞋|情報交流)，可以用狗便便跟你換，(?!不過)/); assert.deepEqual(barter(g, k), ['trap']); assert.ok(g.P.a.hand.some(c => c.k === k), '真的換到'); }
   let g = setup(3, 8); g.give('a', 'shoes', 'gloves'); assert.equal(chat(g, '我有多的運動鞋'), '回覆B，我不缺運動鞋'); g = setup(3, 3); g.P.b.pos = M.at(2, 5, 2); g.give('a', 'shoes', 'gloves'); assert.match(chat(g, '我想用運動鞋換手套'), /我不缺運動鞋，但我有多的手套可以給你/); g = setup(3, 3); g.give('a', 'shoes'); assert.equal(chat(g, '我想用運動鞋換手套'), '回覆B，我沒有多的手套'); assert.equal(chat(g, '我有多的地圖殘頁1'), '回覆B，我不缺地圖殘頁 1');
 });
@@ -714,12 +714,95 @@ test('只有 1 張的牌好幾個人要：條件差不多就先給近的並說�
   g = mk(g => { delete g.proof.b; g.speak('d', { want: ['rope'], }); g.claims.d = { b: { as: 'zombie', seen: true, no: 1 } }; }); assert.match(say(g), /^D，我有你要的繩索，等等拿給你/, '近的人很可疑，不說比較近');
   g = mk(g => g.give('a', 'rope')); assert.match(say(g), /拿給你/); assert.ok(!g.asks.a.keep, '有 2 張不用挑');
 });
+test('聽懂「我的地圖是3號」「我的地圖給小葵了」：記住幾號、牌到了誰手上；缺的人改去找他', () => {
+  const all = [...CREW, { id: 'h', name: '小明', pos: 3, ask: null }], old = { want: ['rope'], have: ['map1', 'map3', 'gloves'], hold: [], called: null }, h = (s, o = old) => { const r = bot.hear(s, o, all); return r && r.want.join() + '|' + r.have.join(); };
+  for (const s of ['我的地圖是3號', '我的地圖殘頁是三號', '星野，我的地圖是 3 號', '星野我的地圖是3號', '我手上的地圖是3號', '我的是3號地圖', '地圖3號在我這裡']) assert.equal(h(s, null), '|map3', s);
+  assert.equal(h('我的地圖是3號，還有1號', null), '|map3,map1'); assert.equal(h('我的地圖是3號，我缺1號', null), 'map1|map3'); assert.equal(h('我缺的地圖是3號', null), 'map3|'); assert.equal(h('你的地圖是3號嗎', null), 'map3|', '問別人有沒有就是缺'); assert.equal(h('我的地圖不是3號'), 'rope|map1,gloves'); assert.equal(h('我的地圖不是3號是2號'), 'rope|map1,gloves,map2');
+  for (const s of ['小楓的地圖是3號', '我覺得小楓的地圖是3號', '你的地圖是幾號']) assert.ok(!/map/.test(h(s, null)), s);
+  const gave = (s, o = old) => { const r = bot.hear(s, o, all); return r && r.gave ? [r.gave.to, r.gave.ks.join(), r.have.join()].join('|') : null; };
+  for (const [s, w] of [['星野，我的地圖給小楓了', 'd|map1,map3|gloves'], ['我的3號地圖給小楓了', 'd|map3|map1,gloves'], ['星野，我把手套交給小楓(AI)了', 'd|gloves|map1,map3'], ['我已經把手套拿給小明', 'h|gloves|map1,map3'], ['我給小楓手套了', 'd|gloves|map1,map3'], ['我的手套被小楓拿走了', 'd|gloves|map1,map3'], ['手套跟小楓換了', 'd|gloves|map1,map3'], ['星野，我的手套給你了', '|gloves|map1,map3'], ['我的手套給別人了', '|gloves|map1,map3'], ['我的手套給出去了', '|gloves|map1,map3'], ['我把多的手套給他了', '|gloves|map1,map3']]) assert.equal(gave(s), w, s);
+  for (const s of ['我想把手套給小楓', '我沒有把手套給小楓', '小楓把手套給星野了', '我的手套給小楓了嗎', '我的手套要給小楓', '我的手套可以給你', '我給小楓看過手套了', '我給小楓補血了']) { assert.equal(gave(s), null, s); assert.match(h(s) || h('我缺繩索'), /^rope\|.*gloves/, s); }
+  // a 缺地圖；b 是真人，把地圖給了 d
+  const mk = (say, dAsk) => { const g = setup(3, 4); g.P.b.pos = M.at(2, 3, 2); g.P.d.pos = M.at(2, 10, 2); g.proof = { a: 3, b: 3, d: 3 }; g.give('a', 'map1', 'gloves'); if (dAsk) g.speak('d', dAsk); for (const s of say) { const vs = g.view('b').players; g.speak('b', bot.hear(s, g.asks.b, vs.filter(p => p.id !== 'b'), g.asks)); } return g; };
+  const ask = (g, s, who = ['a', 'd']) => { const vs = g.view('b').players, q = bot.asked(s, vs.filter(p => who.includes(p.id)), vs.find(p => p.id === 'b'), vs); return [q && q.kind, q && q.who.map(p => p.id).join(), q && q.who.length ? bot.reply(g.view(q.who[0].id), 'b', q.kind, q.place) : null]; };
+  let g = mk(['我的地圖是3號']); let [k, w, t] = ask(g, '我的地圖是3號', ['a']); assert.equal(k, 'swap'); assert.match(t.text, /^回覆B，我缺地圖殘頁 3，可以用手套跟你換/); g.speak('a', t); assert.equal(g.asks.a.meet.id, 'b');
+  const s = 'A，我的地圖給D了', v = g.view('b').players; g.speak('b', bot.hear(s, g.asks.b, v.filter(p => p.id !== 'b'), g.asks)); assert.deepEqual(g.asks.d.have, ['map3']); [k, w, t] = ask(g, s); assert.deepEqual([k, w], ['gave', 'a']); assert.equal(t.text, '回覆B，好，我知道了，地圖殘頁 3 在D那裡，先不用碰面了，我去找他換'); g.speak('a', t); assert.equal(g.asks.a.meet, null); assert.equal(g.asks.a.deal, null);
+  { const h0 = g.P.a.pos, D = M.distances([g.P.d.pos]); g.P.a.pos = M.at(2, 1, 2); const did = play(g); assert.ok(g.pending ? did.some(x => x.target === 'd') : D.get(g.P.a.pos) < D.get(M.at(2, 1, 2)), '往 D 走 ' + JSON.stringify(did)); g.P.a.pos = h0; }
+  // 沒說過幾號就問；回答後才去找
+  g = mk([s]); t = ask(g, s)[2]; assert.equal(t.text, '回覆B，好，我知道了，地圖殘頁在D那裡。是幾號？'); g.speak('a', t); const v2 = g.view('b').players; g.speak('b', bot.hear('3號', g.asks.b, v2.filter(p => p.id !== 'b'), g.asks)); assert.deepEqual([g.asks.b.have, g.asks.d.have], [[], ['map3']]); [k, w, t] = ask(g, '3號'); assert.equal(w, 'a'); assert.match(t.text, /地圖殘頁 3 在D那裡，我去找他換$/);
+  // 拿到的人自己也要；拿到的人回答；其實沒拿到
+  g = mk(['我的地圖是3號', s], { want: ['map3'] }); assert.deepEqual(g.asks.d.have, []); assert.match(ask(g, s)[2].text, /他也要用，我再找別的$/);
+  g = mk(['我的地圖是3號', '我的地圖給A了']); assert.equal(ask(g, '我的地圖給A了')[2].text, '回覆B，我沒有拿到你的地圖殘頁 3'); g.give('a', 'map3'); assert.equal(ask(g, '我的地圖給A了')[2].text, '回覆B，對，地圖殘頁 3 在我這裡，我自己要用');
+  g = mk(['A，我的地圖給你了']); g.give('a', 'gloves'); assert.match(ask(g, 'A，我的地圖給你了')[2].text, /^回覆B，對，地圖殘頁 1 在我這裡/);
+});
 test('躲著的喪屍回答誰是人類：不承認自己、不說出隊友，說過的不改口，用過牌的人照實說', () => {
   const say = (g, s) => { const vs = g.view('b').players, q = bot.asked(s, vs.filter(p => p.id === 'a'), vs.find(p => p.id === 'b'), vs), t = bot.reply(g.view('a'), 'b', q.kind, q.place); g.speak('a', t); return t.text; };
   for (let i = 0; i < 30; i++) {
     const g = five(['e']); Object.assign(g.P.a, { zombie: true, know: { c: 'king' } }); assert.match(say(g, 'A你是喪屍嗎'), /我是人類/); assert.match(say(g, 'C是喪屍嗎'), /我覺得C是人類/); assert.match(say(g, 'E是喪屍嗎'), /E第 4 輪用過牌或能力，是人類/);
     const w = say(g, '誰是喪屍'); assert.ok(!/C/.test(w), w); const d = g.claims.a.d; if (d) { assert.equal(d.as, 'zombie'); assert.match(say(g, 'D是人類嗎'), /我沒有查驗過D，但我懷疑他是喪屍/); }
   }
+});
+test('完成任務但往出口的路上有好幾隻喪屍：改跟別的完成任務的人一起逃，也不拒絕邀請；路上安全、沒人可跟或對方可疑就照原來的走', () => {
+  // a 在大廳，要經過書房去停機坪；c、d 是喪屍，站在書房；b 也完成任務，在車庫出口旁
+  const mk = (f = () => {}) => { const g = setup(8, 1); for (const [k, c] of [['c', 1], ['d', 3]]) Object.assign(g.P[k], { zombie: true, revealed: true, pos: M.at(1, c, 1) }); Object.assign(g.P.b, { mission: 3, pos: M.at(3, 6, 5) }); g.proof = { a: 8, b: 8 }; g.give('a', 'rope', 'hook'); g.give('b', 'silver'); g.speak('b', { rally: { at: 'garage', by: 8 } }); f(g); return g; };
+  let g = mk(), t = bot.talk(g.view('a')); assert.equal(t.text, '我的任務完成了，但去停機坪出口的路上有 2 隻喪屍。B，我跟你去車庫出口'); assert.deepEqual([t.join, t.rally], ['b', null]);
+  g.speak('a', t); const far = c => M.distances(M.exits.garage.cells).get(c), was = far(g.P.a.pos); play(g); assert.ok(far(g.P.a.pos) <= was - 5, '往車庫走'); assert.match(bot.reply(g.view('a'), 'b', 'rally', 'garage').text, /我跟你去車庫出口/);
+  assert.equal(bot.answer({ ...g.view('a'), pending: { kind: 'invite', data: { by: 'b', from: 'B', all: ['a'] } } }).agree, true);
+  // 已經號召過：先說不去了
+  g = mk(g => g.speak('a', { rally: { at: 'heli', by: 9 } })); g.turnNo++; assert.equal(bot.talk(g.view('a')).text, '去停機坪出口的路上有 2 隻喪屍，我不去了。B，我跟你去車庫出口');
+  // 照原來的走
+  for (const f of [g => { g.P.c.pos = M.at(4, 11, 8); g.P.d.pos = M.at(4, 10, 8); }, g => { g.asks = {}; }, g => { delete g.proof.b; g.speak('a', { claims: [{ id: 'b', as: 'zombie' }] }); g.turnNo++; }]) { const h = mk(f), u = bot.talk(h.view('a')); assert.match(u.text, /大家跟我去停機坪出口，一起逃出/); assert.equal(u.join, null); }
+});
+test('號召過大家的電腦把多的牌換掉後：沒有新的事要說，只更新記的事', () => {
+  const g = ready(6, ['silver', 'gloves']); g.speak('a', bot.talk(g.view('a'))); assert.deepEqual(g.asks.a.have, ['gloves']);
+  g.P.a.hand = g.P.a.hand.filter(c => c.k !== 'gloves'); g.turnNo++; const t = bot.talk(g.view('a')); assert.equal(t.text, ''); assert.deepEqual([t.have, t.rally.at], [[], 'garage']); g.speak('a', t); g.turnNo++; assert.equal(bot.talk(g.view('a')), null, '下一回合也不說');
+});
+test('聽懂真人說的「星野，一起走」「星野帶我走」「星野讓我上車」「星野等等我」：能逃出就答應並在出口等他，不能就說原因；別的話不會聽錯', () => {
+  const LINES = ['A，一起走', 'A帶我走', 'A讓我上車', 'A等等我'];
+  const mk = (round = 8, f = () => {}, hand = ['silver']) => { const g = ready(round, hand); g.asks = {}; g.proof = { b: round }; g.P.b.pos = M.at(2, 5, 4); f(g); return g; };
+  const ask = (g, t) => { const bots = g.players.filter(p => p.id !== 'b'), h = bot.hear(t, g.asks.b, bots, g.asks, false, { round: g.round, pos: g.P.b.pos, roped: [] }); if (h) g.speak('b', { ...h, turn: -1 }); const all = g.view('b').players; return bot.asked(t, all.filter(p => p.id !== 'b' && !p.out), all.find(p => p.id === 'b'), all); };
+  const say = (g, t) => { const q = ask(g, t); if (!q) return null; assert.equal(q.kind, 'take', t); const r = bot.reply(g.view(q.who[0].id), 'b', q.kind, q.place); if (r.follow) g.follow('b', r.follow); return r.text; };
+  for (const t of LINES) for (const called of [false, true]) { const g = mk(8, g => called && g.speak('a', { rally: { at: 'garage', by: 8 } })); assert.match(say(g, t), /^回覆B，好，快到車庫出口，.*你大約 \d 回合到$/, t); assert.equal(g.asks.b.join, 'a', '知道他會來'); }
+  assert.match(say(mk(), 'A等等我'), /我會盡量等你/); assert.match(say(mk(4), 'A帶我走'), /第 5 輪起一起逃出$/); assert.match(say(mk(8, g => { g.P.a.hp = 3; }), 'A等等我'), /我只剩 3 滴血，不能等太久/);
+  // 不能帶他走
+  assert.deepEqual(LINES.map(t => say(mk(8, () => {}, []), t)), ['我還不能逃出，你要去哪個出口？', '我還不能逃出，沒辦法帶你走', '我還不能逃出，沒辦法帶你走', '我還不能逃出，不會先走'].map(x => '回覆B，' + x));
+  assert.match(say(mk(8, g => { g.proof = {}; g.speak('a', { claims: [{ id: 'b', as: 'zombie' }] }); }), 'A帶我走'), /我還不確定你是不是人類，不能帶你走/); assert.match(say(mk(8, g => { g.P.a.know.b = 'zombie'; }), 'A帶我走'), /你是喪屍，我不帶你走/);
+  assert.match(say(mk(14, g => { g.P.b.pos = M.at(0, 11, 0); g.P.c.pos = M.at(4, 11, 8); }), 'A帶我走'), /你離車庫出口太遠了，我可能等不到你/);
+  // 答應後真的會等：站在出口上，B 還差幾步就先不走；到了就邀請他
+  { const g = mk(8, g => { g.P.a.pos = M.exits.garage.cells[0]; g.P.b.pos = M.at(3, 3, 3); g.speak('a', { rally: { at: 'garage', by: 8 } }); }); say(g, 'A等等我'); assert.equal(bot.decide(g.view('a')).type, 'end'); g.P.b.pos = M.at(3, 6, 6); assert.deepEqual(bot.decide(g.view('a')), { type: 'mission', invite: ['b'] }); }
+  // 沒叫名字：問所有人；已經說過要跟誰就問他。自己在號召時說「一起走」是邀對方
+  assert.equal(ask(mk(), '帶我走').all, true); { const g = mk(8, g => { g.speak('a', { rally: { at: 'garage', by: 8 } }); g.speak('b', { join: 'a' }); }); assert.deepEqual(ask(g, '等等我').who.map(p => p.id), ['a']); }
+  { const g = mk(8, g => g.speak('b', { rally: { at: 'heli', by: 9 } })), q = ask(g, 'A，一起走'); assert.deepEqual([q.kind, q.place, g.asks.b.rally.at], ['rally', 'heli', 'heli']); }
+  for (const t of ['A不要等我', '他說要帶我走', 'A，等我拿到繩索再換', 'A，一起去打喪屍', 'A，一起去停機坪', 'A讓我走', 'A帶我去廚房', 'A你先走']) assert.notEqual((ask(mk(), t) || {}).kind, 'take', t);
+});
+test('去拿別人多的東西前，會看值不值得走那麼遠：武器 12 步、槍 18 步，任務物品再遠都去', () => {
+  // A 在 1 樓說有多的東西，B 在別的地方缺
+  const mk = (k, from, f = () => {}) => { const g = pals(6); g.P.a.pos = M.at(1, 5, 4); g.P.b.pos = from; g.P.b.mission = 1; f(g); g.speak('a', { have: [k] }); g.turnIdx = g.players.findIndex(p => p.id === 'b'); g.turnNo++; return (bot.talk(g.view('b')) || { text: '' }).text; };
+  const D = M.distances([M.at(1, 5, 4)]), at = n => M.cells.findIndex((c, i) => D.get(i) === n), top = Math.max(...D.values());
+  assert.ok(top > 19); assert.match(mk('knife', at(8)), /A，我需要你多的刀子，等等找你換/); assert.doesNotMatch(mk('knife', at(16)), /需要你多的/, '為了刀子太遠');
+  assert.match(mk('pistol', at(16)), /A，我需要你多的手槍/); assert.doesNotMatch(mk('pistol', at(top)), /需要你多的/); assert.match(mk('hook', at(top)), /A，我需要你多的安全扣/, '任務物品再遠都去');
+});
+test('打喪屍前會衡量自己的危險：沒有保命的東西就不去，有人一起、有毫髮無傷或格擋才去；打完退到撕咬不到的地方', () => {
+  const mk = (f = () => {}, ...ks) => { const g = pals(); g.P.c.pos = M.at(2, 9, 6); g.P.a.role = 'locksmith'; g.give('a', ...ks); f(g); return g; };
+  const fight = g => { const vs = g.view('b').players; return bot.reply(g.view('a'), 'b', 'fight', null).text.replace('回覆B，', ''); };
+  assert.match(fight(mk(undefined, 'web')), /^好，我去/, '滿血又有人一起'); const hurt = g => { g.P.a.hp = 4; };
+  assert.equal(fight(mk(hurt, 'pistol')), '抱歉，我只剩 4 滴血，過去會有危險'); assert.match(fight(mk(hurt, 'pistol', 'shield')), /^好，我去/, '有毫髮無傷'); assert.match(fight(mk(g => { hurt(g); g.P.a.role = 'guard'; }, 'pistol')), /^好，我去/, '有格擋');
+  const king = g => { g.round = 6; g.P.c.king = true; g.P.a.hp = 6; g.P.b.revealed = false; }; assert.equal(fight(mk(king, 'web')), '抱歉，我沒有能保命的東西，打喪屍王太危險了');
+  // 別的電腦號召：不去也說一聲抱歉和原因，只說 1 次；沒有武器的人和躲著的喪屍說的一樣
+  const call = (f, ...ks) => { const g = mk(undefined, 'pistol'); g.speak('a', { fight: { id: 'c', lead: true } }); g.P.b.role = 'locksmith'; g.P.b.pos = M.at(2, 6, 4); g.give('b', ...ks); f && f(g); g.turnIdx = g.players.findIndex(p => p.id === 'b'); g.turnNo++; return g; };
+  let g = call(g => { g.P.b.hp = 4; }, 'web'), t = bot.talk(g.view('b')); assert.match(t.text, /A，抱歉，我只剩 4 滴血，過去會有危險/); assert.equal(t.fight.no, true); g.speak('b', t); g.turnNo++; assert.doesNotMatch((bot.talk(g.view('b')) || { text: '' }).text, /抱歉/, '只說 1 次');
+  for (const f of [undefined, g => { g.P.b.zombie = true; }]) assert.match(bot.talk(call(f).view('b')).text, /A，抱歉，我沒有能打喪屍的武器/); assert.match(bot.talk(call(undefined, 'web').view('b')).text, /A，我跟你一起去打C/);
+  // 打完就退開
+  g = mk(g => { g.P.a.pos = M.at(2, 9, 4); g.P.c.hp = 9; g.rng = () => 0.5; }, 'pistol'); const v0 = bot.decide(g.view('a')); assert.equal(v0.type, 'attack'); g.act('a', v0); assert.equal(g.P.c.out, false);
+  const d = () => M.distances([g.P.c.pos]).get(g.P.a.pos), was = d(), mv = bot.decide(g.view('a')); assert.equal(mv.type, 'move'); g.act('a', mv); assert.ok(d() > 6 || d() > was + 2, `${was} → ${d()}`);
+});
+test('任務 5：第 6 輪起去大門集合，照實說第 8 輪起才能逃出；還不能逃就讓開出口，第 8 輪走到大門就逃出', () => {
+  const mk = round => { const g = setup(round, 5); Object.assign(g.P.c, { revealed: false, pos: M.at(0, 11, 0) }); g.P.a.pos = M.at(2, 5, 4); return g; }, far = g => M.distances(M.exits.gate.cells).get(g.P.a.pos);
+  let g = mk(5), t = bot.talk(g.view('a')); assert.ok(!(t && t.rally), '第 5 輪還不號召');
+  g = mk(6); t = bot.talk(g.view('a')); assert.match(t.text, /第 8 輪起我就能逃出，大家到大門集合，一起逃出/); assert.ok(!/我的任務完成了/.test(t.text)); assert.deepEqual([t.rally.at, t.rally.by], ['gate', 8]);
+  g.speak('a', t); const was = far(g); play(g); assert.ok(far(g) < was && !g.P.a.escaped, '往大門走，還不能逃');
+  g = mk(6); g.P.a.pos = M.exits.gate.cells[0]; assert.match(bot.reply(g.view('a'), 'b', 'clear', { exit: 'gate' }).text, /讓開/); g.round = 7; assert.match(bot.reply(g.view('a'), 'b', 'clear', { exit: 'gate' }).text, /第 8 輪輪到我就走/);
+  g = mk(8); g.P.b.out = g.P.d.out = true; g.P.a.pos = M.exits.gate.cells[0]; assert.equal(bot.decide(g.view('a')).type, 'mission');
 });
 test('號召過大家的電腦決定不等、自己先逃出：說原因並道歉，1 個回合說 1 次，說完就逃出', () => {
   const mk = (round, f = () => {}) => { const g = ready(round); g.P.a.pos = M.exits.garage.cells[0]; g.P.b.pos = M.at(3, 2, 3); g.P.d.pos = M.at(0, 0, 0); g.speak('a', { rally: { at: 'garage', by: 8 } }); g.speak('b', { join: 'a' }); g.proof.b = round; f(g); g.turnNo++; return g; };

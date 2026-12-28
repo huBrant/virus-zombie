@@ -198,12 +198,11 @@ test('病毒血清抵銷病毒：收到的當下打出就不會變喪屍，但�
   g.swap('c', 'd', [v], [], { antidote: true });
   assert.ok(!g.P.d.zombie && !g.P.d.hand.some(c => c.k === 'antidote')); assert.ok(!g.goal(g.P.d));
 });
-test('任務 5：現身的喪屍都出局才算，至少要 1 隻；躲著的不算，又有喪屍現身就取消；到大門用行動逃出', () => {
-  const g = setup(6), { a, b, c, d } = g.P; d.mission = 5; const ok = () => { g.checkTasks(); return d.done; }, gate = () => { g.turn('d'); d.pos = M.exits.gate.cells[0]; return g.legal(d).mission; };
-  for (const p of [a, b]) p.zombie = true; assert.ok(!ok(), '還沒有喪屍現身'); assert.ok(!gate());
-  g.reveal(a); assert.ok(!ok(), '現身的還在'); g.reveal(c); g.kill(a); assert.ok(!ok(), '喪屍王現身了還在'); g.kill(c); assert.ok(ok(), '躲著的 b 不算'); assert.equal(g.view('d').logs.filter(l => l.text === '你完成任務了').length, 1);
-  g.reveal(b); assert.ok(!ok(), '又有喪屍現身'); assert.ok(!gate()); g.kill(b); assert.ok(ok());
-  at(g, 'd', 1, 1); g.turn('d'); assert.ok(!g.legal(d).mission, '要走到大門'); g.round = 4; assert.ok(!gate()); g.round = 5; assert.ok(gate()); g.act('d', { type: 'mission' }); assert.equal(d.escaped, 1); assert.ok(!g.over, '還有人類在屋裡');
+test('任務 5：第 8 輪起還是人類，走到大門就能用行動逃出，不用帶物品；變成喪屍就不行', () => {
+  const g = setup(7), { d } = g.P; d.mission = 5; const at8 = l => l.filter(x => x.text === '你完成任務了').length, gate = () => { g.turn('d'); d.pos = M.exits.gate.cells[0]; g.checkTasks(); return g.legal(d).mission; };
+  assert.ok(!gate(), '第 7 輪還不行'); assert.equal(d.done, false); g.round = 8; assert.ok(gate()); assert.ok(d.done); g.checkTasks(); assert.equal(at8(g.view('d').logs), 1, '只通知 1 次'); assert.ok(!g.P.c.revealed, '有沒有喪屍現身都可以');
+  d.zombie = true; assert.ok(!gate()); d.zombie = false; at(g, 'd', 1, 1); g.turn('d'); assert.ok(!g.legal(d).mission, '要走到大門');
+  gate(); g.act('d', { type: 'mission' }); assert.equal(d.escaped, 1); assert.ok(!g.over, '還有人類在屋裡');
 });
 test('情報交流：人類查到喪屍要現身；都是人類就互看，不用回應；喪屍王不能用', () => {
   let g = setup(); let [i] = g.give('b', 'inspect'); g.turn('b');
@@ -225,7 +224,7 @@ test('有人逃出後，留下的人類變成喪屍、出局或第 15 輪還沒�
   let g = go(); g.turnByBite(g.P.b, g.P.c, '被撕咬'); assert.ok(!g.over, 'd 還在'); g.turnByBite(g.P.d, g.P.c, '被撕咬'); assert.equal(g.over.winner, 'zombie'); assert.deepEqual(sc(g), [7, 4, 8, 4], '喪屍族獲勝，逃出的人沒有多 2 分');
   g = go(); g.kill(g.P.b); g.kill(g.P.d); g.checkEnd(); assert.equal(g.over.winner, 'zombie'); assert.deepEqual(sc(g), [7, 0, 2, 0]);
   g = go(); g.round = 15; g.P.d.kills = 1; for (const p of ['b', 'c', 'd']) g.act(p, { type: 'end' }); assert.equal(g.over.winner, 'zombie'); assert.match(g.over.reason, /還有人類沒逃出/); assert.deepEqual(sc(g), [7, 0, 2, 2]);
-  g = go(); g.kill(g.P.c); assert.ok(!g.over, '喪屍全部出局也要逃'); g.kill(g.P.b); g.turn('d'); g.give('d', 'gloves', 'hammer'); g.P.d.pos = M.exits.gate.cells[0]; g.act('d', { type: 'mission' }); assert.equal(g.over.winner, 'human', '出局的人不用逃'); assert.deepEqual(sc(g), [9, 2, 0, 8], '出局的人類也有獲勝的 2 分，喪屍沒有');
+  g = go(); g.kill(g.P.c); g.kill(g.P.b); g.turn('d'); g.give('d', 'gloves', 'hammer'); g.P.d.pos = M.exits.gate.cells[0]; g.act('d', { type: 'mission' }); assert.equal(g.over.winner, 'human', '出局的人不用逃'); assert.deepEqual(sc(g), [9, 2, 0, 8], '出局的人類也有獲勝的 2 分，喪屍沒有');
 });
 // a 站在車庫出口拿著汽車鑰匙，b、d 是人類，c 是喪屍王，都在距離 4 以內
 const party = (n = 4) => { const g = setup(n); g.give('a', 'silver'); at(g, 'a', 6, 8, 3); const near = M.cells.map((_, i) => i).filter(i => i !== g.P.a.pos && M.aimDist(g.P.a.pos, i, []) <= 4); ['b', 'c', 'd'].forEach((p, i) => { g.P[p].pos = near[i]; }); return g; };
@@ -267,6 +266,12 @@ test('任務 12 邀請逃出：停留滿 5 回合時，附近有人就先問要�
   const start = () => { const g = setup(4, 5); g.P.a.mission = 12; g.P.a.lab = 4; g.give('a', 'antidote'); at(g, 'a', 3, 3, 4); at(g, 'b', 4, 3, 4); g.turn('a'); g.act('a', { type: 'end' }); return g; };
   let g = start(); assert.deepEqual(g.view('a').pending.data, { ids: ['b'] }); assert.throws(() => g.say('a', { invite: ['d'] }), /不能邀請/); g.say('a', { invite: ['b'] }); g.say('b', { agree: true }); assert.deepEqual([g.P.a.guided, g.P.b.led, g.cur.id], [1, 'a', 'c']);
   g = start(); g.say('a', {}); assert.ok(g.P.a.escaped && !g.P.b.out); g = start(); g.timeout(); assert.ok(g.P.a.escaped && !g.P.b.out && !g.pending);
+});
+test('打死所有喪屍：屋裡還有活著的人類，人類隊立刻獲勝；還有未現身的喪屍就繼續', () => {
+  const go = f => { const g = setup(); g.P.c.revealed = true; g.P.c.hp = 1; at(g, 'a', 2, 2, 2); at(g, 'c', 3, 2, 2); f && f(g); g.weaponDamage(g.P.a, g.P.c, 4, 'A 用刀子攻擊 C'); return g; };
+  let g = go(); assert.equal(g.over.winner, 'human'); assert.equal(g.over.reason, '喪屍全部出局'); assert.equal(g.pending, null); assert.deepEqual(g.over.rows.map(r => r.score), [4 + 2, 2, 0, 2], '打死喪屍王 4 分，活著的人類各加 2 分'); assert.ok(!g.over.rows.some(r => r.titles.includes('逃脫王')));
+  g = go(g => { g.P.d.zombie = true; }); assert.ok(!g.over, 'D 是未現身的喪屍'); g.P.d.revealed = true; g.P.d.hp = 1; g.weaponDamage(g.P.a, g.P.d, 4, ''); assert.equal(g.over.winner, 'human');
+  g = go(g => { g.P.b.out = true; g.P.b.escaped = 1; }); assert.deepEqual(g.over.rows.map(r => r.score), [6, 9, 0, 2], '先逃出的人保留分數');
 });
 // 規則書：屋裡的人類和喪屍全部出局，也算喪屍族獲勝
 test('所有人都出局，沒有人逃出，是喪屍族獲勝', () => { const g = setup(); for (const p of g.players) g.kill(p); g.checkEnd(); assert.equal(g.over.winner, 'zombie'); });
@@ -428,7 +433,7 @@ test('咬到未現身的喪屍：擲出 1 對方也要現身；咬人類擲出 1
   g.act('c', { type: 'bite', target: 'b' }); assert.equal(g.P.b.revealed, false); assert.equal(g.P.b.hp, 7);
 });
 test('喪屍殺手：前 4 輪打死也算，第 5 輪起要到大門用行動逃出，4 人局也不會立刻逃出', () => {
-  const g = setup(4, 4); g.P.a.mission = 10; g.P.c.king = false; g.P.c.mission = 7; g.P.c.hp = 1; const [c] = g.give('a', 'pistol'); g.dice = [3];
+  const g = setup(4, 4); g.P.a.mission = 10; g.P.c.king = false; g.P.c.mission = 7; g.P.c.hp = 1; g.P.d.zombie = true; /* 還有未現身的喪屍，遊戲才會繼續 */ const [c] = g.give('a', 'pistol'); g.dice = [3];
   g.act('a', { type: 'attack', card: c, target: 'c' }); g.ans({}); assert.ok(g.P.c.out && !g.over);
   for (const p of ['a', 'b', 'd']) g.act(p, { type: 'end' });
   const a = g.P.a; assert.equal(g.cur, a); assert.equal(g.round, 5); assert.ok(a.done && !a.escaped, '不會立刻逃出'); a.pos = M.at(0, 5, 0); assert.equal(g.legal(a).mission, null, '要走到大門');
@@ -670,7 +675,7 @@ test('做到任務會通知自己 1 次並標記已完成；東西沒了就取�
   const done = (n, mission, set) => { const q = setup(n, 3); q.P.a.mission = mission; q.checkTasks(); assert.ok(!q.P.a.done, '任務 ' + mission); set(q, q.P.a); q.checkTasks(); return q.P.a.done; };
   for (const [m, ks] of [[3, ['silver']], [4, ['map1', 'map3']], [6, ['gold']], [7, ['rope', 'hook']], [8, ['gloves', 'hammer']], [9, ['rope', 'circle', 'map2']]]) assert.ok(done(4, m, q => q.give('a', ...ks)), '任務 ' + m);
   assert.ok(!done(4, 4, q => q.give('a', 'map1'))); assert.ok(!done(4, 9, q => q.give('a', 'rope', 'hook', 'rope')), '同樣的只算 1 樣');
-  assert.ok(done(6, 5, q => { q.reveal(q.P.c); q.kill(q.P.c); })); assert.ok(done(6, 10, (q, p) => { p.slayer = true; })); assert.ok(done(4, 11, (q, p) => { p.cages = 1; }));
+  assert.ok(done(6, 5, q => { q.round = 8; })); assert.ok(done(6, 10, (q, p) => { p.slayer = true; })); assert.ok(done(4, 11, (q, p) => { p.cages = 1; }));
   g = setup(4, 3); a = g.P.a; a.mission = 11; g.reveal(g.P.c); at(g, 'a', 3, 2); at(g, 'c', 4, 2); g.turn('a'); const [t] = g.give('a', 'circle'); g.act('a', { type: 'use', card: t, target: 'c' }); assert.deepEqual(look(g), [true, 1]);
 });
 test('任務 10、11：現身的喪屍都出局也算完成，不管是誰打死的，至少要 1 隻；躲著的不算，又有喪屍現身就取消', () => {
@@ -711,7 +716,7 @@ test('物品在哪個房間的表：依離大廳起始格的步數，近的排�
   const rows = HOMES.map(h => h.rooms.map(steps)), up = (a, b) => { for (let i = 0; i < 2; i++) if (a[i] !== b[i]) return a[i] - b[i]; return 0; };
   for (const r of rows) assert.deepEqual(r, [...r].sort((a, b) => a - b)); assert.deepEqual(rows, [...rows].sort(up));
 });
-test('瘋狂模式任務物品每種 2 張，一般模式只有繩索和安全扣 2 張、其他 1 張、沒有病毒；任務物品和狙擊槍、散彈槍各在指定的房間，同一種的 2 張不在同一間；鐵鍊、運動鞋、防彈衣和功能卡都是 2 張，急救箱 3 張，瘋狂模式病毒 4～7 人局是 1、1、2、2 張，病毒血清 6～7 人局 4 張、其他 2 張，4～5 人每人發 3 張、6～7 人 4 張，標誌放滿 41 個圓圈；開局的牌是物品卡和功能卡混在一起發，不會有任務物品和病毒', () => {
+test('瘋狂模式任務物品每種 2 張，一般模式只有繩索和安全扣 2 張、其他 1 張、沒有病毒、身分查驗和情報交流；任務物品和狙擊槍、散彈槍各在指定的房間，同一種的 2 張不在同一間；鐵鍊、運動鞋、防彈衣和功能卡都是 2 張，急救箱 3 張，瘋狂模式病毒 4～7 人局是 1、1、2、2 張，病毒血清 6～7 人局 4 張、其他 2 張，4～5 人每人發 3 張、6～7 人 4 張，標誌放滿 41 個圓圈；開局的牌是物品卡和功能卡混在一起發，不會有任務物品和病毒', () => {
   let dealt = 0;
   for (const mode of ['normal', 'crazy']) for (const n of [4, 5, 6, 7]) for (let i = 0; i < 20; i++) {
     const g = new Game(Array.from({ length: n }, (_, k) => ({ id: 'p' + k, name: 'P' + k })), Math.random, mode), crazy = mode === 'crazy';
@@ -720,9 +725,9 @@ test('瘋狂模式任務物品每種 2 張，一般模式只有繩索和安全�
     for (const { cards, rooms } of HOMES) { const at = cards.map(room), all = at.flat(); assert.ok(at.every(l => new Set(l).size === l.length), '同一種不會放在同一間'); assert.ok(all.every(r => rooms.includes(r))); if (all.length < rooms.length) assert.equal(all.length, 1); else assert.deepEqual([...all].sort(), rooms.flatMap(r => Array(all.length / rooms.length).fill(r)).sort(), '每個房間一樣多'); }
     assert.ok(![...g.deck, ...g.players.flatMap(p => p.hand)].some(c => CARDS[c.k][2] === 'task' || ['sniper', 'shotgun'].includes(c.k)));
     assert.ok(!JSON.stringify(g.view('p0').markers).includes('k'), '看不到標誌裡是什麼');
-    for (const [k, c] of [['chain', 2], ['vest', 2], ['shoes', 2], ['medkit', 3], ['antidote', n > 5 ? 4 : 2], ['virus', crazy ? [1, 1, 2, 2][n - 4] : 0], ['viewer', 2], ['inspect', 2], ['steal', 2], ['shield', 2]]) assert.equal([...g.deck, ...g.players.flatMap(p => p.hand)].filter(x => x.k === k).length, c);
+    for (const [k, c] of [['chain', 2], ['vest', 2], ['shoes', 2], ['medkit', 3], ['antidote', n > 5 ? 4 : 2], ['virus', crazy ? [1, 1, 2, 2][n - 4] : 0], ['viewer', crazy ? 2 : 0], ['inspect', crazy ? 2 : 0], ['steal', 2], ['shield', 2]]) assert.equal([...g.deck, ...g.players.flatMap(p => p.hand)].filter(x => x.k === k).length, c);
     assert.equal(g.markers.size, 41); assert.equal(M.spots.length, 41); assert.equal([...g.markers.values()].filter(k => k === 'card').length, crazy ? 19 : 27);
-    assert.equal(SETUP[n].deal, n < 6 ? 3 : 4); assert.equal(g.deck.length + n * SETUP[n].deal, (crazy ? [37, 37, 40, 40] : [36, 36, 38, 38])[n - 4]); assert.ok(!g.players.some(p => p.hand.some(c => c.k === 'virus')));
+    assert.equal(SETUP[n].deal, n < 6 ? 3 : 4); assert.equal(g.deck.length + n * SETUP[n].deal, (crazy ? [37, 37, 40, 40] : [32, 32, 34, 34])[n - 4]); assert.ok(!g.players.some(p => p.hand.some(c => c.k === 'virus')));
     for (const p of g.players) { assert.equal(p.hand.length, SETUP[n].deal); assert.ok(p.hand.every(c => ['tool', 'func'].includes(CARDS[c.k][2]) || ['knife', 'pistol'].includes(c.k))); dealt += p.hand.filter(c => CARDS[c.k][2] === 'func').length; }
   }
   assert.ok(dealt > 0, '開局會發到功能卡');

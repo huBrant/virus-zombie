@@ -45,6 +45,10 @@ test('問「你有什麼東西可以跟我換」，叫到名字的電腦馬上�
       const k7 = all().length; g.asks[me.id] = undefined; await s.ask('chat', { text: '我缺繩索' }); g.speak(C.id, { have: ['rope'], meet: { id: me.id, at: null } }); room.replies = []; await s.ask('chat', { text: '我換到繩索了' }); assert.equal(g.asks[C.id].meet, null, '馬上取消'); await wait(() => all().slice(k7).includes(C.name + '：回覆甲，好，繩索我先留著，先不去找你了')); A.hand = ah; A.mission = am; C.hand = ch; }
     // 有多的牌要給人、問誰是人類：電腦馬上回答
     for (const [x, re] of [['我有多的運動鞋', /：回覆甲，(我想要運動鞋|我不缺運動鞋|我還不確定)/], ['誰要情報交流', /：回覆甲，(我想要情報交流|我不缺情報交流|我還不確定)/], ['誰是人類', /：回覆甲，/], [n + '你是人類嗎', /：回覆甲，我是人類/]]) { const k5 = all().length; room.replies = []; assert.ok((await s.ask('chat', { text: x })).ok); await wait(() => all().length > k5); assert.match(all()[k5], re, x); }
+    // 「我的地圖給誰了」：本來要去找他換的電腦馬上取消，叫到的電腦回答
+    { const [A, C] = [b.id, c.id].map(id => g.players.find(p => p.id === id)), ah = A.hand, am = A.mission, x = `${n}，我的地圖給${C.name.replace(/\(AI\)$/, '')}了`; Object.assign(A, { mission: 4, hand: [{ id: 995, k: 'map1', got: 1 }] }); g.asks[C.id] = undefined; g.asks[me.id] = undefined;
+      assert.ok((await s.ask('chat', { text: '我的地圖是3號' })).ok); assert.deepEqual(g.asks[me.id].have, ['map3']); g.speak(C.id, { meet: { id: me.id, at: null } }); room.replies = []; const k8 = all().length; assert.ok((await s.ask('chat', { text: x })).ok); assert.deepEqual(g.asks[me.id].have, []); assert.equal(g.asks[C.id].meet, null, '馬上取消'); assert.deepEqual(g.asks[C.id].have, ['map3']);
+      await wait(() => all().slice(k8).some(y => y.startsWith(b.name + '：回覆甲，好，我知道了，地圖殘頁 3 在' + C.name + '那裡'))); room.replies = []; Object.assign(A, { hand: ah, mission: am }); g.asks[C.id] = undefined; }
     // 改口：上一則說錯了，這一則才更正
     g.asks[me.id] = undefined; await s.ask('chat', { text: '我缺繩索' }); assert.deepEqual(g.asks[me.id].want, ['rope']); await s.ask('chat', { text: '搞錯了，我是缺安全扣' }); assert.deepEqual(g.asks[me.id].want, ['hook']);
     // 要急救箱
@@ -63,6 +67,8 @@ test('問「你有什麼東西可以跟我換」，叫到名字的電腦馬上�
     const joined = bs.filter(p => g.asks[p.id] && g.asks[p.id].join === me.id); assert.equal(joined.length, all().slice(k7).filter(x => x.includes('我跟你去大門')).length); assert.ok(joined.length, all().slice(k7).join());
     const kC = all().length; assert.ok((await s.ask('chat', { text: n + '你要來大門嗎?' })).ok); await wait(() => all().length > kC); assert.match(all()[kC], /：回覆甲，(我跟你去大門|我想靠自己逃出|我的任務也完成了|我離太遠了|我還不確定)/); assert.ok(all()[kC].startsWith(b.name + '：')); await new Promise(r => setTimeout(r, 60)); assert.equal(all().length, kC + 1, '只有叫到名字的那一位回答');
     joined.splice(0, joined.length, ...bs.filter(p => g.asks[p.id] && g.asks[p.id].join === me.id)); const k8 = all().length; assert.ok((await s.ask('chat', { text: '先別來了' })).ok); await wait(() => all().length >= k8 + joined.length); assert.ok(all().slice(k8).every(x => x.endsWith('好，我先不去了'))); assert.ok(bs.every(p => !g.asks[p.id] || g.asks[p.id].join !== me.id)); g.round = r0; g.speak(B.id, { ...g.asks[B.id], clear: { id: me.id, at: 'duct', cell: at } });
+    // 請能逃出的電腦帶自己走：只有叫到的那一位回答，伺服器記下真人要跟他去
+    { const kT = all().length, was = M0.pos; B.hand = [{ id: 995, k: 'gloves', got: 1 }, { id: 996, k: 'hammer', got: 1 }]; M0.pos = M.at(2, 2, 6); room.replies = []; assert.ok((await s.ask('chat', { text: n + '，可以帶我走嗎？' })).ok); await wait(() => all().length > kT); assert.match(all()[kT], /：回覆甲，好，.*大門/); assert.ok(all()[kT].startsWith(b.name + '：')); assert.equal(g.asks[me.id].join, b.id); B.hand = []; M0.pos = was; g.asks[me.id].join = null; }
     assert.equal(g.turnNo, turn); g.act(me.id, { type: 'end' }); await wait(() => { if (g.pending && (g.pending.left || g.pending.pids || [g.pending.pid]).includes(me.id)) g.timeout(); return B.pos !== at; });
   } finally { s.close(); server.close(); }
 });

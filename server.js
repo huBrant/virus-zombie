@@ -121,7 +121,8 @@ class Room {
     if (o) { this.host = o.id; this.say('', `房主轉移給 ${o.name}`, 1); } else if (!h) this.host = (this.members.find(m => !m.bot) || {}).id || null;
   }
   // 兩個互不相通的頻道：chat 是等待房間的「房間聊天」，talk 是遊戲畫面的公開發言（每場重新開始）。系統訊息照當下是不是在遊戲中決定
-  say(name, text, sys, inGame = this.playing) { const a = inGame ? this.talk : this.chat; a.push({ id: this.chatId++, name, text, sys }); if (a.length > 200) a.shift(); }
+  // 電腦只更新自己記的事、沒有要說的話時，text 是空的，不送出訊息
+  say(name, text, sys, inGame = this.playing) { if (!text || !text.trim()) return; const a = inGame ? this.talk : this.chat; a.push({ id: this.chatId++, name, text, sys }); if (a.length > 200) a.shift(); }
   // 上一場按了離開、到現在都沒回來的人：下一場不算他，他可能已經在別的房間
   dropGone() { const gone = this.members.filter(m => !m.bot && !m.sock && m.left); for (const m of gone) { this.say('', `${m.name} 離開房間`, 1); this.remove(m); } if (gone.length) this.push(); }
   start() {
@@ -173,8 +174,9 @@ class Room {
     if (!q) return;
     // 叫的是真人（「小明你在哪裡」），電腦不搶著回答
     const named = x => text.includes(x.name.replace(/\(AI\)$/, ''));
-    if (['offer', 'where', 'come', 'go', 'eta', 'goal', 'clear', 'rally', 'map', 'swap', 'card', 'drop'].includes(q.kind) && !q.who.some(named) && this.members.some(x => !x.bot && !x.spec && x.id !== m.id && named(x))) return;
+    if (['offer', 'where', 'come', 'go', 'eta', 'goal', 'clear', 'rally', 'take', 'map', 'swap', 'card', 'drop'].includes(q.kind) && !q.who.some(named) && this.members.some(x => !x.bot && !x.spec && x.id !== m.id && named(x))) return;
     if (q.kind === 'drop' && !q.who.some(named)) return this.calloff(m.id, q.place.cards);
+    if (q.kind === 'gave') this.calloff(m.id, q.place.list, q.who.map(p => p.id)); // 正要去找他拿的人不去了
     if (q.kind === 'report') g.report(m.id, q.place.cells);
     // 找病毒血清、找人幫忙：各自看自己的手牌決定，能幫的人回答（最多 2 位）；都沒有就 1 位說沒有
     if (q.all) { const a = q.who.map(p => [p, bot.reply(g.view(p.id), m.id, q.kind, q.place)]).filter(x => x[1]), yes = a.filter(x => x[1].yes).sort((x, y) => y[1].yes - x[1].yes); // 有血清的先說，再來是有急救箱的
@@ -189,6 +191,7 @@ class Room {
     const t = m && m.bot && this.members.some(x => x.id === by) && !g.byId(id).out && !g.byId(by).out && (ready || bot.reply(g.view(id), by, kind, place));
     if (!t) return;
     if (t.want) g.speak(id, { ...t, turn: old ? old.turn : -1 });
+    if (t.follow) g.follow(by, t.follow); // 答應帶他走，就知道他會來
     this.say(m.name, t.text); this.push();
   }
   // 電腦換到缺的東西，馬上說不缺了；正要拿來給他的電腦取消碰面，也說一聲
@@ -202,10 +205,10 @@ class Room {
     }
   }
   // 約定馬上取消，才不會又往那裡走；話過一下再說
-  calloff(by, ks) {
+  calloff(by, ks, skip = []) {
     const g = this.game;
     for (const x of this.members) {
-      const t = x.bot && x.id !== by && !g.byId(x.id).out && bot.calloff(g.view(x.id), by, ks), old = g.asks[x.id];
+      const t = x.bot && x.id !== by && !skip.includes(x.id) && !g.byId(x.id).out && bot.calloff(g.view(x.id), by, ks), old = g.asks[x.id];
       if (!t) continue;
       if (t.want) g.speak(x.id, { ...t, turn: old ? old.turn : -1 });
       if (t.text) this.replies.push({ id: x.id, by, kind: 'drop', t: { text: t.text } }); this.replyAt = Date.now() + BOT_MS;
@@ -251,7 +254,7 @@ class Room {
     if (ai && now - (this.botAt || 0) >= BOT_MS) {
       this.botAt = now;
       const v = g.view(m.id), t = m.bot && !g.pending && bot.talk(v); // 電腦玩家在回合開頭用聊天商量要換什麼；幫真人代打時不替他說話
-      if (t) { g.speak(m.id, t); this.say(m.name, t.text); if (t.nag) this.hearAsk(m, t.nag.text); this.push(); return; } // 問的是電腦玩家，對方也會回答
+      if (t) { g.speak(m.id, t); if (t.text) { this.say(m.name, t.text); if (t.nag) this.hearAsk(m, t.nag.text); this.push(); return; } } // 問的是電腦玩家，對方也會回答
       try {
         if (g.pending) g.respond(m.id, g.pending.id, bot.answer(v)); else g.act(m.id, bot.decide(v) || { type: 'end' });
       } catch (e) {

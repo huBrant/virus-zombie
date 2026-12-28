@@ -182,7 +182,7 @@ function switchBtn(key, label, on, text, fn) {
   if (was !== undefined && was !== on) { put(was); requestAnimationFrame(() => requestAnimationFrame(() => put(on))); } else put(on);
   return b;
 }
-const MODE_TIP = { normal: '沒有病毒牌。任務物品每種 1 張，只有繩索和安全扣是 2 張。', crazy: '加入病毒牌。任務物品每種 2 張。' };
+const MODE_TIP = { normal: '沒有病毒牌，也沒有身分查驗和情報交流。任務物品每種 1 張，只有繩索和安全扣是 2 張。', crazy: '加入病毒牌。任務物品每種 2 張。' };
 function roomView() {
   const host = S.host === S.you, n = S.members.length, bots = S.members.filter(m => m.bot).length;
   const setPw = () => ask('設定房間密碼', { label: '新密碼（留空 = 取消上鎖）', type: 'password' }, '確定', password => send('opts', { password }));
@@ -883,7 +883,7 @@ function showPeek(k) {
 function showIntro() {
   const m = G().me; if (!m) return;
   dialog('intro', [h('h2', {}, m.king ? '你是喪屍王，別說出來' : '你是人類，想辦法逃出去'), h('div.cards.big', {}, img('role-' + me().role), img('mission-' + m.mission)),
-    h('p', { style: 'margin:0' }, m.king ? '只要有 1 位人類沒逃出，喪屍族就獲勝。第 3 輪起可以撕咬別人，第 5 輪起可以轉化別人。喪屍不能用物品卡和功能卡，但現身前可以交易。' : (m.mission === 12 ? '做到任務，第 5 輪起就會立刻逃出。' : '找到任務要的東西，第 5 輪起站到「出口」格逃出。') + '活著的人類全部逃出，人類隊才獲勝。小心，有人是喪屍王。'), h('p', { style: 'margin:0' }, '點綠色格子走路，走到紅色「?」旁邊可以拿牌。'), where() && h('p', { style: 'margin:0' }, h('b', {}, where() + '。'), '地圖上會用金框標出來。'), foot(btn('開始', close, 'go'))], { wide: 1 });
+    h('p', { style: 'margin:0' }, m.king ? '只要有 1 位人類沒逃出，喪屍族就獲勝；但喪屍全部出局，就由人類隊獲勝。第 3 輪起可以撕咬別人，第 5 輪起可以轉化別人。喪屍不能用物品卡和功能卡，但現身前可以交易。' : (m.mission === 12 ? '做到任務，第 5 輪起就會立刻逃出。' : m.mission === 5 ? '第 8 輪起還是人類，站到一樓大門的「出口」格就能逃出，不用帶物品。' : '找到任務要的東西，第 5 輪起站到「出口」格逃出。') + '活著的人類全部逃出，或是喪屍全部出局，人類隊就獲勝。小心，有人是喪屍王。'), h('p', { style: 'margin:0' }, '點綠色格子走路，走到紅色「?」旁邊可以拿牌。'), where() && h('p', { style: 'margin:0' }, h('b', {}, where() + '。'), '地圖上會用金框標出來。'), foot(btn('開始', close, 'go'))], { wide: 1 });
 }
 // 結算表：find 用 id 找玩家，sum 是他的累計分數
 function scoreTable(o, find, sum) {

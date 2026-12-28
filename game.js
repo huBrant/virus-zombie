@@ -31,8 +31,8 @@ class Game {
     const mk = k => ({ id: this.nextCard++, k });
     const many = (k, n) => Array.from({ length: n }, () => mk(k));
     const cards = [...many('knife', 4), ...many('pistol', 4)], fixed = { sniper: many('sniper', 1), shotgun: many('shotgun', 1) }; // cards 開局會發的牌：刀子、手槍、其他物品和功能卡混在一起
-    for (const [k, [, n, type]] of Object.entries(CARDS)) {
-      if (type === 'tool' || type === 'func') cards.push(...many(k, k === 'antidote' && cfg.antidote || n));
+    for (const [k, [, , type]] of Object.entries(CARDS)) {
+      if (type === 'tool' || type === 'func') cards.push(...many(k, k === 'antidote' && cfg.antidote || copies(k, this.mode)));
       if (type === 'task') fixed[k] = many(k, copies(k, this.mode));
     }
     this.shuffle(cards);
@@ -110,7 +110,7 @@ class Game {
 
   // ---------- 回合 ----------
   startRoundLog() {
-    this.log(`第 ${this.round} 輪開始${{ 3: '：喪屍王可以撕咬了，情報交流也能使用了', 5: '：出口開啟，可以逃出了', [LAST_ROUND]: '：最後一輪，結束時實驗室自爆' }[this.round] || ''}`, 'round');
+    this.log(`第 ${this.round} 輪開始${{ 3: `：喪屍王可以撕咬了${this.mode === 'crazy' ? '，情報交流也能使用了' : ''}`, 5: '：出口開啟，可以逃出了', [LAST_ROUND]: '：最後一輪，結束時實驗室自爆' }[this.round] || ''}`, 'round');
   }
   startTurn() {
     const p = this.cur;
@@ -136,7 +136,7 @@ class Game {
     const m = MISSIONS[p.mission], kinds = f => new Set(p.hand.map(c => c.k).filter(f)).size;
     switch (p.mission) {
       case 4: return kinds(k => MAP_SPOTS[k]) >= 2;
-      case 5: return this.shownDead();
+      case 5: return this.round >= MISSIONS[5].from;
       case 9: return kinds(isTask) >= 3;
       case 10: case 11: return this.hunted(p);
       case 12: return p.lab >= m.stay;
@@ -250,8 +250,12 @@ class Game {
     this.discardVirus(virus.length);
     this.releaseCircles(p);
   }
+  // 屋裡沒有人類了：喪屍族獲勝。還有活著的人類，而且喪屍（包含還沒現身的）全部出局：人類隊獲勝
   checkEnd() {
-    if (!this.over && !this.players.some(p => this.human(p))) this.finish('zombie', this.players.some(p => p.escaped) ? '留在屋裡的人類都沒能逃出' : '屋裡已經沒有人類了');
+    if (this.over) return;
+    const z = this.players.filter(p => p.zombie);
+    if (this.players.some(p => this.human(p))) { if (z.length && z.every(p => p.out)) this.finish('human', '喪屍全部出局'); return; }
+    this.finish('zombie', this.players.some(p => p.escaped) ? '留在屋裡的人類都沒能逃出' : '屋裡已經沒有人類了');
   }
   // 帶人逃出：距離 4 以內、還沒現身的人都能邀請；被封殺的人不能逃出，所以不能邀請
   guests(p) { return this.within(p, 4, o => !o.revealed && !o.next.lock); }
@@ -579,6 +583,7 @@ class Game {
 
   // ---------- 攻擊 ----------
   shoot(p, t, w) {
+    p.now.shot = true; // 這回合攻擊過了
     const d = this.dist(p, t);
     // 瞄準：一定命中、傷害 +2；只有手槍還要擲骰，用來算傷害
     const what = `${p.name} 用${CARDS[w.k][0]}攻擊 ${t.name}`; // 精簡文字等結果出來才顯示：對方扣幾滴血、失敗或被擋下
@@ -608,7 +613,7 @@ class Game {
       this.reveal(t); this.kill(t, true);
       if (t.king) p.kingKills++; else p.kills++;
       p.slayer = true;
-      return;
+      return this.checkEnd();
     }
     this.log(`${t.name} 是人類！攻擊者也要一起出局`, 'dead');
     this.kill(t, true); this.kill(p);
@@ -673,14 +678,19 @@ class Game {
     return u;
   }
   canGive(c) { return c.k !== 'virus' || this.round >= c.got + 2; } // 病毒拿到後隔 1 輪才能傳
+  // 號召的人答應帶 pid 走：記成 pid 要跟 to 去
+  follow(pid, to) { if (this.asks[pid]) this.asks[pid].join = to; else this.speak(pid, { join: to, turn: -1 }); }
   // 聊天中公開說的：want 缺的、hold 有但自己也要用的、have 多的；rally 完成任務後號召大家去哪個出口、第幾輪能逃出，join 答應跟誰去。電腦玩家靠這個商量交換，說的不一定是真的
   // turn：這是第幾個回合說的。只是回答別人時照舊，才不會讓他在自己的回合開頭不說話
-  speak(pid, { want = [], hold = [], have = [], to = null, arm, heard = 0, claims = [], rally = null, join = null, turn = this.turnNo, meet, chat, help, fight, clear, nag, called = null, spot = null, was = null, deal, keep }) { // was 說這句話之前的缺和有，改口「搞錯了」時退回去；deal 說好要拿哪張牌跟誰換；keep 只有 1 張的牌說好先給誰
+  speak(pid, { want = [], hold = [], have = [], to = null, arm, heard = 0, claims = [], rally = null, join = null, turn = this.turnNo, meet, chat, help, fight, clear, nag, called = null, spot = null, was = null, deal, keep, gave = null }) { // was 說這句話之前的缺和有，改口「搞錯了」時退回去；deal 說好要拿哪張牌跟誰換；keep 只有 1 張的牌說好先給誰；gave 他剛說把牌給了誰
     // called 真人剛說的號召：{ text, kind }，go 去某個出口、where 沒說去哪、off 取消、map 有地圖殘頁但沒說幾號； nag 在催誰，有 at 就是請他離開那個出口； clear 答應誰要讓開哪個出口或哪一格； arm 要武器（gun 要槍、weapon 什麼都可以）；meet 和誰約好碰面、在哪一格；chat 剛回答過誰；help 感染後從第幾個回合開始求救；fight 說好要去打哪個喪屍（lead 是他號召的）；spot 這次通報了哪個喪屍。沒提到就照舊
     const old = this.asks[pid] || {};
     if (spot) this.spotted[spot] = this.turnNo;
     if (nag && nag.at) { const s = this.stuck[nag.id]; this.stuck[nag.id] = { at: nag.at, n: s && s.at === nag.at ? s.n : 0, asked: true }; }
-    this.asks[pid] = { called, want, hold, have, to, arm: arm === undefined ? old.arm || null : arm, heard, rally, join, meet: meet === undefined ? old.meet || null : meet && { ...meet, turn: this.turnNo }, was, deal: deal === undefined ? old.deal || null : deal, keep: keep === undefined ? old.keep || null : keep, chat: chat ? { id: chat, no: this.askNo + 1 } : old.chat || null, help: help === undefined ? old.help || null : help, fight: fight === undefined ? old.fight || null : fight && { ...fight, turn: this.turnNo }, clear: clear === undefined ? old.clear || null : clear && { ...clear, turn: this.turnNo }, turn, no: ++this.askNo };
+    this.asks[pid] = { called, want, hold, have, to, arm: arm === undefined ? old.arm || null : arm, heard, rally, join, meet: meet === undefined ? old.meet || null : meet && { ...meet, turn: this.turnNo }, was, deal: deal === undefined ? old.deal || null : deal, keep: keep === undefined ? old.keep || null : keep, gave, chat: chat ? { id: chat, no: this.askNo + 1 } : old.chat || null, help: help === undefined ? old.help || null : help, fight: fight === undefined ? old.fight || null : fight && { ...fight, turn: this.turnNo }, clear: clear === undefined ? old.clear || null : clear && { ...clear, turn: this.turnNo }, turn, no: ++this.askNo };
+    // 牌換到別人手上了：大家改去找他。他說過自己缺或要用的就不算；電腦下次說話時會照實更正
+    const got = gave && this.byId(gave.to), its = got && !got.out && !got.revealed ? this.asks[got.id] : undefined, add = got && !got.out && !got.revealed ? gave.ks.filter(k => !its || ![...its.want, ...its.hold, ...its.have].includes(k)) : [];
+    if (add.length) { if (its) { its.have = [...its.have, ...add]; its.no = ++this.askNo; } else this.speak(got.id, { have: add, turn: -1 }); }
     for (const { id, as, half } of claims) if (half) { // half：「其中一個是壞人」，懷疑只算一半，也不會蓋掉說得更確定的話
       const mine = this.claims[pid] ||= {};
       if (!mine[id] || mine[id].half) mine[id] = { as, half: true, seen: false, no: this.askNo };
