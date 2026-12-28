@@ -102,11 +102,13 @@ function guess(v) {
   const others = v.players.filter(o => o.id !== v.me.id), know = v.me.know, odds = p => p / (1 - p), clean = {};
   for (const [id, r] of Object.entries(v.proof)) clean[id] = r;
   for (const k of v.me.peeks) if (!k.zombie) clean[k.id] = Math.max(clean[k.id] || 0, k.round);
-  const maybe = others.filter(o => !o.escaped && !o.revealed && !(o.id in clean) && know[o.id] !== 'zombie'); // 可能是喪屍王的人
-  const king = v.players.some(o => o.king) || Object.values(know).includes('king') ? 0 : 1 / Math.max(1, maybe.length);
+  const maybe = others.filter(o => !o.escaped && !o.revealed && !(o.id in clean) && !v.me.peeks.some(k => k.id === o.id && k.mission && k.mission !== 2)); // 可能是喪屍王的人：看過任務牌、不是「喪屍之王」的才排除
+  const turn = o => (viruses(v) > 0 ? Math.min(0.25, 0.03 * (v.round - (clean[o.id] || 1))) : 0); // 後來才變成喪屍的機率
+  const share = o => (v.me.peeks.some(k => k.id === o.id && k.zombie) ? 1 / Math.max(0.02, turn(o)) : 1); // 查到是喪屍的人：越不可能是後來才變的，就越可能是喪屍王，其他人的嫌疑跟著變小
+  const king = v.players.some(o => o.king) || Object.values(know).includes('king') ? 0 : 1 / Math.max(1, maybe.reduce((s, o) => s + share(o), 0));
   const base = {}, trust = {}, out = {};
   for (const o of others) {
-    const k = maybe.includes(o) ? king : 0, turned = viruses(v) > 0 ? Math.min(0.25, 0.03 * (v.round - (clean[o.id] || 1))) : 0;
+    const k = maybe.includes(o) ? king : 0, turned = turn(o);
     base[o.id] = o.revealed || know[o.id] ? 1 : o.escaped ? 0 : k + turned * (1 - k);
   }
   const said = others.flatMap(c => Object.entries(v.claims[c.id] || {}).map(([id, x]) => ({ by: c.id, id, ...x, z: x.as === 'zombie' })));

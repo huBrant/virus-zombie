@@ -916,3 +916,8 @@ test('看到交易後當場用病毒血清抵銷：旁觀的電腦也知道給�
   // 沒有抵銷就看不出來；自己抽到病毒再抵銷，和別人無關
   g = mk(false); assert.ok(sus(g, 'd').b < 0.9); assert.deepEqual(g.caught, {}); g.P.d.hand = [{ id: 902, k: 'antidote', got: 1 }]; g.gainVirus(g.P.d, { id: 903, k: 'virus' }, null, true); assert.deepEqual(g.caught, {});
 });
+test('電腦查到喪屍，不會把喪屍王的嫌疑全推給別人：偵探查到的多半就是喪屍王；看過任務牌確定不是，才懷疑其他人', () => {
+  const mk = (mode, f) => { const g = new Game(['a', 'b', 'c', 'd', 'e'].map(id => ({ id, name: id.toUpperCase() })), undefined, mode); g.round = 4; g.players.forEach((p, i) => Object.assign(p, { role: 'guard', king: i === 1, zombie: i === 1, revealed: false, know: {}, hand: [] })); g.P = Object.fromEntries(g.players.map(p => [p.id, p])); f(g); return bot.guess(g.view('a')); };
+  const none = mk('normal', () => {}), spy = mk('normal', g => g.peek(g.P.a, g.P.b, '看穿')), wild = mk('crazy', g => g.peek(g.P.a, g.P.b, '看穿')), mate = mk('crazy', g => { Object.assign(g.P.b, { king: false, mission: 3 }); Object.assign(g.P.c, { king: true, zombie: true }); g.peek(g.P.a, g.P.b, '身分查驗', { mission: 3 }); });
+  assert.equal(spy.b, 1); assert.ok(none.c > 0.2 && spy.c < 0.05, '一般模式：查到的幾乎就是喪屍王'); assert.ok(wild.c < mate.c && mate.c > 0.3, '確定不是喪屍王，其他人才更可疑');
+});

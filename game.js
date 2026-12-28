@@ -94,7 +94,8 @@ class Game {
     return p.hand.splice(i, 1)[0];
   }
   drop(cell, cards) { if (cards.length) this.piles.set(cell, [...(this.piles.get(cell) || []), ...cards]); }
-  learn(a, b) { if (b.zombie && a !== b) a.know[b.id] = b.king ? 'king' : (a.know[b.id] || 'zombie'); }
+  // 只知道對方是喪屍，不知道是不是喪屍王（和實體的紅藍查驗牌一樣）；看到任務牌（seen）或他已經現身，才知道是喪屍王
+  learn(a, b, seen) { if (b.zombie && a !== b) a.know[b.id] = b.king && (seen || b.revealed) ? 'king' : (a.know[b.id] || 'zombie'); }
   ask(p, kind, data, def, cb) { this.pending = { id: this.nextPending++, pid: p.id, kind, data, def, cb }; }
 
   // 標誌的內容：指定房間的牌（HOMES）是那張牌本身，其他是 'card'（從牌堆抽 1 張）
@@ -820,7 +821,7 @@ class Game {
   // how：用什麼查的。被查的人也會在遊戲紀錄看到對方知道了什麼
   peek(p, t, how, extra = {}) {
     this.checked(p, t);
-    this.learn(p, t);
+    this.learn(p, t, !!extra.mission);
     this.tell(p, `${t.name} 是${t.zombie ? '喪屍' : '人類'}`, { peek: { id: t.id, name: t.name, zombie: t.zombie, ...extra } });
     const saw = extra.mission ? `，也看到任務「${MISSIONS[t.mission].name}」${extra.hand ? `和 ${extra.hand.length} 張手牌` : ''}` : '';
     this.tell(t, `${p.name} 對你使用${how}，知道你是${extra.mission === 2 ? '喪屍王' : t.zombie ? '喪屍' : '人類'}${saw}`, { mine: 1 });

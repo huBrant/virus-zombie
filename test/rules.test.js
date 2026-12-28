@@ -807,3 +807,13 @@ test('喪屍的能力發揮作用時都寫進遊戲紀錄，沒有作用就不�
   const run = (...ds) => { const g = setup(); Object.assign(g.P.a, { role: 'messenger', zombie: true, hand: [], pos: M.at(0, 0, 0) }); g.reveal(g.P.a); g.markers.clear(); for (const d of ds) g.act('a', { type: 'move', cell: M.at(0, d, 0) }); return said(g); };
   assert.deepEqual(run(5), [], '5 步以內還沒用到'); assert.deepEqual(run(3, 6, 7), ['A 的狂奔：這回合移動 +2'], '一回合只寫 1 次');
 });
+test('看穿、收到病毒、抽到病毒：只知道對方是喪屍，不知道是喪屍王；看到任務牌才知道', () => {
+  const mk = () => { const g = setup(5); g.P.b.role = 'detective'; g.P.b.hUses = 1; return g; }, seen = (g, p) => { const v = g.view(p); return [v.me.know.c, v.players.find(x => x.id === 'c').king, v.logs.some(l => /喪屍王/.test(l.text)), v.me.peeks.some(k => k.mission)]; };
+  let g = mk(); assert.ok(g.P.c.king && !g.P.c.revealed); g.turn('b'); g.act('b', { type: 'ability', target: 'c' }); assert.deepEqual(seen(g, 'b'), ['zombie', undefined, false, false], '看穿');
+  assert.ok(g.view('c').logs.some(l => /知道你是喪屍$/.test(l.text)), '喪屍王也知道對方只看到喪屍');
+  for (const anti of [true, false]) { g = mk(); if (anti) g.give('b', 'antidote'); g.gainVirus(g.P.b, { id: 990, k: 'virus' }, g.P.c, anti); assert.deepEqual(seen(g, 'b'), ['zombie', undefined, false, false], '收到病毒'); }
+  g = mk(); let [i] = g.give('b', 'steal'); g.P.c.hand = [{ id: 991, k: 'virus', got: 1 }]; g.turn('b'); g.act('b', { type: 'use', card: i, target: 'c' }); assert.deepEqual(seen(g, 'b').slice(0, 2), ['zombie', undefined], '順手牽羊');
+  g = mk(); [i] = g.give('b', 'viewer'); g.turn('b'); g.act('b', { type: 'use', card: i, target: 'c' }); assert.equal(g.view('b').me.know.c, 'king', '身分查驗看得到任務牌');
+  g.learn(g.P.b, g.P.c); assert.equal(g.view('b').me.know.c, 'king', '已經知道的不會忘記');
+  g = mk(); g.P.c.revealed = true; g.learn(g.P.b, g.P.c); assert.equal(g.P.b.know.c, 'king', '現身的喪屍王大家都知道');
+});
