@@ -36,7 +36,7 @@ test('問「你有什麼東西可以跟我換」，叫到名字的電腦馬上�
     const kM = all().length; assert.ok((await s.ask('chat', { text: '我有地圖' })).ok); await wait(() => all().slice(kM).some(x => /^.+：回覆甲，你的地圖殘頁是幾號？$/.test(x))); assert.ok((await s.ask('chat', { text: '2號' })).ok); assert.ok(g.asks[me.id].have.includes('map2') && !g.asks[me.id].have.includes('map1'));
     // 要換鐵鎚、要功能卡、說不用了：幫得上的電腦回答；稱呼電腦都加 (AI)
     for (const p of g.players) p.hand = p.hand.filter(c => !['hammer', 'viewer', 'inspect', 'steal', 'shield'].includes(c.k)); const B0 = g.players.find(p => p.id === b.id); B0.hand.push({ id: 994, k: 'viewer', got: 1 });
-    for (const [x, re] of [['我有多的鐵鎚，你要用什麼跟我換?', /：回覆甲，(我不缺鐵鎚|我缺鐵鎚，|我還不確定)/], ['有人有多的功能卡/功能牌嗎?', /：回覆甲，(我有身分查驗，可以跟你換|我還不確定)/], ['我想要身分查驗', /：回覆甲，(我有身分查驗，可以跟你換|我還不確定)/], [n + '，我不用身分查驗了', /：回覆甲，好，/]]) {
+    for (const [x, re] of [['我有多的鐵鎚，你要用什麼跟我換?', /：回覆甲，(我缺鐵鎚，|我還不確定)/], ['有人有多的功能卡/功能牌嗎?', /：回覆甲，(我有身分查驗，可以跟你換|我還不確定)/], ['我想要身分查驗', /：回覆甲，(我有身分查驗，可以跟你換|我還不確定)/], [n + '，我不用身分查驗了', /：回覆甲，好，/]]) {
       const k5 = all().length; room.replies = []; assert.ok((await s.ask('chat', { text: x })).ok); await wait(() => all().length > k5); assert.match(all()[k5], re, x); if (!/鐵鎚/.test(x)) assert.ok(all()[k5].startsWith(b.name + '：'), all()[k5]);
     }
     // 電腦換到繩索：馬上說不缺了，正要拿來的電腦取消碰面；真人說換到了也一樣
@@ -44,7 +44,10 @@ test('問「你有什麼東西可以跟我換」，叫到名字的電腦馬上�
       const k6 = all().length; g.speak(C.id, { have: ['rope'], meet: { id: A.id, at: null } }); g.speak(A.id, { want: ['rope'], meet: null }); await wait(() => all().length >= k6 + 2); assert.equal(all()[k6], b.name + '：我換到繩索了，不缺了'); assert.equal(all()[k6 + 1], `${C.name}：回覆${b.name}，好，繩索我先留著，先不去找你了`); assert.equal(g.asks[C.id].meet, null);
       const k7 = all().length; g.asks[me.id] = undefined; await s.ask('chat', { text: '我缺繩索' }); g.speak(C.id, { have: ['rope'], meet: { id: me.id, at: null } }); room.replies = []; await s.ask('chat', { text: '我換到繩索了' }); assert.equal(g.asks[C.id].meet, null, '馬上取消'); await wait(() => all().slice(k7).includes(C.name + '：回覆甲，好，繩索我先留著，先不去找你了')); A.hand = ah; A.mission = am; C.hand = ch; }
     // 有多的牌要給人、問誰是人類：電腦馬上回答
-    for (const [x, re] of [['我有多的運動鞋', /：回覆甲，(我想要運動鞋|我不缺運動鞋|我還不確定)/], ['誰要情報交流', /：回覆甲，(我想要情報交流|我不缺情報交流|我還不確定)/], ['誰是人類', /：回覆甲，/], [n + '你是人類嗎', /：回覆甲，我是人類/]]) { const k5 = all().length; room.replies = []; assert.ok((await s.ask('chat', { text: x })).ok); await wait(() => all().length > k5); assert.match(all()[k5], re, x); }
+    for (const [x, re] of [['我有多的運動鞋', /：回覆甲，(我想要運動鞋|我還不確定)/], ['誰要情報交流', /：回覆甲，(我想要情報交流|我還不確定)/], ['誰是人類', /：回覆甲，/], [n + '你是人類嗎', /：回覆甲，我是人類/]]) { const k5 = all().length; room.replies = []; assert.ok((await s.ask('chat', { text: x })).ok); await wait(() => all().length > k5); assert.match(all()[k5], re, x); }
+    // 「誰要運動鞋」：都不需要就沒有人回答；叫到名字的還是會回答
+    { const hs = g.players.map(p => [p, p.hand]); for (const p of g.players) p.hand = [{ id: 970 + p.seat, k: 'shoes', got: 1 }]; room.replies = []; const k9 = all().length; for (const x of ['誰要運動鞋?', '我有多的運動鞋，誰要？']) assert.ok((await s.ask('chat', { text: x })).ok); assert.deepEqual(room.replies, []); await new Promise(r => setTimeout(r, 100)); assert.ok(!all().slice(k9).some(x => /不缺運動鞋/.test(x)), all().slice(k9).join());
+      assert.ok((await s.ask('chat', { text: n + '，你要運動鞋嗎?' })).ok); await wait(() => all().slice(k9).includes(b.name + '：回覆甲，我不缺運動鞋')); for (const [p, h] of hs) p.hand = h; }
     // 「我的地圖給誰了」：本來要去找他換的電腦馬上取消，叫到的電腦回答
     { const [A, C] = [b.id, c.id].map(id => g.players.find(p => p.id === id)), ah = A.hand, am = A.mission, x = `${n}，我的地圖給${C.name.replace(/\(AI\)$/, '')}了`; Object.assign(A, { mission: 4, hand: [{ id: 995, k: 'map1', got: 1 }] }); g.asks[C.id] = undefined; g.asks[me.id] = undefined;
       assert.ok((await s.ask('chat', { text: '我的地圖是3號' })).ok); assert.deepEqual(g.asks[me.id].have, ['map3']); g.speak(C.id, { meet: { id: me.id, at: null } }); room.replies = []; const k8 = all().length; assert.ok((await s.ask('chat', { text: x })).ok); assert.deepEqual(g.asks[me.id].have, []); assert.equal(g.asks[C.id].meet, null, '馬上取消'); assert.deepEqual(g.asks[C.id].have, ['map3']);

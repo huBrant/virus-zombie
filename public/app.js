@@ -483,7 +483,7 @@ function whyNot(c) {
 const crowned = p => p.king || (p.id === S.you && G().me && G().me.king);
 const status = p => [
   p.out && (p.escaped ? ['已逃出', 'g'] : ['出局', '']), p.revealed && !p.out && [p.king ? '喪屍王' : '喪屍', 'r'], p.poison && [`感染 −${p.poison}`, 'r'], p.skip && ['下一回合跳過', 'y'],
-  ...['now', 'next'].filter(k => k === 'next' || p.id === G().current).flatMap(k => { const e = p[k], t = k === 'next' ? '下一回合' : ''; return [e.web && [t + '最多 2 步', 'y'], e.stun && [t + '不能移動', 'y'], e.curse && [t + '最多 3 步', 'y'], e.slow && [`${t}移動 −${e.slow}`, 'y'], e.lock && ['封殺：不能交易和逃出', 'y'], e.bonus && [`${t}移動 +${e.bonus}`, 'g'], e.aim && ['瞄準：攻擊必中、傷害 +2', 'g']]; }),
+  ...['now', 'next'].filter(k => k === 'next' || p.id === G().current).flatMap(k => { const e = p[k], t = k === 'next' ? '下一回合' : ''; return [e.web && [t + '最多 2 步', 'y'], e.stun && [t + '不能移動', 'y'], e.curse && [t + '最多 3 步', 'y'], e.slow && [`${t}移動 −${e.slow}`, 'y'], e.lock && ['封殺：不能交易和逃出', 'y'], (e.bonus || e.dash) && [`${t}移動 +${e.bonus + e.dash}`, 'g'], e.aim && ['瞄準：攻擊必中、傷害 +2', 'g']]; }),
 ].filter(Boolean);
 function players() {
   const g = G(), my = g.me && me() && !me().out && !g.over;

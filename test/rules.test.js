@@ -447,6 +447,12 @@ test('科學家：感染時用急救箱調劑解除；變成喪屍後擲出 5 �
     const z = setup(), d = z.P.d, b = z.P.b; Object.assign(d, { role, zombie: true }); at(z, 'd', 1, 1); at(z, 'b', 1, 2); z.turn('d'); z.dice = [5]; z.act('d', { type: 'bite', target: 'b' }); z.ans({}); assert.equal(b.zombie, direct, role);
   }
 });
+test('能量飲料對喪屍無效：變成喪屍前喝的也一樣；衝刺和飲料可以一起加', () => {
+  const g = setup(), { a, b } = g.P; g.d6 = () => 6;
+  a.role = 'messenger'; for (const c of g.give('a', 'energy')) g.act('a', { type: 'use', card: c }); g.act('a', { type: 'ability' }); assert.equal(g.moveMax(a), 6 + 5 + 6);
+  g.turnByBite(a, g.P.c, '被撕咬'); assert.ok(a.revealed && !a.next.bonus); a.now = a.next; assert.equal(g.moveMax(a), 5 + 2, '只剩狂奔');
+  b.role = 'guard'; b.now = { bonus: 5, slow: 0 }; assert.equal(g.moveMax(b), 11); g.infect(b, null); assert.equal(g.moveMax(b), 6, '未現身的喪屍也沒有效果'); assert.equal(b.now.bonus, 5, '頭像旁的 +5 還在，別人看不出來');
+});
 test('移動加減：麻醉槍、消極、能量飲料、運動鞋', () => {
   const g = setup(), p = g.P.a; g.give('a', 'shoes'); assert.equal(g.moveMax(p), 8);
   p.now = { bonus: 5, slow: 3 }; assert.equal(g.moveMax(p), 10);

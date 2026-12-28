@@ -203,7 +203,7 @@ class Game {
   // ---------- 狀態變化 ----------
   reveal(p, forced7 = false) {
     if (p.revealed) return;
-    p.revealed = true; p.poison = null; p.extra = 0;
+    p.revealed = true; p.poison = null; p.extra = 0; p.now.bonus = p.next.bonus = 0;
     if (forced7) p.hp = 7;
     const up = tough(p); p.hp += up; p.maxHp = 7 + up; // 喪屍王 14 滴，其他喪屍 9 滴
     this.log(`${p.name} 現身了！${p.king ? '他就是喪屍王' : '他是喪屍'}，血量 ${forced7 ? `${p.hp} 滴` : `+${up}`}`, 'zombie', null, `${p.name} 現身，是${p.king ? '喪屍王' : '喪屍'}，血量 ${forced7 ? `${p.hp} 滴` : `+${up}`}`, forced7 && !p.king ? null : [[p, '現身', 'r'], [p, `+${up}🩸`, 'g']]);
@@ -333,7 +333,9 @@ class Game {
     let n;
     if (e.web) n = 2;
     else {
-      n = (p.revealed ? 5 : 6) + e.bonus;
+      n = p.revealed ? 5 : 6;
+      if (e.dash) n += e.dash;
+      if (!p.zombie) n += e.bonus; // 能量飲料對喪屍無效，變成喪屍前喝的也一樣
       if (this.holds(p, 'shoes')) n += 2;
       if (p.revealed && p.role === 'messenger') n += 2;
     }
@@ -839,7 +841,7 @@ class Game {
       case 'doctor': t.hp = t.maxHp; return;
       case 'hunter': p.now.aim = true; return;
       case 'alchemist': t.next.stun = true; return;
-      case 'messenger': p.now.bonus += 6; return;
+      case 'messenger': p.now.dash = 6; return;
       case 'merchant': t.next.lock = true; return;
       case 'detective': return this.peek(p, t, name);
       case 'priest': if (z) t.next.curse = true; else { t.skipNext = true; t.trapped++; } return;
@@ -902,5 +904,5 @@ class Game {
     };
   }
 }
-function fx() { return { bonus: 0, slow: 0, web: false, stun: false, curse: false, lock: false, aim: false }; }
+function fx() { return { bonus: 0, dash: 0, slow: 0, web: false, stun: false, curse: false, lock: false, aim: false }; }
 module.exports = { Game, RuleError };

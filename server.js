@@ -178,8 +178,8 @@ class Room {
     if (q.kind === 'drop' && !q.who.some(named)) return this.calloff(m.id, q.place.cards);
     if (q.kind === 'gave') this.calloff(m.id, q.place.list, q.who.map(p => p.id)); // 正要去找他拿的人不去了
     if (q.kind === 'report') g.report(m.id, q.place.cells);
-    // 找病毒血清、找人幫忙：各自看自己的手牌決定，能幫的人回答（最多 2 位）；都沒有就 1 位說沒有
-    if (q.all) { const a = q.who.map(p => [p, bot.reply(g.view(p.id), m.id, q.kind, q.place)]).filter(x => x[1]), yes = a.filter(x => x[1].yes).sort((x, y) => y[1].yes - x[1].yes); // 有血清的先說，再來是有急救箱的
+    // 找病毒血清、找人幫忙：各自看自己的手牌決定，能幫的人回答（最多 2 位）；都沒有就 1 位說沒有。問「誰要繩索」時，都不需要就沒有人回答
+    if (q.all) { const a = q.who.map(p => [p, bot.reply(g.view(p.id), m.id, q.kind, q.place)]) /* mute：問大家要不要，自己不需要就不出聲 */.filter(x => x[1] && !x[1].mute), yes = a.filter(x => x[1].yes).sort((x, y) => y[1].yes - x[1].yes); // 有血清的先說，再來是有急救箱的
       q.who = (['rally', 'off'].includes(q.kind) ? [...yes, ...a.filter(x => !x[1].yes)] : yes.length ? yes.slice(0, 2) : a.slice(0, 1)) /* 號召去出口：每一位都回答要不要跟，要跟的先說 */.map(([p, t]) => ({ ...p, t })); }
     for (const p of q.who) { this.replies = this.replies.filter(r => r.id !== p.id || r.by !== m.id); this.replies.push({ id: p.id, by: m.id, kind: q.kind, place: q.place, t: p.t }); }
     this.replyAt = Date.now() + BOT_MS;
