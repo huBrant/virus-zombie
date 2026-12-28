@@ -677,23 +677,48 @@ test('聽懂「誰是人類」「你覺得誰是喪屍」「小楓是人類嗎�
   const all = [...CREW, { id: 'h', name: '小明', pos: 3, ask: null }], q = s => { const r = bot.asked(s, CREW, { id: 'b', name: '甲', pos: 1, poison: 0, ask: bot.hear(s, null, all) }, all); return r && r.kind === 'who' ? r.who.map(p => p.id).sort().join('') + ' ' + (r.place.you ? '自己' : r.place.as || r.place.ids.join()) : null; };
   for (const [w, list] of Object.entries({
     'ad human': '誰是人類|有誰是人類嗎|誰可以相信|你相信誰|我不知道誰是人類', 'ad zombie': '誰是喪屍？|你覺得誰最可疑|你懷疑誰|誰不是人類|誰是喪屍王|大家覺得誰是喪屍', 'a human': '星野你覺得誰是人類|星野 誰是好人', 'a zombie': '星野，你覺得誰是喪屍',
-    'a d': '小楓是人類嗎|星野，小楓是人類嗎|星野(AI)，小楓(AI)是不是喪屍？|星野你覺得小楓是喪屍嗎|小楓可疑嗎|小楓的身分是什麼|為什麼說小楓是喪屍|小楓是人類還是喪屍', 'ad h': '小明是人類嗎', 'a 自己': '星野你是人類嗎|你是喪屍嗎', 'a b': '星野你相信我嗎|星野你為什麼懷疑我', 'ad b': '你覺得我是人類嗎',
+    'a d': '小楓是人類嗎|星野，小楓是人類嗎|星野(AI)，小楓(AI)是不是喪屍？|星野你覺得小楓是喪屍嗎|小楓可疑嗎|小楓的身分是什麼|為什麼說小楓是喪屍|小楓是人類還是喪屍|星野，小楓是什麼身分?|請問星野，小楓是什麼好人還是壞人?|請問星野，小楓是好人還是壞人？|星野，小楓什麼身分|星野，小楓是好是壞|星野，你查驗過小楓了嗎|星野你看過小楓的身分嗎|星野小楓是什麼身分', 'ad h': '小明是人類嗎', 'a 自己': '星野你是人類嗎|你是喪屍嗎', 'a b': '星野你相信我嗎|星野你為什麼懷疑我', 'ad b': '你覺得我是人類嗎',
   })) for (const s of list.split('|')) { assert.equal(q(s), w, s); assert.deepEqual((bot.hear(s, null, all) || { claims: [] }).claims, [], s + ' 不是在指控'); }
-  for (const s of ['我知道誰是喪屍', '我是人類', '小楓是喪屍', '我還是覺得小楓是喪屍', '誰說我是喪屍', '星野，他是人類嗎', '有人看到喪屍嗎', '誰要一起打喪屍', '小楓是醫師嗎', '星野，相信我', '誰被喪屍咬了', '小明你覺得誰是喪屍', '小楓用過急救箱，他是人類']) assert.equal(q(s), null, s);
+  for (const s of ['我知道誰是喪屍', '我是人類', '小楓是喪屍', '我還是覺得小楓是喪屍', '誰說我是喪屍', '星野，他是人類嗎', '有人看到喪屍嗎', '誰要一起打喪屍', '小楓是醫師嗎', '星野，相信我', '誰被喪屍咬了', '小明你覺得誰是喪屍', '小楓用過急救箱，他是人類', '我查過小楓，是好人', '星野，小楓是什麼職業', '星野，你要查驗小楓嗎']) assert.equal(q(s), null, s);
 });
 test('回答誰是人類：說出誰用過什麼；瘋狂模式過幾輪只說「那時是人類」；不確定就說不確定', () => {
   const say = (g, s) => { const vs = g.view('b').players, q = bot.asked(s, vs.filter(p => p.id === 'a'), vs.find(p => p.id === 'b'), vs), t = bot.reply(g.view('a'), 'b', q.kind, q.place); g.speak('a', t); return t.text.replace('回覆B，', ''); };
   const heal = () => { const g = five([]); g.turnIdx = 4; g.P.e.hp = 4; g.give('e', 'medkit'); g.act('e', { type: 'use', card: 900 }); return g; };
-  let g = five([]); assert.equal(say(g, '誰是人類'), '我還不確定誰是人類'); assert.equal(say(g, 'C是人類嗎'), '我還不確定C是不是人類，他還沒有用過牌或能力'); assert.equal(say(g, 'A你是人類嗎'), '我是人類');
+  let g = five([]); assert.equal(say(g, '誰是人類'), '我還不確定誰是人類'); assert.equal(say(g, 'C是人類嗎'), '我沒有查驗過C，還不確定他是不是人類。他還沒有用過牌或能力'); assert.equal(say(g, 'A你是人類嗎'), '我是人類');
   g = heal(); assert.equal(say(g, '誰是人類'), 'E第 4 輪用過急救箱，是人類'); assert.equal(say(g, '誰是喪屍'), '還沒證明自己是人類的有你、C、D'); g.round = 9; assert.equal(say(g, 'E是人類嗎'), 'E第 4 輪用過急救箱，那時是人類'); assert.ok(!g.claims.a, '大家都看得到的事，不算自己的證詞');
   g = five(['b', 'd', 'e']); assert.match(say(g, '誰是人類'), /^[DE]第 4 輪用過牌或能力，是人類；[DE]第 4 輪用過牌或能力，是人類；我比較懷疑C$/); assert.equal(g.claims.a.c.as, 'zombie'); assert.equal(say(g, '誰是喪屍'), '我猜C是喪屍，他還沒有用過牌或能力');
   g = five([]); g.P.a.know = { c: 'zombie' }; assert.equal(say(g, 'C是人類嗎'), 'C想把病毒傳給我，是喪屍'); g = five([]); g.P.c.revealed = true; assert.match(say(g, '誰是喪屍'), /^C已經現身/); g.P.b.zombie = g.P.b.revealed = true; assert.equal(say(g, '誰是人類'), '你是喪屍，我不告訴你'); g.P.a.revealed = g.P.a.zombie = true; assert.equal(say(g, 'A你是人類嗎'), '我就是喪屍');
+});
+test('指名問身分：查驗過就說看到的結果，只是猜的就說沒有查驗過', () => {
+  const say = (g, s) => { const vs = g.view('b').players, q = bot.asked(s, vs.filter(p => p.id === 'a'), vs.find(p => p.id === 'b'), vs), t = bot.reply(g.view('a'), 'b', q.kind, q.place); g.speak('a', t); return t.text.replace('回覆B，', ''); };
+  const peek = (g, zombie, round = 4) => g.logs.push({ to: 'a', text: '', round, peek: { id: 'c', name: 'C', round, zombie } });
+  for (const s of ['A，C是什麼身分?', '請問A，C是什麼好人還是壞人?', 'A，你查驗過C嗎']) {
+    let g = five(['b', 'd', 'e']); assert.equal(say(g, s), '我沒有查驗過C，但我懷疑他是喪屍。他還沒有用過牌或能力'); assert.equal(g.claims.a.c.as, 'zombie');
+    g = five([]); peek(g, false); assert.equal(say(g, s), '我第 4 輪看過C的身分，是人類'); assert.equal(g.claims.a.c.as, 'human');
+    g = five([]); peek(g, true); g.P.a.know = { c: 'zombie' }; assert.equal(say(g, s), '我看過C的身分，是喪屍');
+    g = five(['c']); assert.equal(say(g, s), 'C第 4 輪用過牌或能力，是人類', '沒查驗過，但大家都看得到');
+    g = five(['c']); peek(g, false, 3); assert.equal(say(g, s), '我第 3 輪看過C的身分，是人類，他第 4 輪用過牌或能力，是人類');
+  }
+});
+test('只有 1 張的牌好幾個人要：條件差不多就先給近的並說出來，別人就不再找他要；說好了不改，2 輪都沒拿到才重新決定', () => {
+  // a 有 1 條繩索，b、d 都缺；b 離 5 步、d 離得比較遠
+  const mk = (f = () => {}) => { const g = setup(4, 6); g.P.b.pos = M.at(2, 5, 4); g.P.d.pos = M.at(2, 11, 8); g.proof = { a: 4, b: 4, d: 4 }; g.give('a', 'rope'); g.speak('b', { want: ['rope'] }); g.speak('d', { want: ['rope'] }); f(g); return g; }, say = g => { g.turnNo++; const t = bot.talk(g.view('a')); if (t) g.speak('a', t); return t ? t.text : ''; };
+  let g = mk(); assert.match(say(g), /^B，我有你要的繩索，你比D近，等等拿給你/); assert.equal(g.asks.a.keep.id, 'b'); assert.equal(say(g), '', '說 1 次就好');
+  assert.match(bot.reply(g.view('a'), 'd').text, /^回覆D，繩索我只有 1 張，先答應給B了/); assert.match(bot.reply(g.view('a'), 'd', 'come').text, /繩索我只有 1 張，先答應給B了/);
+  // 走得比較近也不改；2 輪後才重新決定
+  g.P.d.pos = M.at(2, 2, 3); g.P.b.pos = M.at(4, 11, 0); g.turnNo += 4; assert.equal(say(g), ''); assert.equal(g.asks.a.keep.id, 'b'); g.turnNo += 5; assert.match(say(g), /^D，我有你要的繩索，你比B近，等等拿給你/); assert.equal(g.asks.a.keep.id, 'd');
+  // 他拿到了就輪到另一個人
+  g = mk(); say(g); g.speak('b', { want: [] }); assert.match(say(g), /^D，我有你要的繩索，等等拿給你/); assert.equal(g.asks.a.keep, null);
+  // 先答應過的人、可疑的人、有 2 張
+  g = mk(g => { g.asks.b = undefined; }); assert.match(say(g), /^D，/); g.speak('b', { want: ['rope'] }); assert.equal(say(g), '繩索我只有 1 張，先給D'); assert.equal(g.asks.a.keep.id, 'd');
+  g = mk(g => { delete g.proof.b; g.speak('d', { want: ['rope'], }); g.claims.d = { b: { as: 'zombie', seen: true, no: 1 } }; }); assert.match(say(g), /^D，我有你要的繩索，等等拿給你/, '近的人很可疑，不說比較近');
+  g = mk(g => g.give('a', 'rope')); assert.match(say(g), /拿給你/); assert.ok(!g.asks.a.keep, '有 2 張不用挑');
 });
 test('躲著的喪屍回答誰是人類：不承認自己、不說出隊友，說過的不改口，用過牌的人照實說', () => {
   const say = (g, s) => { const vs = g.view('b').players, q = bot.asked(s, vs.filter(p => p.id === 'a'), vs.find(p => p.id === 'b'), vs), t = bot.reply(g.view('a'), 'b', q.kind, q.place); g.speak('a', t); return t.text; };
   for (let i = 0; i < 30; i++) {
     const g = five(['e']); Object.assign(g.P.a, { zombie: true, know: { c: 'king' } }); assert.match(say(g, 'A你是喪屍嗎'), /我是人類/); assert.match(say(g, 'C是喪屍嗎'), /我覺得C是人類/); assert.match(say(g, 'E是喪屍嗎'), /E第 4 輪用過牌或能力，是人類/);
-    const w = say(g, '誰是喪屍'); assert.ok(!/C/.test(w), w); const d = g.claims.a.d; if (d) { assert.equal(d.as, 'zombie'); assert.match(say(g, 'D是人類嗎'), /我猜D是喪屍/); }
+    const w = say(g, '誰是喪屍'); assert.ok(!/C/.test(w), w); const d = g.claims.a.d; if (d) { assert.equal(d.as, 'zombie'); assert.match(say(g, 'D是人類嗎'), /我沒有查驗過D，但我懷疑他是喪屍/); }
   }
 });
 test('號召過大家的電腦決定不等、自己先逃出：說原因並道歉，1 個回合說 1 次，說完就逃出', () => {
