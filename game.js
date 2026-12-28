@@ -72,7 +72,7 @@ class Game {
   // text 是遊戲紀錄的完整內容；pop 是畫面下方短暫顯示的精簡文字，只能放公開的內容。tip：{ 玩家 id: 文字 } 這些人改看自己的文字，空字串是不顯示（自己另外有通知）
   // up：地圖上頭像上面浮起的字 [玩家, 文字, 顏色]，每個人都看得到，只能放公開的內容。r 紅（受傷、被限制）、o 橘（動作）、b 藍（牌、步數）、g 綠（回復）、w 白（沒效果）
   log(text, kind = '', tip, pop, up) { this.logs.push({ id: this.nextLog++, text, kind, ...(tip && { tip }), ...(pop && { pop }), ...(up && { up: up.map(([p, t, c]) => [p.id, t, c, p.pos]) }) }); }
-  // 只告訴 1 個人。畫面下方顯示 extra.pop，沒有就顯示 text
+  // 只告訴 1 個人。畫面下方顯示 extra.pop，沒有就顯示 text；extra.quiet 是只寫進遊戲紀錄，不跳出來
   tell(p, text, extra) { if (extra && extra.peek) extra.peek.round = this.round; this.logs.push({ id: this.nextLog++, text, kind: 'private', to: p.id, ...extra }); }
   get cur() { return this.players[(this.first + this.turnIdx) % this.n]; }
   byId(id) { return this.players.find(p => p.id === id); }
@@ -231,7 +231,7 @@ class Game {
     if (from && from.zombie) this.learn(p, from);
     if (this.human(p) && useAntidote && anti) {
       this.take(p, anti.id);
-      this.log(`${p.name} 公開打出病毒血清，抵銷了病毒`, 'good', null, `${p.name} 用病毒血清抵銷病毒`, [[p, '使用', 'o'], [p, '抵銷病毒', 'g']]);
+      this.log(`${p.name} 公開打出病毒血清，抵銷了病毒`, 'use', null, `${p.name} 用病毒血清抵銷病毒`, [[p, '使用', 'o'], [p, '抵銷病毒', 'g']]);
       return this.discardVirus(1);
     }
     card.got = this.round; p.hand.push(card);
@@ -621,7 +621,7 @@ class Game {
       const s = this.holds(t, 'shield');
       if (r.use === 'shield' && s) {
         this.take(t, s.id); t.shieldTurn = this.turnNo;
-        this.log(`${t.name} 打出「毫髮無傷」，擋下全部傷害`, 'good', null, `${what}，被擋下`, [[this.cur, bite ? '撕咬' : '攻擊', 'r'], [t, '擋下', 'g']]);
+        this.log(`${t.name} 打出「毫髮無傷」，擋下全部傷害`, 'use', null, `${what}，被擋下`, [[this.cur, bite ? '撕咬' : '攻擊', 'r'], [t, '擋下', 'g']]);
         return cb('shield');
       }
       if (r.use === 'block' && block) { t.hUses--; this.log(`${t.name} 使用格擋，完全擋下這次撕咬`, 'good', null, `${what}，被擋下`, [[this.cur, bite ? '撕咬' : '攻擊', 'r'], [t, '擋下', 'g']]); return cb('block'); }
@@ -759,21 +759,22 @@ class Game {
       energy: [[p, '+5👟', 'b']], medkit: [[p, `+${Math.min(2, p.maxHp - p.hp)}🩸`, 'g']], antidote: [[p, '解除感染', 'g']], web: [[t, '最多 2👟', 'r']], needle: [[t, '不能移動', 'r']],
       circle: [[t, '跳過回合', 'r']], viewer: [[t, '被查驗', 'b']], inspect: [[t, '被查身分', 'b']], steal: [[p, '+1🃏', 'b'], [t, '-1🃏', 'r']],
     }[k] || [])];
-    if (t) this.log(`${p.name} 對 ${t.name} 使用${name}`, '', null, `${p.name} 對 ${t.name} 使用${name}，${fx}`, up); else if (k !== 'chain') this.log(`${p.name} 使用${name}`, '', null, `${p.name} 用${name}，${fx}`, up);
+    // 用牌的紀錄（use）是橘色字
+    if (t) this.log(`${p.name} 對 ${t.name} 使用${name}`, 'use', null, `${p.name} 對 ${t.name} 使用${name}，${fx}`, up); else if (k !== 'chain') this.log(`${p.name} 使用${name}`, 'use', null, `${p.name} 用${name}，${fx}`, up);
     switch (k) {
       case 'energy': p.now.bonus += 5; p.next.bonus += 5; return;
       case 'medkit': p.hp = Math.min(p.maxHp, p.hp + 2); return;
       case 'antidote': p.poison = null; return;
       case 'scroll': p.pos = a.cell; p.boxed = false; return;
       case 'trap': this.traps.add(a.cell); return;
-      case 'chain': this.roped.push(a.door); this.ropeCards.push(card); this.log(`${p.name} 用鐵鍊封住${M.doors[a.door].name}`, '', null, `${p.name} 用鐵鍊封住${M.doors[a.door].name}`, up); return;
+      case 'chain': this.roped.push(a.door); this.ropeCards.push(card); this.log(`${p.name} 用鐵鍊封住${M.doors[a.door].name}`, 'use', null, `${p.name} 用鐵鍊封住${M.doors[a.door].name}`, up); return;
       case 'web': t.next.web = true; return;
       case 'needle': t.next.stun = true; return;
       case 'circle':
         t.skipNext = true; t.trapped++; this.circles.push({ cell: t.pos, victim: t.id, card });
         p.cages++;
         return;
-      case 'viewer': return this.peek(p, t, { hand: t.hand.map(c => c.k), mission: t.mission });
+      case 'viewer': return this.peek(p, t, '身分查驗', { hand: t.hand.map(c => c.k), mission: t.mission });
       case 'steal': {
         const c = t.hand[Math.floor(this.rng() * t.hand.length)];
         this.take(t, c.id);
@@ -785,14 +786,17 @@ class Game {
       case 'inspect': return this.inspect(p, t);
     }
   }
-  peek(p, t, extra = {}) {
+  // how：用什麼查的。被查的人也會在遊戲紀錄看到對方知道了什麼
+  peek(p, t, how, extra = {}) {
     this.checked(p, t);
     this.learn(p, t);
     this.tell(p, `${t.name} 是${t.zombie ? '喪屍' : '人類'}`, { peek: { id: t.id, name: t.name, zombie: t.zombie, ...extra } });
+    const saw = extra.mission ? `，也看到任務「${MISSIONS[t.mission].name}」${extra.hand ? `和 ${extra.hand.length} 張手牌` : ''}` : '';
+    this.tell(t, `${p.name} 對你使用${how}，知道你是${extra.mission === 2 ? '喪屍王' : t.zombie ? '喪屍' : '人類'}${saw}`, { quiet: 1 });
   }
   // 只有人類能用：查對方的身分、互看任務牌，對方是還沒現身的喪屍就要現身。用得出這張牌就代表是人類，所以對方也會知道
   inspect(p, t) {
-    this.peek(p, t, { mission: t.mission }); this.checked(t, p);
+    this.peek(p, t, '情報交流', { mission: t.mission }); this.checked(t, p);
     this.tell(t, `${p.name} 是人類，任務是「${MISSIONS[p.mission].name}」`, { peek: { id: p.id, name: p.name, zombie: false, mission: p.mission } });
     if (t.zombie) this.reveal(t);
   }
@@ -810,7 +814,7 @@ class Game {
       case 'alchemist': t.next.stun = true; return;
       case 'messenger': p.now.bonus += 6; return;
       case 'merchant': t.next.lock = true; return;
-      case 'detective': return this.peek(p, t);
+      case 'detective': return this.peek(p, t, name);
       case 'priest': if (z) t.next.curse = true; else { t.skipNext = true; t.trapped++; } return;
       case 'mage': this.take(p, this.has(p, 'medkit').id); p.poison = null; return;
       case 'locksmith': if (!z) { p.extra = 1; return; } { const path = this.pullPath(p, t); return this.enter(t, path.find(c => this.traps.has(c)) ?? path.pop(), false); } // 中間有狗便便就停在那裡

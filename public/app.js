@@ -897,7 +897,7 @@ function news() {
     if (x.up) floatUp(x.up);
     if (x.peek) queue.push(() => showPeek(x.peek)); else if (x.alert) queue.push(() => dialog('alert', [h('h2', {}, '你變成喪屍了'), h('p', { style: 'margin:0' }, x.text + '。別露出破綻，幫喪屍族獲勝。'), foot(btn('知道了', close, 'go'))]));
     else if (g.over) continue; // 遊戲結束就不再跳通知，不蓋住結算
-    else if (x.kind === 'private') toast(x.pop || x.text); else if (x.pop) toast(x.pop, x.kind === 'zombie', x.kind !== 'zombie');
+    else if (x.kind === 'private') { if (!x.quiet) toast(x.pop || x.text); } else if (x.pop) toast(x.pop, x.kind === 'zombie', x.kind !== 'zombie');
   }
   seen.log = last;
   const turn = `${g.turnNo}:${g.waiting}`, cur = P(g.current);

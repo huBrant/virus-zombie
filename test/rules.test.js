@@ -557,6 +557,23 @@ test('公開動作路線：移動、對象、拿取，收回時一起拿掉，�
   assert.throws(() => g.act('a', { type: 'take', cell: from })); assert.equal(last().ev.length, 2);
   g.act('a', { type: 'end' }); assert.equal(g.view('b').trails.length, 2); assert.equal(last().id, 'b');
 });
+test('被看穿、身分查驗、情報交流時，被查的人遊戲紀錄多 1 行只有自己看得到的，不跳通知', () => {
+  const mine = (g, id) => g.view(id).logs.filter(l => l.quiet).map(l => [l.kind, l.text, l.peek]), one = (g, by, id, text) => { assert.deepEqual(mine(g, id), [['private', text, undefined]]); for (const p of g.players) if (p.id !== id) assert.deepEqual(mine(g, p.id), [], '別人看不到'); };
+  let g = setup(); g.P.a.role = 'detective'; g.act('a', { type: 'ability', target: 'b' }); one(g, 'a', 'b', 'A 對你使用看穿，知道你是人類');
+  g = setup(); g.P.a.role = 'detective'; g.act('a', { type: 'ability', target: 'c' }); one(g, 'a', 'c', 'A 對你使用看穿，知道你是喪屍'); assert.ok(!g.P.c.revealed);
+  g = setup(); let [i] = g.give('a', 'viewer'); g.give('b', 'knife', 'medkit'); g.act('a', { type: 'use', card: i, target: 'b' }); one(g, 'a', 'b', `A 對你使用身分查驗，知道你是人類，也看到任務「${MISSIONS[1].name}」和 2 張手牌`);
+  g = setup(); [i] = g.give('a', 'viewer'); g.P.b.hand = []; g.act('a', { type: 'use', card: i, target: 'b' }); assert.match(mine(g, 'b')[0][1], /」和 0 張手牌$/);
+  g = setup(); [i] = g.give('a', 'inspect'); g.act('a', { type: 'use', card: i, target: 'b' }); one(g, 'a', 'b', `A 對你使用情報交流，知道你是人類，也看到任務「${MISSIONS[1].name}」`); assert.equal(g.view('b').me.peeks.length, 1, '看到對方任務的那 1 行還在');
+});
+test('使用功能卡和物品卡的紀錄是橘色（use），攻擊和職業能力不是', () => {
+  const kind = (g, re) => { const l = g.view('d').logs.filter(l => re.test(l.text)); assert.equal(l.length, 1); return l[0].kind; };
+  for (const k of ['viewer', 'inspect', 'steal']) { const g = setup(), [i] = g.give('a', k); g.give('b', 'knife'); g.act('a', { type: 'use', card: i, target: 'b' }); assert.equal(kind(g, /^A 對 B 使用/), 'use', k); }
+  let g = setup(); const [k] = g.give('a', 'knife'); g.give('b', 'shield'); g.dice = [4]; g.act('a', { type: 'attack', card: k, target: 'b' }); g.ans({ use: 'shield' }); assert.equal(kind(g, /^B 打出「毫髮無傷」/), 'use'); assert.equal(kind(g, /^A 用刀子/), 'hit');
+  for (const i of ['energy', 'web']) { g = setup(); const [c] = g.give('a', i); g.act('a', { type: 'use', card: c, ...(i === 'web' && { target: 'b' }) }); assert.equal(kind(g, /^A .*使用/), 'use', i); }
+  g = setup(); const [ch] = g.give('a', 'chain'); g.P.a.pos = M.doors[0].edges[0][0]; g.act('a', { type: 'use', card: ch, door: 0 }); assert.equal(kind(g, /^A 用鐵鍊封住/), 'use');
+  g = setup(); g.give('b', 'antidote'); g.gainVirus(g.P.b, { id: 990, k: 'virus' }, g.P.c, true); assert.equal(kind(g, /^B 公開打出病毒血清/), 'use');
+  g = setup(); g.P.a.role = 'detective'; g.act('a', { type: 'ability', target: 'b' }); assert.equal(kind(g, /^A 對 B 使用看穿/), '');
+});
 test('查看結果：之後可以再看，只有自己看得到', () => {
   let g = setup(); let [i] = g.give('a', 'viewer'); g.give('b', 'knife');
   g.act('a', { type: 'use', card: i, target: 'b' });
