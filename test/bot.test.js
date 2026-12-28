@@ -640,3 +640,14 @@ test('稱呼電腦玩家要加「(AI)」，真人只打前面的名字也聽得�
   const g = setup(3, 8); g.give('a', 'rope'); g.P.b.name = '星野(AI)'; g.P.c.name = '小楓(AI)'; g.speak('b', bot.hear('我缺繩索', null)); assert.match(bot.talk(g.view('a')).text, /星野\(AI\)，我有你要的繩索/); assert.match(bot.reply(g.view('a'), 'b', 'offer').text, /^回覆星野\(AI\)，/);
   g.P.c.pos = M.at(2, 4, 2); assert.match(bot.reply(g.view('a'), 'b', 'scan').text, /小楓\(AI\)在/); assert.equal(got('星野是喪屍'), 'a壞'); assert.equal(got('星野(AI)和小楓(AI)都是喪屍'), 'a壞 d壞'); assert.equal(who('星野(AI)，你在哪裡'), 'eta a'); assert.equal(who('星野，你在哪裡'), 'eta a');
 });
+test('只剩自己 1 個人類：不提醒喪屍在哪、不號召、不求救、不交易，照樣自己逃出；還有人可能是人類就照說', () => {
+  const look = (f, others) => { const g = setup(6, 3); g.P.c.pos = M.at(2, 6, 2); if (!others) for (const p of ['b', 'd']) g.P[p].out = true; f(g); const v = g.view('a'); return { g, v, said: bot.talk(v), cry: bot.cry(v), act: bot.decide(v) }; };
+  const cases = { 喪屍: () => {}, 有槍: g => g.give('a', 'pistol'), 任務完成: g => g.give('a', 'silver'), 多的: g => g.give('a', 'rope', 'gloves'), 感染: g => Object.assign(g.P.a, { hp: 5, poison: { by: 'c', toxic: false } }), 受傷: g => { g.P.a.hp = 3; } };
+  for (const [k, f] of Object.entries(cases)) { const x = look(f), y = look(f, true); assert.equal(x.said, null, k); assert.equal(x.cry, null, k); assert.ok(y.said && y.said.text, k + '：還有別人就照說'); assert.notEqual(x.act.type, 'trade'); }
+  assert.ok(look(cases.感染, true).cry); assert.equal(look(cases.有槍).act.type, 'attack', '有槍照樣打');
+  const out = look(g => { g.give('a', 'silver'); g.P.a.pos = M.exits.garage.cells[0]; }); assert.equal(out.said, null); assert.deepEqual(out.act, { type: 'mission' }, '站在出口就直接逃出，不等人');
+  // 自己知道是喪屍、還沒現身的人也不算：站在旁邊也不找他交易，他來找也不答應
+  const spy = look(g => { g.give('a', 'rope'); g.give('c', 'silver'); Object.assign(g.P.c, { revealed: false, pos: M.at(2, 3, 2) }); g.P.a.know = { c: 'king' }; g.speak('c', bot.hear('我缺繩索，我有多的汽車鑰匙', null)); }); assert.ok(spy.v.me.legal.trade.includes('c')); assert.equal(spy.said, null); assert.notEqual(spy.act.type, 'trade');
+  spy.g.turnIdx = 2; spy.g.act('c', { type: 'trade', target: 'a' }); assert.equal(bot.answer(spy.g.view('a')).agree, false);
+  assert.ok(look(g => { g.P.b.out = false; }).said, '還有 1 位沒現身、不知道身分的人');
+});

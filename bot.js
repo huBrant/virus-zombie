@@ -17,6 +17,8 @@ function wants(v) { // 自己任務需要的物品
 }
 const homeOf = k => HOMES.find(h => h.cards.includes(k)).rooms;
 const self = v => v.players.find(p => p.id === v.me.id);
+// 場上可能是人類的其他玩家：還沒出局、沒現身，自己也不知道他是喪屍。一個都沒有就是只剩自己，不用再說話，專心逃出
+const mates = v => v.players.filter(o => o.id !== v.me.id && !o.out && !o.revealed && !v.me.know[o.id]), alone = v => !mates(v).length;
 // ---------- 感染 ----------
 const cure = v => v.me.hand.some(c => c.k === 'antidote') || (self(v).role === 'mage' && v.me.hUses > 0 && v.me.hand.some(c => c.k === 'medkit'));
 const LIFE = ['antidote', 'medkit'];
@@ -39,7 +41,7 @@ const plea = v => `我被感染了，再 ${left(v)} 回合就會變成喪屍！�
 // 還沒輪到自己、剛被感染：馬上求救
 function cry(v) {
   const me = self(v), old = me.ask;
-  if (me.out || me.revealed || !need(v) || (old && old.help) || doomed(v)) return null;
+  if (me.out || me.revealed || alone(v) || !need(v) || (old && old.help) || doomed(v)) return null;
   const p = plan(v), o = old || { have: [], to: null, heard: 0, rally: null, join: null };
   return { want: p.want, hold: p.hold, have: o.have, to: o.to, heard: o.heard, rally: o.rally, join: o.join, help: { turn: v.turnNo, left: left(v) }, text: plea(v) };
 }
@@ -254,7 +256,7 @@ function tag(v, o) {
 function waits(v) {
   const me = self(v), r = me.ask && me.ask.rally;
   if (!r || r.at === 'lab' || (me.ask.clear && v.turnNo <= me.ask.clear.turn + v.players.length * 2) || v.round >= Math.min(13, r.by + STAY) || me.poison || me.hp < 4) return false;
-  const others = v.players.filter(o => o.id !== me.id && !o.out && !o.revealed && !v.me.know[o.id]);
+  const others = mates(v);
   if (!others.length) return false; // 沒有其他活著的人類了
   const G = guess(v), D = walk(meet(v, me), v.roped, v.traps), own = nth(v) + team(v), worth = o => Math.max(0, (1 - G[o.id]) * (nth(v) + 2 + team(v, [o.id])) + G[o.id] * team(v) - own); // 帶他一起逃多得的分數
   const here = v.me.legal.invite, now = own + others.filter(o => here.includes(o.id)).reduce((s, o) => s + worth(o), 0);
@@ -310,7 +312,7 @@ function nudge(v) {
 // 回合開頭要說的話；和上次說的一樣就不說。喪屍也會說，但不承認有多的任務物品。剛完成任務時，回合中也會馬上號召大家
 function talk(v) {
   const me = v.players.find(p => p.id === v.me.id), old = me.ask;
-  if (!v.me.legal || me.revealed) return null;
+  if (!v.me.legal || me.revealed || alone(v)) return null; // 只剩自己：不提醒喪屍在哪、不號召、不求救，也不說要換什麼
   const go = rally(v), was = old && old.rally, fresh = go && !(was && was.at === go.at), mid = v.me.moved || v.me.acted || (old && old.turn === v.turnNo);
   // 站在出口上決定再等 1 輪：說一聲，1 個回合說 1 次（走到出口的那個回合也會說）
   const hang = go && go.at !== 'lab' && v.me.legal.mission && !(was && was.wait === v.turnNo) && waits({ ...v, players: v.players.map(p => (p.id === me.id ? { ...p, ask: { ...(old || {}), rally: go } } : p)) });
