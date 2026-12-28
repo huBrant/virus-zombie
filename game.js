@@ -626,6 +626,7 @@ class Game {
     if (t.shieldTurn === this.turnNo) { this.log(`${t.name} 的「毫髮無傷」擋下了傷害`, '', { [t.id]: `${toYou(what, t)}，被你擋下` }, `${what}，被擋下`, [[this.cur, bite ? '撕咬' : '攻擊', 'r'], [t, '擋下', 'g']]); return cb('shield'); }
     if (t.revealed) return cb('');
     const block = bite && t.role === 'guard' && this.human(t) && t.hUses > 0;
+    if (!block && !copies('shield', this.mode)) return cb(''); // 一般模式沒有毫髮無傷，擋不了就不用問
     this.ask(t, 'defend', { ...info, shield: !!this.holds(t, 'shield'), block }, {}, r => {
       const s = this.holds(t, 'shield');
       if (r.use === 'shield' && s) {

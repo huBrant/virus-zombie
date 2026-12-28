@@ -182,7 +182,7 @@ function switchBtn(key, label, on, text, fn) {
   if (was !== undefined && was !== on) { put(was); requestAnimationFrame(() => requestAnimationFrame(() => put(on))); } else put(on);
   return b;
 }
-const MODE_TIP = { normal: '沒有病毒牌，也沒有身分查驗和情報交流。任務物品每種 1 張，只有繩索和安全扣是 2 張。', crazy: '加入病毒牌。任務物品每種 2 張。' };
+const MODE_TIP = { normal: '沒有病毒牌和功能卡。任務物品每種 1 張，只有繩索和安全扣是 2 張。', crazy: '加入病毒牌和功能卡。任務物品每種 2 張。' };
 function roomView() {
   const host = S.host === S.you, n = S.members.length, bots = S.members.filter(m => m.bot).length;
   const setPw = () => ask('設定房間密碼', { label: '新密碼（留空 = 取消上鎖）', type: 'password' }, '確定', password => send('opts', { password }));

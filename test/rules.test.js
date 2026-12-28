@@ -716,7 +716,7 @@ test('物品在哪個房間的表：依離大廳起始格的步數，近的排�
   const rows = HOMES.map(h => h.rooms.map(steps)), up = (a, b) => { for (let i = 0; i < 2; i++) if (a[i] !== b[i]) return a[i] - b[i]; return 0; };
   for (const r of rows) assert.deepEqual(r, [...r].sort((a, b) => a - b)); assert.deepEqual(rows, [...rows].sort(up));
 });
-test('瘋狂模式任務物品每種 2 張，一般模式只有繩索和安全扣 2 張、其他 1 張、沒有病毒、身分查驗和情報交流；任務物品和狙擊槍、散彈槍各在指定的房間，同一種的 2 張不在同一間；鐵鍊、運動鞋、防彈衣和功能卡都是 2 張，急救箱 3 張，瘋狂模式病毒 4～7 人局是 1、1、2、2 張，病毒血清 6～7 人局 4 張、其他 2 張，4～5 人每人發 3 張、6～7 人 4 張，標誌放滿 41 個圓圈；開局的牌是物品卡和功能卡混在一起發，不會有任務物品和病毒', () => {
+test('瘋狂模式任務物品每種 2 張，一般模式只有繩索和安全扣 2 張、其他 1 張、沒有病毒和功能卡；任務物品和狙擊槍、散彈槍各在指定的房間，同一種的 2 張不在同一間；鐵鍊、運動鞋、防彈衣和瘋狂模式的功能卡都是 2 張，急救箱 3 張，瘋狂模式病毒 4～7 人局是 1、1、2、2 張，病毒血清 6～7 人局 4 張、其他 2 張，4～5 人每人發 3 張、6～7 人 4 張，標誌放滿 41 個圓圈；開局的牌是物品卡和瘋狂模式的功能卡混在一起發，不會有任務物品和病毒', () => {
   let dealt = 0;
   for (const mode of ['normal', 'crazy']) for (const n of [4, 5, 6, 7]) for (let i = 0; i < 20; i++) {
     const g = new Game(Array.from({ length: n }, (_, k) => ({ id: 'p' + k, name: 'P' + k })), Math.random, mode), crazy = mode === 'crazy';
@@ -725,12 +725,20 @@ test('瘋狂模式任務物品每種 2 張，一般模式只有繩索和安全�
     for (const { cards, rooms } of HOMES) { const at = cards.map(room), all = at.flat(); assert.ok(at.every(l => new Set(l).size === l.length), '同一種不會放在同一間'); assert.ok(all.every(r => rooms.includes(r))); if (all.length < rooms.length) assert.equal(all.length, 1); else assert.deepEqual([...all].sort(), rooms.flatMap(r => Array(all.length / rooms.length).fill(r)).sort(), '每個房間一樣多'); }
     assert.ok(![...g.deck, ...g.players.flatMap(p => p.hand)].some(c => CARDS[c.k][2] === 'task' || ['sniper', 'shotgun'].includes(c.k)));
     assert.ok(!JSON.stringify(g.view('p0').markers).includes('k'), '看不到標誌裡是什麼');
-    for (const [k, c] of [['chain', 2], ['vest', 2], ['shoes', 2], ['medkit', 3], ['antidote', n > 5 ? 4 : 2], ['virus', crazy ? [1, 1, 2, 2][n - 4] : 0], ['viewer', crazy ? 2 : 0], ['inspect', crazy ? 2 : 0], ['steal', 2], ['shield', 2]]) assert.equal([...g.deck, ...g.players.flatMap(p => p.hand)].filter(x => x.k === k).length, c);
+    for (const [k, c] of [['chain', 2], ['vest', 2], ['shoes', 2], ['medkit', 3], ['antidote', n > 5 ? 4 : 2], ['virus', crazy ? [1, 1, 2, 2][n - 4] : 0], ['viewer', crazy ? 2 : 0], ['inspect', crazy ? 2 : 0], ['steal', crazy ? 2 : 0], ['shield', crazy ? 2 : 0]]) assert.equal([...g.deck, ...g.players.flatMap(p => p.hand)].filter(x => x.k === k).length, c);
     assert.equal(g.markers.size, 41); assert.equal(M.spots.length, 41); assert.equal([...g.markers.values()].filter(k => k === 'card').length, crazy ? 19 : 27);
-    assert.equal(SETUP[n].deal, n < 6 ? 3 : 4); assert.equal(g.deck.length + n * SETUP[n].deal, (crazy ? [37, 37, 40, 40] : [32, 32, 34, 34])[n - 4]); assert.ok(!g.players.some(p => p.hand.some(c => c.k === 'virus')));
+    assert.equal(SETUP[n].deal, n < 6 ? 3 : 4); assert.equal(g.deck.length + n * SETUP[n].deal, (crazy ? [37, 37, 40, 40] : [28, 28, 30, 30])[n - 4]); assert.ok(!g.players.some(p => p.hand.some(c => c.k === 'virus')));
     for (const p of g.players) { assert.equal(p.hand.length, SETUP[n].deal); assert.ok(p.hand.every(c => ['tool', 'func'].includes(CARDS[c.k][2]) || ['knife', 'pistol'].includes(c.k))); dealt += p.hand.filter(c => CARDS[c.k][2] === 'func').length; }
   }
   assert.ok(dealt > 0, '開局會發到功能卡');
+});
+test('喪屍帶著運動鞋也不會多走，只有自己的能力有用；一般模式沒有毫髮無傷，擋不了就不詢問，瘋狂模式一律詢問', () => {
+  const g = setup(), p = g.P.a, max = x => { Object.assign(p, { zombie: false, revealed: false, role: 'doctor', hand: [] }, x); const n = g.moveMax(p); g.give('a', 'shoes'); return [n, g.moveMax(p)]; };
+  assert.deepEqual([max({}), max({ zombie: true }), max({ zombie: true, revealed: true }), max({ zombie: true, revealed: true, role: 'messenger' })], [[6, 8], [6, 6], [5, 5], [7, 7]]);
+  for (const [mode, role, asked] of [['normal', 'doctor', false], ['normal', 'guard', true], ['crazy', 'doctor', true], ['crazy', 'guard', true]]) {
+    const g = setup(4, 3), { b, c } = g.P; g.mode = mode; Object.assign(b, { role, zombie: false, hp: 7, hUses: 1, poison: null }); g.d6 = () => 3; g.reveal(c); g.pending = null; b.pos = M.at(2, 5, 4); c.pos = M.at(2, 6, 4);
+    g.bite(c, b); assert.equal(!!(g.pending && g.pending.kind === 'defend'), asked, mode + role); assert.equal(b.hp, asked ? 7 : 3);
+  }
 });
 test('鐵鍊：全場同時最多封 2 扇；封過的門不能再封；拆的時候選哪扇就拆哪扇', () => {
   const g = setup(), a = g.P.a, by = c => M.doors.filter(d => d.edges.some(e => e.includes(c))).map(d => d.id);

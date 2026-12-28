@@ -58,7 +58,7 @@ module.exports = n => { for (const kind of Object.keys(MODES)) for (const mode o
     const g = new Game(Array.from({ length: n }, (_, k) => ({ id: 'p' + k, name: 'P' + k })), Math.random, kind);
     const S = SETUP[n];
     const total = g.deck.length + n * S.deal + (kind === 'crazy' ? 22 : 14), spare = (kind === 'crazy' ? 19 : 27) - g.deck.length;
-    assert.equal(spare, (kind === 'crazy' ? { 4: -6, 5: -3, 6: 3, 7: 7 } : { 4: 7, 5: 10, 6: 17, 7: 21 })[n]); // 瘋狂模式 4、5 人局會剩 6、3 張牌留在牌堆；其他情況牌比標誌少，有些標誌是空的
+    assert.equal(spare, (kind === 'crazy' ? { 4: -6, 5: -3, 6: 3, 7: 7 } : { 4: 11, 5: 14, 6: 21, 7: 25 })[n]); // 瘋狂模式 4、5 人局會剩 6、3 張牌留在牌堆；其他情況牌比標誌少，有些標誌是空的
     let steps = 0;
     while (!g.over) {
       assert.ok(++steps < 6000, '遊戲卡住');

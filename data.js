@@ -23,13 +23,12 @@ const CARDS = {
   virus: ['病毒', 1, 'virus'],
   knife: ['刀子', 4, 'weapon'], pistol: ['手槍', 4, 'weapon'], sniper: ['狙擊槍', 1, 'weapon'], shotgun: ['散彈槍', 1, 'weapon'],
 };
-// 遊戲模式。normal 一般模式：沒有病毒牌，也沒有身分查驗和情報交流（PEEK），任務物品每種 1 張（TWO 裡的還是 2 張）；crazy 瘋狂模式：加入病毒牌，任務物品每種 2 張
+// 遊戲模式。normal 一般模式：沒有病毒牌和功能卡，任務物品每種 1 張（TWO 裡的還是 2 張）；crazy 瘋狂模式：加入病毒牌，任務物品每種 2 張
 const MODES = { normal: '一般模式', crazy: '瘋狂模式' };
 const TWO = ['rope', 'hook']; // 任務 1、7 都要這 2 樣，只有 1 張會很難湊齊
-const PEEK = ['viewer', 'inspect']; // 能查身分的功能卡，只有瘋狂模式有
-const copies = (k, mode) => (mode !== 'normal' ? CARDS[k][1] : PEEK.includes(k) ? 0 : CARDS[k][2] === 'task' && !TWO.includes(k) ? 1 : CARDS[k][1]);
+const copies = (k, mode) => (mode !== 'normal' ? CARDS[k][1] : CARDS[k][2] === 'func' ? 0 : CARDS[k][2] === 'task' && !TWO.includes(k) ? 1 : CARDS[k][1]);
 // 依人數調整。virus 瘋狂模式的病毒張數；deal 每人發幾張；antidote 病毒血清張數（沒寫就是 CARDS 的 2 張）
-// 能發的牌瘋狂模式有 36 張（28 張物品卡和 8 張功能卡混在一起）、一般模式 32 張（功能卡只有 4 張），6～7 人局都多 2 張病毒血清。沒發完的加上病毒洗成 1 疊牌堆，4～7 人局瘋狂模式是 25、22、16、12 張、一般模式是 20、17、10、6 張
+// 能發的牌瘋狂模式有 36 張（28 張物品卡和 8 張功能卡混在一起）、一般模式 28 張（沒有功能卡），6～7 人局都多 2 張病毒血清。沒發完的加上病毒洗成 1 疊牌堆，4～7 人局瘋狂模式是 25、22、16、12 張、一般模式是 16、13、6、2 張
 // 標誌 41 個，剛好放滿圓圈：指定房間的牌（見 HOMES）瘋狂模式 22 個、一般模式 14 個，其他都是從牌堆抽 1 張。瘋狂模式 4、5 人局的牌堆夠抽（會剩 6、3 張），其他情況有些標誌是空的
 const SETUP = {
   4: { virus: 1, deal: 3 },
