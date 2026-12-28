@@ -204,10 +204,11 @@ test('任務 5：第 8 輪起還是人類，走到大門就能用行動逃出，
   d.zombie = true; assert.ok(!gate()); d.zombie = false; at(g, 'd', 1, 1); g.turn('d'); assert.ok(!g.legal(d).mission, '要走到大門');
   gate(); g.act('d', { type: 'mission' }); assert.equal(d.escaped, 1); assert.ok(!g.over, '還有人類在屋裡');
 });
-test('情報交流：人類查到喪屍要現身；都是人類就互看，不用回應；喪屍王不能用', () => {
+test('情報交流：查到喪屍只有 2 個人知道，喪屍不用現身；互看任務，不用回應；喪屍王不能用', () => {
   let g = setup(); let [i] = g.give('b', 'inspect'); g.turn('b');
-  g.act('b', { type: 'use', card: i, target: 'c' }); assert.ok(g.P.c.revealed);
-  assert.equal(g.view('c').me.peeks[0].id, 'b'); assert.ok(!g.pending);
+  g.act('b', { type: 'use', card: i, target: 'c' }); assert.ok(!g.P.c.revealed && !g.pending);
+  assert.deepEqual([g.view('b').me.peeks[0].zombie, g.view('b').me.know.c, g.view('c').me.peeks[0].id], [true, 'king', 'b']);
+  for (const o of ['a', 'd']) { const v = g.view(o); assert.ok(!v.me.know.c && !v.me.peeks.length && !v.players.find(p => p.id === 'c').revealed); assert.ok(!v.logs.some(l => /C 是喪屍|現身/.test(l.text)), '別人不知道結果'); }
   g = setup(); [i] = g.give('b', 'inspect'); g.turn('b'); g.act('b', { type: 'use', card: i, target: 'a' }); assert.ok(!g.pending); assert.deepEqual([g.view('a').me.peeks[0].id, g.view('b').me.peeks[0].id], ['b', 'a']);
   g = setup(); [i] = g.give('c', 'inspect'); g.turn('c'); assert.throws(() => g.act('c', { type: 'use', card: i, target: 'd' }), /不能用/); assert.ok(!g.P.d.zombie && !g.P.c.revealed);
 });

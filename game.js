@@ -821,11 +821,10 @@ class Game {
     const saw = extra.mission ? `，也看到任務「${MISSIONS[t.mission].name}」${extra.hand ? `和 ${extra.hand.length} 張手牌` : ''}` : '';
     this.tell(t, `${p.name} 對你使用${how}，知道你是${extra.mission === 2 ? '喪屍王' : t.zombie ? '喪屍' : '人類'}${saw}`, { mine: 1 });
   }
-  // 只有人類能用：查對方的身分、互看任務牌，對方是還沒現身的喪屍就要現身。用得出這張牌就代表是人類，所以對方也會知道
+  // 只有人類能用：查對方的身分、互看任務牌，對方是喪屍也不用現身。用得出這張牌就代表是人類，所以對方也會知道
   inspect(p, t) {
     this.peek(p, t, '情報交流', { mission: t.mission }); this.checked(t, p);
     this.tell(t, `${p.name} 是人類，任務是「${MISSIONS[p.mission].name}」`, { peek: { id: p.id, name: p.name, zombie: false, mission: p.mission } });
-    if (t.zombie) this.reveal(t);
   }
   useAbility(p, a, u) {
     if (u.players && !u.players.includes(a.target)) fail('不能選這個人');
