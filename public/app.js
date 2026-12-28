@@ -631,7 +631,7 @@ function actions() {
   const back = m.undo && btn('取消移動', () => act({ type: 'undo' }), 'back');
   if (!l) return g.current === S.you ? [h('span.hint', {}, `等 ${P(g.waiting).name} 回應…`)] : []; // 輪到別人：上方的回合列已經寫了等誰
   const a = [], z = [];
-  const lastStep = m.moved && l.max > 0 && (l.mission || l.bite.length > 0 || Object.keys(l.weapons).length > 0) && h('span.warn', {}, '⚠ 攻擊、撕咬或執行任務後，就不能再走');
+  const lastStep = m.moved && l.max > 0 && (l.bite.length > 0 || Object.keys(l.weapons).length > 0) && h('span.warn', {}, '⚠ 攻擊或撕咬後，就不能再走');
   const hid = !me().revealed, grab = hid && !m.acted;
   if (sel !== null) {
     const who = g.players.find(p => p.pos === sel);
@@ -661,7 +661,7 @@ function actions() {
   const undo = hid ? '拆除' : '破門'; // 已現身的喪屍是破門，收不走鐵鍊
   for (const d of l.unrope || []) a.push(btn(l.unrope.length > 1 ? `${undo}（${D.doors[d].name}）` : undo, () => confirmBox(hid ? `拆除${D.doors[d].name}的鐵鍊？` : `破開${D.doors[d].name}？`, `會用掉這回合的行動。${me().revealed ? '鐵鍊會掉在你腳下。' : '鐵鍊會收到你手上。'}`, undo, () => act({ type: 'unrope', door: d }), 'go')));
   if (Object.keys(l.weapons).length) a.push(btn('攻擊', () => doAttack()));
-  if (l.bite.length) a.push(btn(m.bites ? '撕咬(再1次)' : '撕咬', () => { const go = t => act({ type: 'bite', target: t }); pickPlayers(me().revealed ? '撕咬誰？' : '撕咬誰？（撕咬後就會現身）', l.bite, go); }, 'bad'));
+  if (l.bite.length) a.push(btn(m.bites ? '撕咬(再1次)' : '撕咬', () => { const go = t => act({ type: 'bite', target: t }); pickPlayers(me().revealed ? '撕咬誰？' : '撕咬誰？（你會先現身）', l.bite, go); }, 'bad'));
   if (l.mission) {
     const none = !l.invite.length && '距離 4 以內沒有可以邀請的玩家';
     a.unshift(btn('自己逃出', () => act({ type: 'mission' }), 'go'), none ? btn('邀請逃出', () => toast(none), 'off', { 'aria-disabled': 'true', title: none }) : btn('邀請逃出', () => dialog('pick', inviteBody(l.invite, to => { close(); act({ type: 'mission', invite: to }); }, btn('取消', close)))));

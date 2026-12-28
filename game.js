@@ -297,7 +297,7 @@ class Game {
       const king = this.players.find(p => p.king);
       const rivals = this.players.filter(p => p.zombie && !p.king && rows[p.seat].score > rows[king.seat].score);
       const top = Math.max(...rivals.map(p => rows[p.seat].score));
-      for (const p of rivals.length ? rivals.filter(p => rows[p.seat].score === top) : [king]) rows[p.seat].titles.push('喪屍王');
+      for (const p of rivals.length ? rivals.filter(p => rows[p.seat].score === top) : [king]) rows[p.seat].titles.push('最強喪屍');
     }
     const max = Math.max(...rows.map(r => r.score));
     for (const r of rows) r.rank = 1 + rows.filter(o => o.score > r.score).length;
@@ -462,7 +462,7 @@ class Game {
     const inside = (list, x, msg) => (list && list.includes(x)) || fail(msg);
     const target = () => this.byId(a.target);
     const spend = () => { p.acted = true; p.bites = 0; };
-    // 攻擊、撕咬、執行任務：可以在移動前或移動後做，但走過之後做了就不能再走
+    // 攻擊、撕咬、同類轉化：可以在移動前或移動後做，但走過之後做了就不能再走
     const stay = () => { if (p.moved && !p.halt) p.halt = 'act'; };
     switch (a.type) {
       case 'end': this.endTurn(p); return;
@@ -506,9 +506,9 @@ class Game {
         return this.trade(p, target());
       }
       case 'mission': {
-        if (!L.mission) fail('現在還不能執行任務');
+        if (!L.mission) fail('現在還不能逃出');
         if (a.invite !== undefined && (!Array.isArray(a.invite) || !a.invite.length || new Set(a.invite).size !== a.invite.length || !a.invite.every(id => L.invite.includes(id)))) fail('不能邀請這些人');
-        spend(); stay();
+        spend();
         return a.invite === undefined ? this.escape(p) : this.invite(p, a.invite);
       }
       case 'unrope': {
@@ -563,7 +563,7 @@ class Game {
   shoot(p, t, w) {
     const d = this.dist(p, t);
     // 瞄準：一定命中、傷害 +2；只有手槍還要擲骰，用來算傷害
-    const what = `${p.name} 用${CARDS[w.k][0]}攻擊 ${t.name}`; // 精簡文字等結果出來才顯示：造成幾點傷害、失敗或被擋下
+    const what = `${p.name} 用${CARDS[w.k][0]}攻擊 ${t.name}`; // 精簡文字等結果出來才顯示：對方扣幾滴血、失敗或被擋下
     const aim = p.now.aim, plus = aim ? 2 : 0; p.now.aim = false;
     const hit = roll => {
       const base = { knife: 4, hammer: 2, pistol: roll, shotgun: 8 - d, sniper: 99 }[w.k] + plus;
@@ -584,7 +584,7 @@ class Game {
   }
   weaponDamage(p, t, dmg, what) {
     t.hp -= dmg;
-    this.log(`${t.name} 扣 ${dmg} 滴血`, 'hit', null, `${what}，造成 ${dmg} 點傷害`, [[p, '攻擊', 'r'], [t, `-${dmg}🩸`, 'r']]);
+    this.log(`${t.name} 扣 ${dmg} 滴血`, 'hit', null, `${what}，對方扣 ${dmg} 滴血`, [[p, '攻擊', 'r'], [t, `-${dmg}🩸`, 'r']]);
     if (t.hp > 0) return;
     if (t.king && !t.revealed) { this.reveal(t); if (t.hp > 0) return; }
     t.hp = 0;
@@ -631,7 +631,7 @@ class Game {
       }
       if (direct) return this.turnByBite(t, p, '被撕咬');
       const dmg = Math.max(0, base - (this.holds(t, 'vest') ? 2 : 0));
-      this.log(`${t.name} 扣 ${dmg} 滴血`, 'hit', null, `${what}，造成 ${dmg} 點傷害`, [[p, '撕咬', 'r'], [t, `-${dmg}🩸`, 'r']]);
+      this.log(`${t.name} 扣 ${dmg} 滴血`, 'hit', null, `${what}，對方扣 ${dmg} 滴血`, [[p, '撕咬', 'r'], [t, `-${dmg}🩸`, 'r']]);
       if (!dmg) return;
       t.hp -= dmg;
       if (t.hp <= 0) return this.turnByBite(t, p, '被撕咬到血量歸零');
@@ -725,7 +725,7 @@ class Game {
     this.take(p, card.id);
     // fx：精簡文字的後半句，寫出這張牌的效果
     const name = CARDS[k][0], fx = {
-      energy: '這回合和下一回合移動 +5', medkit: `回復 ${Math.min(2, p.maxHp - p.hp)} 點血量`, antidote: '解除感染', scroll: k === 'scroll' && `到${M.FLOORS[M.cells[a.cell].f].name}的電梯`, trap: '放在地上',
+      energy: '這回合和下一回合移動 +5', medkit: `回復 ${Math.min(2, p.maxHp - p.hp)} 滴血`, antidote: '解除感染', scroll: k === 'scroll' && `到${M.FLOORS[M.cells[a.cell].f].name}的電梯`, trap: '放在地上',
       web: '使其下一回合最多走 2 步', needle: '使其下一回合不能移動', circle: '使其跳過下一回合', viewer: '查看其身分、手牌和任務', inspect: '查看其身分，並互看任務', steal: '抽走 1 張牌',
     }[k], up = [[p, '使用', 'o'], ...({
       energy: [[p, '+5👟', 'b']], medkit: [[p, `+${Math.min(2, p.maxHp - p.hp)}🩸`, 'g']], antidote: [[p, '解除感染', 'g']], web: [[t, '最多 2👟', 'r']], needle: [[t, '不能移動', 'r']],
