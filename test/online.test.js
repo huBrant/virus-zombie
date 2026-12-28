@@ -75,9 +75,9 @@ test('4 位真人＋1 位電腦連線玩完一場，含斷線重連', { timeout:
   assert.equal((await ask(S[2], 'auto', { name: '丙', token: tok[2] })).ok.room, R, '斷線重連回到原座位');
   S[3].disconnect(); S[3] = make();
   assert.equal((await ask(S[3], 'login', { name: '丁', password: 'pw3' })).ok.room, R, '用密碼在別的裝置接回');
-  // 遊戲中離開回大廳，再重新加入；進行中不能登出或另開房間
+  // 遊戲中離開回大廳，再重新加入；進行中不能登出
   assert.ok((await ask(S[1], 'leave', {})).ok); assert.equal(rooms.get(R).members.length, 5);
-  assert.match((await ask(S[1], 'logout', {})).error, /進行/); assert.match((await ask(S[1], 'create', { room: 'zombie2' })).error, /另一個房間/);
+  assert.match((await ask(S[1], 'logout', {})).error, /進行/);
   assert.match((await ask(S[1], 'act', { type: 'end' })).error, /不在房間/);
   assert.match((await ask(X, 'join', { room: R })).error, /登入/);
   assert.ok((await ask(S[1], 'join', { room: R })).ok);

@@ -85,7 +85,7 @@ function entered(r) {
   if (r.game) gameSel = r.game;
   if (seeGame()) { news(); render(); later(); } else render();
 }
-function signedOut(msg) { U = null; S = null; gameSel = null; loginErr = msg || ''; wipe(); render(); }
+function signedOut(msg) { results = []; U = null; S = null; gameSel = null; loginErr = msg || ''; wipe(); render(); }
 function wipe() { dlgKey = null; $('#layer').replaceChildren(); mode = sel = null; queue.length = 0; seen = { ...seen, game: '', over: '', pend: 0, turn: '', chat: 0 }; }
 const cardArt = n => h('span.hero', { 'aria-hidden': 'true' }, img('card-' + n)); // 小卡上半部的圖：登入卡用 card-table，選擇遊戲卡和大廳橫幅用 card-遊戲id（加新遊戲時要多放一張）
 const SITE = '桌遊俱樂部'; // 網站名稱（登入、選擇遊戲）；各遊戲的名稱在 server.js 的 GAMES
@@ -105,7 +105,7 @@ function loginView() {
     h('p.tip', {}, '提示：玩家在遊戲中斷線或關閉網頁，使用相同的暱稱和密碼登入會自動接回遊戲。'))));
   document.title = SITE;
 }
-const chip = () => h('span.chip', {}, '👤 ' + U.name + (S && S.spec ? '・觀戰中' : ''));
+const chip = () => btn('👤 ' + U.name + (S && S.spec ? '・觀戰中' : ''), showHistory, 'chip', { title: '查看我的對戰紀錄' });
 const topbar = (title, ...b) => h('header.topbar', {}, h('h1', {}, title), chip(), b); // 大廳：暱稱在按鈕左邊
 const roombar = (...b) => h('header.topbar', {}, h('h1', {}, (S.locked ? '🔒 ' : '') + S.name), b, chip()); // 房間與遊戲：暱稱在最右邊
 const logout = () => confirmBox('要登出嗎？', '登出後暱稱會釋放，別人就可以使用。', '登出', () => send('logout', {}, r => { if (r) { forget(); signedOut(); } }), 'go', { cls: 'wood' }); // 木桌配色，和登入頁一致
@@ -156,11 +156,11 @@ function eye(on) {
     s('path', { d: 'M2 17 C 9 -1, 35 -1, 42 17 C 35 35, 9 35, 2 17 Z' }), s('circle', { cx: 22, cy: 17, r: 10 }), s('circle', { cx: 22, cy: 17, r: 4.5 })));
 }
 function lobbyView() {
-  const g = D.games.find(x => x.id === gameSel), list = rooms.filter(r => r.game === g.id), at = list.find(r => r.players.includes(U.name));
+  const g = D.games.find(x => x.id === gameSel), list = rooms.filter(r => r.game === g.id);
   $('#app').replaceChildren(topbar([h('span.ico', {}, g.icon + ' '), g.name, h('span.long', {}, '遊戲'), '大廳'], btn('切換遊戲', () => { gameSel = null; render(); }), btn('登出', logout)), h('main.wrap', {},
     h('div.banner', {}, cardArt(g.id), h('div.hero-text', {}, h('h2', {}, '城市已經淪陷', h('br'), '有人已經不是人類'), h('p', {}, '選擇建立房間或加入，房主可以設定密碼及房間名稱'))),
     h('div.rooms', {}, list.map(r => {
-      const mine = r === at, no = !mine && (at || (r.stage === 'game' && !r.watch));
+      const mine = r.players.includes(U.name), no = !mine && r.stage === 'game' && !r.watch; // 離開了的那一局可以重新加入，也可以去別的房間
       const t = mine ? '重新加入' : r.stage === 'empty' ? '建立房間' : r.stage === 'game' ? (r.watch ? '遊戲中，進去觀戰' : '遊戲中，無法加入') : r.count >= r.capacity ? '座位已滿，加入觀戰' : '加入房間';
       return h('div.panel.room', { class: 'st-' + r.stage }, h('h2', {}, r.name, r.locked && h('span', { title: '已上鎖', role: 'img', 'aria-label': '已上鎖' }, '🔒')), h('div.cnt', {}, r.stage === 'empty' ? '— / —' : `${r.count} / ${r.capacity}`, h('small', {}, ' 人'), r.stage !== 'empty' && eye(r.watch)),
         h('div.muted', {}, STAGE[r.stage], r.host && `・房主 ${r.host}`), btn(t, () => enterRoom(r), no ? '' : 'go', { disabled: !!no }));
@@ -219,7 +219,7 @@ function roomView() {
 function leave() {
   if (S.spec) return send('leave');
   const on = S.game && !S.game.over;
-  confirmBox(on ? '要離開這局遊戲嗎？' : '要離開房間嗎？', on ? '離開後由電腦代打，遊戲結束前都可以從大廳回來。真人全部離開 5 分鐘後，遊戲會關閉。' : '會回到遊戲大廳。', '離開', () => send('leave'));
+  confirmBox(on ? '要離開這局遊戲嗎？' : '要離開房間嗎？', on ? '離開後由電腦代打，遊戲結束前都可以從大廳回來，也可以先去別的房間。真人全部離開 5 分鐘後，遊戲會關閉。' : '會回到遊戲大廳。', '離開', () => send('leave'));
 }
 
 // ---------- 遊戲畫面 ----------
@@ -882,15 +882,33 @@ function showIntro() {
   dialog('intro', [h('h2', {}, m.king ? '你是喪屍王，別說出來' : '你是人類，想辦法逃出去'), h('div.cards.big', {}, img('role-' + me().role), img('mission-' + m.mission)),
     h('p', { style: 'margin:0' }, m.king ? '只要有 1 位人類沒逃出，喪屍族就獲勝。第 3 輪起可以撕咬別人，第 5 輪起可以轉化別人。喪屍不能用物品卡和功能卡，但現身前可以交易。' : (m.mission === 12 ? '做到任務，第 5 輪起就會立刻逃出。' : '找到任務要的東西，第 5 輪起站到「出口」格逃出。') + '活著的人類全部逃出，人類隊才獲勝。小心，有人是喪屍王。'), h('p', { style: 'margin:0' }, '點綠色格子走路，走到紅色「?」旁邊可以拿牌。'), where() && h('p', { style: 'margin:0' }, h('b', {}, where() + '。'), '地圖上會用金框標出來。'), foot(btn('開始', close, 'go'))], { wide: 1 });
 }
+// 結算表：find 用 id 找玩家，sum 是他的累計分數
+function scoreTable(o, find, sum) {
+  return h('div.scroll', {}, h('table.score', {}, h('tr', {}, [['名次'], ['玩家'], ['身分與任務', 'role'], ['得分', 'got-h'], ['累計', 'sum-h']].map(([t, c]) => h('th', { class: c || '' }, t))), [...o.rows].sort((a, b) => b.score - a.score).map(r => {
+    const p = find(r.id), by = p.infectedBy;
+    return h('tr', {}, h('td.n', {}, r.rank), h('td', {}, h('b', {}, p.name), h('div', {}, r.titles.map(t => h('span.tag.g', { style: 'margin-right:4px' }, t)))),
+      h('td.role', {}, p.king ? '喪屍王' : p.zombie ? `喪屍（${by.by ? `被 ${find(by.by).name} ${by.how === 'bite' ? '撕咬' : '轉化'}` : '自己拿到病毒'}）` : '人類', p.out && (p.led ? `，被 ${find(p.led).name} 帶出` : p.escaped ? '，已逃出' : '，出局'), h('div.muted', {}, `任務：${D.missions[p.mission]}`)),
+      h('td.got', {}, h('span.n', {}, r.score), h('div.muted.items', {}, r.items.map(([t, n]) => h('div', {}, `${t} +${n}`)))), h('td.n.sum', {}, sum(r.id)));
+  })));
+}
+const WON = { human: '人類隊獲勝', zombie: '喪屍族獲勝' };
+// 我的對戰紀錄：點右上角的暱稱打開（和狼人殺相同）。中途離開、去了別的房間的那幾局，結束後也在這裡
+let results = [];
+function showHistory() {
+  const item = x => {
+    const g = D.games.find(g => g.id === x.game), t = new Date(x.at), p = x.players.find(p => p.id === x.you), r = x.over.rows.find(r => r.id === x.you), win = (x.over.winner === 'zombie') === !!p.zombie;
+    return btn([h('div.top', {}, h('b', {}, `${g.icon} ${g.name}・${x.name}`), h('span.muted', {}, `${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')} 結束`)),
+      h('div', {}, `${WON[x.over.winner]}・你是${p.king ? '喪屍王' : p.zombie ? '喪屍' : '人類'}，第 ${r.rank} 名，${r.score} 分`, h('span.tag', { class: win ? 'g' : 'r' }, win ? '勝' : '敗'))], () => showPast(x));
+  };
+  dialog('zoom', [h('h2', {}, '📜 我的對戰紀錄'), results.length ? h('div.hist', {}, h('p.muted', { style: 'margin:0' }, '點選一局查看完整結算；紀錄只保留到登出為止（最多 5 局）。'), results.map(item))
+    : h('p.muted', { style: 'margin:0' }, '目前還沒有對戰紀錄。遊戲結束後（包括中途離開的局），結果會出現在這裡；登出後清除。'), foot(btn('關閉', close))]);
+}
+function showPast(x) {
+  dialog('zoom', [h('h2', {}, WON[x.over.winner]), h('p', { style: 'margin:0' }, `${x.name}・${x.over.reason}`), scoreTable(x.over, id => x.players.find(p => p.id === id), id => x.totals[id] ?? ''), foot(btn('返回', showHistory), btn('關閉', close, 'go'))], { wide: 'result' });
+}
 function showOver() {
   const g = G(), o = g.over, host = S.host === S.you; $('#toasts').replaceChildren(); // 先前的通知也收掉
-  const rows = [...o.rows].sort((a, b) => b.score - a.score);
-  dialog('over', [h('h2', {}, o.winner === 'human' ? '人類隊獲勝' : '喪屍族獲勝'), h('p', { style: 'margin:0' }, o.reason), h('div.scroll', {}, h('table.score', {}, h('tr', {}, [['名次'], ['玩家'], ['身分與任務', 'role'], ['得分', 'got-h'], ['累計', 'sum-h']].map(([t, c]) => h('th', { class: c || '' }, t))), rows.map(r => {
-    const p = P(r.id), by = p.infectedBy, m = S.members.find(x => x.id === r.id);
-    return h('tr', {}, h('td.n', {}, r.rank), h('td', {}, h('b', {}, p.name), h('div', {}, r.titles.map(t => h('span.tag.g', { style: 'margin-right:4px' }, t)))),
-      h('td.role', {}, p.king ? '喪屍王' : p.zombie ? `喪屍（${by.by ? `被 ${P(by.by).name} ${by.how === 'bite' ? '撕咬' : '轉化'}` : '自己拿到病毒'}）` : '人類', p.out && (p.led ? `，被 ${P(p.led).name} 帶出` : p.escaped ? '，已逃出' : '，出局'), h('div.muted', {}, `任務：${D.missions[p.mission]}`)),
-      h('td.got', {}, h('span.n', {}, r.score), h('div.muted.items', {}, r.items.map(([t, n]) => h('div', {}, `${t} +${n}`)))), h('td.n.sum', {}, m ? m.total : ''));
-  }))), h('p.muted', { style: 'margin:0' }, `已玩 ${S.gameNo} 場，建議連玩 3 場比總分。`), foot(btn('看地圖', close), btn('回到房間', () => { backAt = gid(); close(); render(); }), S.watchers.length > 0 && h('span.muted', {}, `觀戰 ${S.watchers.length} 人`), host ? btn('再玩一場', () => send('start'), 'go') : h('span.muted', {}, '等房主開下一場'))], { wide: 'result' });
+  dialog('over', [h('h2', {}, WON[o.winner]), h('p', { style: 'margin:0' }, o.reason), scoreTable(o, P, id => (S.members.find(x => x.id === id) || {}).total ?? ''), h('p.muted', { style: 'margin:0' }, `已玩 ${S.gameNo} 場，建議連玩 3 場比總分。`), foot(btn('看地圖', close), btn('回到房間', () => { backAt = gid(); close(); render(); }), S.watchers.length > 0 && h('span.muted', {}, `觀戰 ${S.watchers.length} 人`), host ? btn('再玩一場', () => send('start'), 'go') : h('span.muted', {}, '等房主開下一場'))], { wide: 'result' });
 }
 const queue = [];
 function later() { // 依序顯示：詢問 > 查看結果 > 結算
@@ -964,6 +982,8 @@ sock.on('state', x => {
 });
 Voice.init(sock);
 sock.on('rooms', x => { rooms = x; if (U && !S) { const y = scrollY; render(); scrollTo(0, y); } });
+// 遊戲結束時人不在那個房間（例如離開後去玩別局）：提醒可以點暱稱看結果
+sock.on('results', a => { const x = a[0]; if (U && x && !results.some(r => r.id === x.id) && !(S && S.id === x.room)) toast(`${x.name}的${D.games.find(g => g.id === x.game).name}遊戲已結束，點右上角的暱稱可以查看對戰結果`); results = a; });
 sock.on('notice', (t, info) => toast(t, info ? 0 : 1));
 sock.on('connect', () => {
   busy = false;
