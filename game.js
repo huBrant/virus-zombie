@@ -338,7 +338,7 @@ class Game {
   enter(p, cell, ownTurn) {
     p.pos = cell;
     if (this.traps.delete(cell)) {
-      this.log(`${p.name} 踩到狗便便！`, 'hit');
+      this.log(`${p.name} 踩到狗便便！`, 'use');
       if (ownTurn) p.halt = 'trap'; else p.next.stun = true;
     }
   }
@@ -624,7 +624,7 @@ class Game {
         this.log(`${t.name} 打出「毫髮無傷」，擋下全部傷害`, 'use', null, `${what}，被擋下`, [[this.cur, bite ? '撕咬' : '攻擊', 'r'], [t, '擋下', 'g']]);
         return cb('shield');
       }
-      if (r.use === 'block' && block) { t.hUses--; this.log(`${t.name} 使用格擋，完全擋下這次撕咬`, 'good', null, `${what}，被擋下`, [[this.cur, bite ? '撕咬' : '攻擊', 'r'], [t, '擋下', 'g']]); return cb('block'); }
+      if (r.use === 'block' && block) { t.hUses--; this.log(`${t.name} 使用格擋，完全擋下這次撕咬`, 'skill', null, `${what}，被擋下`, [[this.cur, bite ? '撕咬' : '攻擊', 'r'], [t, '擋下', 'g']]); return cb('block'); }
       cb('');
     });
   }
@@ -759,7 +759,7 @@ class Game {
       energy: [[p, '+5👟', 'b']], medkit: [[p, `+${Math.min(2, p.maxHp - p.hp)}🩸`, 'g']], antidote: [[p, '解除感染', 'g']], web: [[t, '最多 2👟', 'r']], needle: [[t, '不能移動', 'r']],
       circle: [[t, '跳過回合', 'r']], viewer: [[t, '被查驗', 'b']], inspect: [[t, '被查身分', 'b']], steal: [[p, '+1🃏', 'b'], [t, '-1🃏', 'r']],
     }[k] || [])];
-    // 用牌的紀錄（use）是橘色字
+    // 用牌和踩到狗便便的紀錄（use）是橘色字，職業能力（skill）是橘色粗體
     if (t) this.log(`${p.name} 對 ${t.name} 使用${name}`, 'use', null, `${p.name} 對 ${t.name} 使用${name}，${fx}`, up); else if (k !== 'chain') this.log(`${p.name} 使用${name}`, 'use', null, `${p.name} 用${name}，${fx}`, up);
     switch (k) {
       case 'energy': p.now.bonus += 5; p.next.bonus += 5; return;
@@ -803,7 +803,7 @@ class Game {
   useAbility(p, a, u) {
     if (u.players && !u.players.includes(a.target)) fail('不能選這個人');
     const t = u.players && this.byId(a.target), z = p.zombie, name = ROLES[p.role][z ? 'z' : 'h'][0];
-    this.log(`${p.name} ${t ? `對 ${t === p ? '自己' : t.name} ` : ''}使用${name}`, '', null, '', [[p, name, 'o'], ...({
+    this.log(`${p.name} ${t ? `對 ${t === p ? '自己' : t.name} ` : ''}使用${name}`, 'skill', null, '', [[p, name, 'o'], ...({
       doctor: [[t, `+${t && t.maxHp - t.hp}🩸`, 'g']], messenger: [[p, '+6👟', 'b']], alchemist: [[t, '不能移動', 'r']], merchant: [[t, '不能交易', 'r']], detective: [[t, '被查驗', 'b']],
       priest: [[t, z ? '最多 3👟' : '跳過回合', 'r']], mage: [[p, '解除感染', 'g']],
     }[p.role] || [])]);

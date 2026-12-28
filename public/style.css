@@ -112,7 +112,7 @@ body.photo,.dlg.wood{--wood:#5a3a22;--cream:#fbf2df;--cream2:#f1dfbd;--lamp:#e0a
 .lines{scrollbar-color:#55656d transparent;scrollbar-width:thin;flex:1;min-width:0;min-height:0;overflow-y:auto;background:var(--deep);border-radius:10px;padding:8px;font-size:14px;overflow-wrap:anywhere}
 .lines div{margin:4px 0}.lines .round{font:700 15px/normal var(--serif);color:var(--gold);margin-top:8px}
 .lines .turn{border-top:1px dashed var(--line);font-weight:700;padding-top:4px}
-.lines b{color:#a78bfa}.lines .hit,.lines .dead{color:#fda4af}.lines .zombie{color:#bef264;font-weight:700}.lines .good{color:#86efac;font-weight:600}.lines .use{color:#ff9a3d;font-weight:600}
+.lines b{color:#a78bfa}.lines .hit,.lines .dead{color:#fda4af}.lines .zombie{color:#bef264;font-weight:700}.lines .good{color:#86efac;font-weight:600}.lines .use,.lines .skill{color:#ff9a3d}.lines .skill{font-weight:600}
 .lines .found{color:#fde68a;background:rgba(252,211,77,.18);border-radius:6px;padding:2px 6px}
 .lines .private{color:#f5d0fe;background:rgba(168,85,247,.12);border-radius:6px;padding:2px 6px}.lines .sys{color:var(--muted);font-size:12.5px;text-align:center;margin:8px 0}
 .say{display:flex;gap:6px;margin-top:8px}.say input{flex:1;min-width:0;height:43px}
@@ -223,7 +223,8 @@ svg .glow{pointer-events:none}svg .glow.cur circle{animation:pulse 1.4s ease-in-
 .dlg h2{font-size:17.5px}.dlg h3{font-size:15px}.dlg.result h2{color:#fff3c4;font-size:30px;font-weight:800;text-align:center}
 .cards{display:flex;gap:8px;flex-wrap:wrap}
 .cards img{width:132px;border:1px solid var(--ink);border-radius:8px;display:block}
-.cards.big img{width:min(230px,38vw)}
+/* 大張的牌：2 張一定左右並排，手機放不下就一起縮小 */
+.cards.big{flex-wrap:nowrap;align-items:flex-start}.cards.big img{flex:0 1 230px;width:0;min-width:0}
 .choice{display:flex;gap:8px;flex-wrap:wrap}
 .choice button.sel:not(.cardb){background:linear-gradient(180deg,#fcd34d,#e8b23a);border-color:#fbbf24;color:#222}
 /* 建立、加入房間等單一欄位的彈窗：間距照狼人殺 */
