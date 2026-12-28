@@ -169,11 +169,12 @@ class Room {
   }
   // 真人問「有什麼可以跟我換」「在哪裡交易」「你能來找我嗎」：電腦玩家過一下就回答，不必等輪到自己
   hearAsk(m, text) {
-    const g = this.game, bots = this.members.filter(x => x.bot && x.id !== m.id), all = g.view(m.id).players, q = g.byId(m.id).out ? null : bot.asked(text, all.filter(p => !p.out && bots.some(b => b.id === p.id)), all.find(p => p.id === m.id));
+    const g = this.game, bots = this.members.filter(x => x.bot && x.id !== m.id), all = g.view(m.id).players, q = g.byId(m.id).out ? null : bot.asked(text, all.filter(p => !p.out && bots.some(b => b.id === p.id)), all.find(p => p.id === m.id), all);
     if (!q) return;
     // 叫的是真人（「小明你在哪裡」），電腦不搶著回答
     const named = x => text.includes(x.name.replace(/\(AI\)$/, ''));
-    if (['offer', 'where', 'come', 'go', 'eta', 'clear', 'rally', 'map', 'swap', 'card', 'drop'].includes(q.kind) && !q.who.some(named) && this.members.some(x => !x.bot && !x.spec && x.id !== m.id && named(x))) return;
+    if (['offer', 'where', 'come', 'go', 'eta', 'goal', 'clear', 'rally', 'map', 'swap', 'card', 'drop'].includes(q.kind) && !q.who.some(named) && this.members.some(x => !x.bot && !x.spec && x.id !== m.id && named(x))) return;
+    if (q.kind === 'drop' && !q.who.some(named)) return this.calloff(m.id, q.place.cards);
     if (q.kind === 'report') g.report(m.id, q.place.cells);
     // 找病毒血清、找人幫忙：各自看自己的手牌決定，能幫的人回答（最多 2 位）；都沒有就 1 位說沒有
     if (q.all) { const a = q.who.map(p => [p, bot.reply(g.view(p.id), m.id, q.kind, q.place)]).filter(x => x[1]), yes = a.filter(x => x[1].yes).sort((x, y) => y[1].yes - x[1].yes); // 有血清的先說，再來是有急救箱的
@@ -189,6 +190,26 @@ class Room {
     if (!t) return;
     if (t.want) g.speak(id, { ...t, turn: old ? old.turn : -1 });
     this.say(m.name, t.text); this.push();
+  }
+  // 電腦換到缺的東西，馬上說不缺了；正要拿來給他的電腦取消碰面，也說一聲
+  tickSettled(now) {
+    const g = this.game;
+    if (g.pending || now - (this.botAt || 0) < BOT_MS) return;
+    for (const p of g.players) {
+      const old = g.asks[p.id], m = old && !p.out && old.want.some(k => p.hand.some(c => c.k === k)) && this.members.find(x => x.id === p.id), t = m && m.bot && bot.settled(g.view(p.id));
+      if (!t) continue;
+      this.botAt = now; g.speak(p.id, { ...t, turn: old.turn }); this.say(m.name, t.text); this.calloff(p.id, t.ks); return this.push();
+    }
+  }
+  // 約定馬上取消，才不會又往那裡走；話過一下再說
+  calloff(by, ks) {
+    const g = this.game;
+    for (const x of this.members) {
+      const t = x.bot && x.id !== by && !g.byId(x.id).out && bot.calloff(g.view(x.id), by, ks), old = g.asks[x.id];
+      if (!t) continue;
+      if (t.want) g.speak(x.id, { ...t, turn: old ? old.turn : -1 });
+      if (t.text) this.replies.push({ id: x.id, by, kind: 'drop', t: { text: t.text } }); this.replyAt = Date.now() + BOT_MS;
+    }
   }
   // 剛被感染的電腦玩家馬上求救，不等輪到自己
   tickCry(now) {
@@ -221,7 +242,7 @@ class Room {
     // 沒有任何真人在線：整局暫停（電腦也不動），有人回來再繼續
     if (!this.members.some(m => m.sock)) { this.idleAt = this.idleAt || now; return; }
     if (this.idleAt) { if (this.deadline) this.deadline += now - this.idleAt; this.idleAt = 0; this.push(); }
-    this.tickReply(now); this.tickCry(now);
+    this.tickReply(now); this.tickSettled(now); this.tickCry(now);
     const autos = this.members.filter(m => !m.bot && this.auto(m)).map(m => m.id).join();
     if (autos !== this.autos) { this.autos = autos; this.push(); }
     if (g.pending && g.pending.pids) return this.tickTrade(now);

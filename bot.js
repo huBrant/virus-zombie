@@ -128,7 +128,7 @@ function guess(v) {
 // 交易的好處減掉風險。好處：拿到自己缺的、幫隊友湊齊；風險：對方可能是喪屍，會放病毒，或把任務物品藏起來
 function danger(v, risk) { return viruses(v) > 0 && v.round >= 3 ? risk * Math.min(0.35, 0.15 * viruses(v)) * (v.me.hand.some(c => c.k === 'antidote') ? 1 : 6) : 0; }
 function gain(v, x, risk) {
-  const guns = x.get.filter(k => isArm(k) || (k === 'medkit' && !need(v))).length, gifts = x.give.filter(c => isArm(c.k) || isGear(c.k)).length; // 武器、道具和補血沒有任務物品那麼要緊
+  const guns = x.get.filter(k => isArm(k) || isGear(k) || (k === 'medkit' && !need(v))).length, gifts = x.give.filter(c => isArm(c.k) || isGear(c.k)).length; // 武器、道具和補血沒有任務物品那麼要緊
   return (x.give.some(c => c.k === 'antidote') ? 2 : x.give.some(c => c.k === 'medkit') ? 1 : 0) + (x.get.length - guns) * 3 + guns + (x.give.length - gifts) * (1.5 - 3 * risk) + gifts * (1 - 2.5 * risk) + (x.yield.length ? 1.5 - 5 * risk : 0) - danger(v, risk);
 }
 // 任務 12 只有 1 張病毒血清：留著自己逃，還是送給求救的人比較划算？回傳值得送的那個人，沒有就 null
@@ -149,7 +149,8 @@ function part(v) {
 function match(v, o, p = plan(v)) {
   const a = o.ask, none = { get: [], give: [], yield: [] };
   if (!a || bad(v)) return none;
-  const get = [...a.have.filter(k => p.want.includes(k)), ...a.have.filter(k => fits(p.arm, k)).slice(0, 1)], give = [...p.spare.filter(c => a.want.includes(c.k) && !isGear(c.k)), ...p.spare.filter(c => a.want.includes(c.k) && isGear(c.k)).slice(0, 1), ...p.spare.filter(c => fits(a.arm, c.k)).slice(0, 1), ...(a.want.includes('antidote') && part(v) === o.id ? v.me.hand.filter(c => c.k === 'antidote') : [])], mine = p.hold.filter(k => a.want.includes(k));
+  const vow = self(v).ask && self(v).ask.deal, nice = vow && vow.id === o.id && vow.get ? vow.get.filter(k => !p.want.includes(k) && !v.me.hand.some(c => c.k === k)) : []; // 說好要跟他換的道具
+  const get = [...a.have.filter(k => p.want.includes(k) || nice.includes(k)), ...a.have.filter(k => fits(p.arm, k)).slice(0, 1)], give = [...p.spare.filter(c => a.want.includes(c.k) && !isGear(c.k)), ...p.spare.filter(c => a.want.includes(c.k) && isGear(c.k)).slice(0, 1), ...p.spare.filter(c => fits(a.arm, c.k)).slice(0, 1), ...(a.want.includes('antidote') && part(v) === o.id ? v.me.hand.filter(c => c.k === 'antidote') : [])], mine = p.hold.filter(k => a.want.includes(k));
   const all = mine.length && (a.want.every(k => mine.includes(k) || k === 'medkit') || a.want.every(k => MAP_SPOTS[k]));
   const stuck = v.round >= 4 && a.hold.some(k => p.want.includes(k)) && !inRooms(v, p.want.filter(isTask).flatMap(homeOf)).length;
   return { get, give, yield: !get.length && !give.length && all && stuck ? mine.map(k => v.me.hand.find(c => c.k === k)) : [] };
@@ -192,6 +193,60 @@ function accuse(v, old) {
     }
   }
   return [claims, words, heard];
+}
+// ---------- 回答「誰是人類」「你覺得誰是喪屍」「小楓是人類嗎」 ----------
+// 對某個人的看法：{ text 要說的話, rank 有多值得說（自己查過 3、懷疑他 2、大家都看得到的 0）, as 要記成自己說過的話 }。by 是問的人；G 是 minds 算出來的
+function judge(v, o, by, G) {
+  const n = o.id === by ? '你' : call(o), it = o.id === by ? '你' : '他', id = o.id, z = bad(v), mine = (v.claims[v.me.id] || {})[id], r = v.proof[id], used = r && `第 ${r} 輪用過${v.deed[id] || '牌或能力'}`;
+  if (id === v.me.id) return { text: o.revealed ? '我就是喪屍' : `我是人類${used ? `，${used}` : ''}`, rank: 3 };
+  if (o.revealed) return { text: `${n}已經現身，是喪屍`, rank: 0 };
+  if (o.out) return { text: `${n}已經${o.escaped ? '逃出，是人類' : '出局了'}`, rank: 0 };
+  const late = x => viruses(v) > 0 && v.round - x >= 2, was = x => (late(x) ? '那時是人類' : '是人類'), saw = v.me.checks.includes(id), k = [...v.me.peeks].reverse().find(x => x.id === id);
+  const evil = v.players.filter(p => p.id !== v.me.id && p.id !== id && !p.revealed && v.claims[p.id] && v.claims[p.id][id] && v.claims[p.id][id].as === 'zombie').map(p => (p.id === by ? '你' : call(p)))[0];
+  const hint = balks(v, id) ? `，請${it}離開出口都不讓` : evil ? `，${evil}說過${it}是喪屍` : !r ? `，${it}還沒有用過牌或能力` : '';
+  const proven = { text: `${n}${used}，${was(r)}${G[id] >= 0.5 ? '，但後來可能變成喪屍了' : ''}`, rank: G[id] >= 0.5 ? 2 : 0 };
+  if (!z) {
+    if (v.me.know[id]) return { text: k && k.zombie ? `我看過${n}的身分，是喪屍` : `${n}想把病毒傳給我，是喪屍`, rank: 3, as: 'zombie' };
+    if (r && !(k && k.round > r)) return proven;
+    if (k) return { text: `我第 ${k.round} 輪看過${n}的身分，${was(k.round)}`, rank: 3, as: G[id] < 0.5 ? 'human' : null };
+  } else { // 躲著的喪屍：看得出來的照實說，說過的不改口，替隊友說話
+    if (r && (!late(r) || !mine)) return proven;
+    if (G[id] <= 0.1) return { text: saw ? `我看過${n}的身分，是人類` : `我覺得${n}是人類`, rank: 2, as: 'human' };
+    if (saw && G[id] >= 0.7) return { text: `我看過${n}的身分，是喪屍`, rank: 3, as: 'zombie' };
+  }
+  if (G[id] >= 0.7) return { text: `我猜${n}是喪屍${hint}`, rank: 2, as: 'zombie' };
+  if (G[id] >= 0.5) return { text: `${n}很可疑${hint}`, rank: 2 };
+  if (G[id] < 0.1) return { text: `${n}應該是人類`, rank: 0 };
+  return { text: `我還不確定${n}是不是人類${hint}`, rank: 0 };
+}
+// 對每個人的懷疑。人類照推理；躲著的喪屍照說過的話，替隊友說話，有時挑 1 個還沒證明是人類的人來懷疑
+function minds(v, by, only) {
+  if (!bad(v)) return guess(v);
+  const mine = v.claims[v.me.id] || {}, G = {}, men = v.players.filter(p => p.id !== v.me.id && !p.out && !p.revealed);
+  for (const p of men) G[p.id] = p.id in v.proof && !(viruses(v) > 0 && mine[p.id]) ? 0 : mine[p.id] ? (mine[p.id].as === 'zombie' ? 0.8 : 0.1) : v.me.know[p.id] || v.me.checks.includes(p.id) ? 0.1 : 0.35;
+  const free = men.filter(p => G[p.id] === 0.35 && (only ? only.includes(p.id) : p.id !== by));
+  if (free.length && !men.some(p => G[p.id] >= 0.7) && Math.random() < 0.5) G[pick(free).id] = 0.8;
+  return G;
+}
+function opinion(v, by, q) {
+  const P = id => v.players.find(p => p.id === id), ids = q.you ? [v.me.id] : q.ids, G = minds(v, by, ids), out = [], mine = v.claims[v.me.id] || {}, said = [];
+  const say = (o, x = judge(v, o, by, G)) => { out.push(x.text); said.push({ id: o.id, ...x }); };
+  const rest = v.players.filter(p => p.id !== v.me.id && !p.out && !p.revealed), name = p => (p.id === by ? '你' : call(p));
+  const sure = p => p.id in v.proof || (!bad(v) && v.me.peeks.some(k => k.id === p.id && !k.zombie)), top = [...rest].sort((a, b) => G[b.id] - G[a.id]).filter(p => G[p.id] >= 0.5);
+  const tie = top.filter(p => G[p.id] < 0.7 && G[top[0].id] - G[p.id] < 0.03 && !v.me.know[p.id]).slice(0, 3); // 一樣可疑的人
+  if (ids) for (const id of ids.slice(0, 3)) say(P(id));
+  else if (q.as === 'human') {
+    const good = rest.filter(p => G[p.id] < 0.2 && (sure(p) || (bad(v) && G[p.id] <= 0.1))).sort((a, b) => (a.id === by) - (b.id === by) || G[a.id] - G[b.id]);
+    for (const p of good.filter((p, i) => p.id !== by || !i).slice(0, 2)) say(p);
+    if (!good.length) out.push(rest.length && rest.every(p => G[p.id] < 0.1) ? '還沒現身的人應該都是人類' : '我還不確定誰是人類');
+    if (top[0]) { const x = judge(v, top[0], by, G); if (x.rank === 3) say(top[0], x); else { out.push(`我比較懷疑${tie.length > 1 ? tie.map(name).join('、') : name(top[0])}`); said.push({ id: top[0].id, ...x }); } }
+  } else {
+    const shownUp = shown(v).filter(p => p.id !== v.me.id), pool = rest.filter(p => !sure(p) && G[p.id] > 0.1);
+    if (shownUp.length) out.push(`${shownUp.map(call).join('、')}已經現身`);
+    if (tie.length > 1) { out.push(`${tie.map(name).join('、')}都很可疑${tie.every(p => !(p.id in v.proof)) ? '，都還沒有用過牌或能力' : ''}`); said.push({ id: tie[0].id, rank: 2 }); } else for (const p of top.slice(0, 2)) say(p);
+    if (!top.length) out.push(!pool.length ? '其他人應該都是人類' : pool.length > 3 ? '其他人我還看不出來' : `還沒證明自己是人類的有${pool.map(name).join('、')}`);
+  }
+  return [out.join('；'), { claims: said.filter(x => x.as && !(mine[x.id] && mine[x.id].as === x.as && !mine[x.id].half)).map(({ id, as }) => ({ id, as })), yes: Math.max(0, ...said.map(x => x.rank)) }];
 }
 // ---------- 通報哪裡有喪屍、一起打喪屍 ----------
 const shown = v => v.players.filter(p => p.revealed && !p.out);
@@ -251,6 +306,13 @@ function tag(v, o) {
   if (v.round + Math.max(0, n - 1) > r.by + STAY) return ['我離太遠了，趕不上'];
   return [`我跟你去${place(r.at)}，${n ? `大約 ${n} 回合到` : '我就在附近等你'}`, true];
 }
+// 回答「你要去停機坪嗎」「你要去哪個出口」：at 是對方說的出口
+function goalOf(v, at) {
+  const own = rally(v), L = leader(v), to = own ? own.at : L && self(v).ask && self(v).ask.join === L.id ? L.ask.rally.at : null;
+  if (!to) return at ? `我還沒有要去${place(at)}` : '我還沒有要去出口';
+  const text = own ? `我要去${place(to)}逃出` : `我要跟${call(L)}去${place(to)}`;
+  return !at ? text : at === to ? `對，${text}` : `不是，${text}`;
+}
 // 站在出口上了，停下來等人划不划算。好處：多帶 1 個人多 2 分，人類隊也更容易獲勝（他越可疑就越不值得）；壞處：喪屍可能追上來、別人先逃出名次就往後
 // 答應要來的人多半會來；還沒回答的真人，剛號召的那一輪值得等一下；沒答應的電腦多半不會來。有人請他讓開、感染了、快死了，或已經沒有其他活著的人類就不等
 function waits(v) {
@@ -264,6 +326,17 @@ function waits(v) {
   const near = Math.min(99, ...chasers(v, me, 18).map(j => j[2])), safe = (near <= 8 ? 0.7 : near <= 12 ? 0.9 : 0.97) ** (me.hp <= 4 ? 2 : 1); // 再等 1 輪還逃得掉的機會
   const left = Math.min(13, r.by + STAY) - v.round; // 還能等幾輪
   return [1, 2].some(t => t <= left && safe ** t * (now - 0.15 * t + others.filter(o => !here.includes(o.id) && steps(D, o.pos) <= 6 * t).reduce((s, o) => s + come(o) * worth(o), 0)) > now);
+}
+// 號召過大家，卻決定不等、自己先逃出：回傳要說的話，原因照 waits 不等的理由。要帶人一起走、還要等，或還沒要逃出就回傳 ''
+function farewell(v) {
+  const me = self(v), r = me.ask && me.ask.rally;
+  if (!r || r.bye === v.turnNo || bad(v) || !v.me.legal.mission) return '';
+  const a = decide(v);
+  if (!a || a.type !== 'mission' || a.invite) return '';
+  const G = guess(v), D = walk(r.at === 'lab' ? [me.pos] : meet(v, me), v.roped, v.traps), z = chasers(v, me, 12).sort((x, y) => x[2] - y[2])[0], c = me.ask.clear && v.turnNo <= me.ask.clear.turn + v.players.length * 2 && v.players.find(p => p.id === me.ask.clear.id && !p.out);
+  const come = mates(v).filter(o => o.ask && o.ask.join === me.id), odd = come.find(o => G[o.id] >= 0.3), far = come.find(o => steps(D, o.pos) > 6);
+  const why = z ? `喪屍${call(z[0])}${z[2] <= 6 ? '快追上來了' : '就在附近'}` : me.poison ? '我被感染了，不能再等' : me.hp < 4 ? `我只剩 ${me.hp} 滴血` : c ? `${call(c)}在等我讓出出口` : v.round >= 13 ? `已經第 ${v.round} 輪，時間不多了` : odd ? `我不確定${call(odd)}是不是人類` : v.round >= r.by + STAY ? '我已經等很久了' : far ? `${call(far)}離我還很遠` : come.length ? '再等下去太危險' : v.turnNo - r.since < v.players.filter(p => !p.out).length ? (mates(v).every(o => steps(D, o.pos) > 12) ? '大家離我都還很遠' : '現在不走可能就沒機會了') : '沒有人說要跟我走'; // since 號召的那個回合：還沒輪完 1 輪，大家來不及回答
+  return `${why}，我只能先逃走了，抱歉`;
 }
 // ---------- 出口被佔住：請對方讓開，被請的人也真的走開 ----------
 const exitAt = c => Object.keys(M.exits).find(k => M.exits[k].cells.includes(c)) || null;
@@ -313,13 +386,17 @@ function nudge(v) {
 function talk(v) {
   const me = v.players.find(p => p.id === v.me.id), old = me.ask;
   if (!v.me.legal || me.revealed || alone(v)) return null; // 只剩自己：不提醒喪屍在哪、不號召、不求救，也不說要換什麼
-  const go = rally(v), was = old && old.rally, fresh = go && !(was && was.at === go.at), mid = v.me.moved || v.me.acted || (old && old.turn === v.turnNo);
+  const to0 = rally(v), was = old && old.rally, fresh = to0 && !(was && was.at === to0.at), go = fresh ? { ...to0, since: v.turnNo } : to0, mid = v.me.moved || v.me.acted || (old && old.turn === v.turnNo);
   // 站在出口上決定再等 1 輪：說一聲，1 個回合說 1 次（走到出口的那個回合也會說）
-  const hang = go && go.at !== 'lab' && v.me.legal.mission && !(was && was.wait === v.turnNo) && waits({ ...v, players: v.players.map(p => (p.id === me.id ? { ...p, ask: { ...(old || {}), rally: go } } : p)) });
+  const after = go && { ...v, players: v.players.map(p => (p.id === me.id ? { ...p, ask: { ...(old || {}), rally: go } } : p)) };
+  const hang = go && go.at !== 'lab' && v.me.legal.mission && !(was && was.wait === v.turnNo) && waits(after);
   const wait = `我在${go && go.at !== 'lab' ? place(go.at) : ''}再等 1 輪，要一起逃出的人快過來`, goes = hang ? { ...go, wait: v.turnNo } : go;
-  if (mid && !fresh) return hang ? { want: old.want, hold: old.hold, have: old.have, to: old.to, heard: old.heard, join: old.join, rally: goes, text: wait } : null;
+  const sorry = go && !hang ? farewell(after) : '', bye = sorry && fresh ? `我的任務完成了，但${sorry}` : sorry; // 剛完成就要馬上走：不號召，直接道歉
+  const same0 = { want: [], hold: [], have: [], to: null, heard: 0, join: null, ...(old && { want: old.want, hold: old.hold, have: old.have, to: old.to, heard: old.heard, join: old.join }) };
+  if (mid && (!fresh || bye)) return hang ? { ...same0, rally: goes, text: wait } : bye ? { ...same0, rally: { ...go, bye: v.turnNo }, text: bye } : null;
+  if (bye) { const [claims, words, heard] = accuse(v, old); return { ...same0, heard, claims, rally: { ...go, bye: v.turnNo }, text: [...words, bye].join('。') }; } // 逃出前把知道的喪屍說出來，再道歉
   const shout = !fresh ? '' : go.at === 'lab' ? `我在實驗室再停留 ${MISSIONS[12].stay - v.me.lab} 回合就能逃出，要一起走的人來找我` : v.round < 5 ? `我的任務完成了！大家到${place(go.at)}集合，第 5 輪起一起逃出` : `我的任務完成了！大家跟我去${place(go.at)}，一起逃出`;
-  if (mid) return { want: [], hold: [], have: old ? old.have : [], to: old ? old.to : null, heard: old ? old.heard : 0, rally: go, text: shout };
+  if (mid) return { want: [], hold: [], have: old ? old.have : [], to: old ? old.to : null, heard: old ? old.heard : 0, rally: goes, text: hang ? `${shout}。${wait}` : shout };
   const p = plan(v), want = p.want, hold = want.length ? p.hold : [], have = bad(v) ? [] : uniq(p.spare.map(c => c.k)), d = partners(v)[0], to = d && !(old && old.to === d.id) ? d : null;
   const beg = p.arm && !(old && old.arm === p.arm) && (p.arm === 'gun' ? '我需要槍，誰有多的可以給我' : '我沒有武器，誰有多的可以給我'); // 說過就不重複
   const plain = a => a.filter(k => !isArm(k) && !isGear(k) && k !== 'medkit').sort().join(), same = old ? ['want', 'hold', 'have'].every(k => plain(old[k]) === plain({ want, hold, have }[k])) : !want.length && !have.length;
@@ -361,6 +438,8 @@ function talk(v) {
 }
 // 真人問電腦的話。offer「你有什麼東西可以跟我換」、where「我們要在哪裡交易」、come「你能來找我嗎」、go「我去找你嗎」、serum「我被感染了」「誰有病毒血清」
 // swap「我有多的鐵鎚，你要用什麼跟我換」、card「我想要身分查驗」「有人有多的功能卡嗎」、drop「我不用繩索了」（這 3 種的 place 是 { cards 說到的牌 }）
+// who「誰是人類」「你覺得誰是喪屍」「小楓是人類嗎」（place 是 { as, ids, you }）
+// goal「你要去停機坪嗎」「你要去哪個出口」（place 是出口）；「你要來停機坪嗎」是 rally，「你要來廚房嗎」是 come
 // heal「我需要急救箱」「我受傷了」、arm「我需要武器」「我想要槍」、eta「你在哪裡」「你快到了嗎」、scan「哪裡有喪屍」、report「2樓有喪屍」、fight「誰能幫忙打喪屍」、aid「誰可以來救我」、rally「要去停機坪的一起來」、off 取消號召、clear「不要擋住出口」「你擋住我了」
 // 回傳 { kind, who 要回答的電腦 }，沒在問就回傳 null。有叫名字就那幾位；沒有的話，offer 最多 2 位、有東西可以換的先說；serum、fight、aid、arm、heal 是所有人（幫得上的人先答）；report 是離那裡最近的；其他是剛和他說過話的那一位，都沒說過就最近的
 // 「僵屍」「殭屍」「活屍」都當作喪屍
@@ -408,45 +487,82 @@ function rallyIn(text) {
   const at = exitIn(cs.join('，'), ESCAPE.test(text)) || (ESCAPE.test(text) ? exitIn(text) : null);
   return at || ESCAPE.test(text) ? { at } : null;
 }
+// 邀對方過來：「你要來停機坪嗎」「要不要來廚房」「來車庫吧」。回傳 { at }，說的地方不是出口時 at 是 null；不是在邀就回傳 null
+const SPOTS = GATES.map(x => x[1]), HERE = /(?<![看本原後未將過])來(?!過|了|的|自)(到|去)?(這裡|這邊|我們?這)?的?＠/;
+const NOHERE = new RegExp(`我(?!們?這)|[他她]|${Z}|交易|換|找|拿|撿|打|殺|剛|已經|上次|(?<![要能會想可願])不|別|說|聽|沒|有人來|有(?!人).{0,4}[嗎嘛]?$|了$`);
+function hereIn(text) {
+  for (const c of flat(text).split(/[，。！,.!；;？?\s]+/)) {
+    const t = [...LEVELS, ...SPOTS, ...ROOMS].reduce((s, x) => s.replace(x, '＠'), c).replace(/＠(的?＠)+/g, '＠');
+    if (HERE.test(t) && !NOHERE.test(t)) return { at: (/實驗室/.test(c) ? ['lab'] : GATES.find(x => x[1].test(c)) || [null])[0] };
+  }
+  return null;
+}
+const COMEQ = /(要|會|能|可以|想|願意)(一起)?(過)?來[嗎嘛]|(要不要|能不能|會不會|想不想|可不可以|願不願意)(一起)?(過)?來[呢啊]?\s*[?？]?$/; // 「你要來嗎」：沒說去哪
+// 問對方要去哪裡：「你要去停機坪嗎」「你要去哪個出口」。回傳 { at }，沒說是哪個出口時 at 是 null
+const GOALQ = /(要|會|想|打算|準備)(不要|不會|不想)?去/, NOGOAL = new RegExp(`我|[他她]|誰|有人|大家|${Z}|交易|換|碰面|見面|會合|找|拿|撿|打|殺|救|(?<![要會想])不|別(?!墅)|說|沒`);
+function goalIn(text) {
+  for (const c of flat(text).split(/[，。！,.!；;\s]+|(?<=[？?])/)) {
+    if (!GOALQ.test(c) || NOGOAL.test(c)) continue;
+    if (/去(哪|什麼地方|甚麼地方)/.test(c)) return { at: null };
+    const at = exitIn(c, false);
+    if (at && /[嗎嘛?？]|要不要|會不會|想不想/.test(c)) return { at };
+  }
+  return null;
+}
 const FIRM = /大家|各位|你們|所有人|誰|有人|(要|想|能).{0,12}的|跟我|跟著我|集合|完成|好了/; // 別人也在號召時，只說「一起去停機坪」是要跟他，不是自己號召
 const OFF = /(別|不用|不要)(再)?(來|去|過來|等|跟)|取消|(不能|沒辦法|不行|無法).{0,3}(逃|走|去)|逃不(了|掉)/;
 // 這句話對號召的影響：{ kind: go 去某個出口、where 沒說去哪、off 取消, at }；old 是他之前說過的，others 有沒有別人在號召
 function callIn(text, old, others) {
   const was = old && old.called && old.called.kind === 'where', c = rallyIn(text);
+  const h = c ? null : hereIn(text);
+  if (h && h.at) return { kind: 'go', at: h.at };
   if (c && (!others || FIRM.test(text))) return { kind: c.at ? 'go' : 'where', at: c.at };
   if (was && exitIn(text) && !flat(text).replace(/停機坪|屋頂|頂樓|管道間|大門|玄關|車庫|下水道|閣樓|酒窖|實驗室|[B負地下別墅\d一二三 ]+[樓F]/g, '').replace(/出口|密道|那邊|那裡|集合|[我要去到在是的吧啊喔哦呀。！!，, ]/g, '')) return { kind: 'go', at: exitIn(text) }; // 回答「你要去哪個出口」
   return old && (old.rally || was) && OFF.test(text) && !/嗎|[?？]/.test(text) ? { kind: 'off' } : null;
 }
 const gearIn = (t, ps) => { const r = hear(t, null, ps); return r ? r.want.filter(isGear) : []; };
 const bidIn = (t, ps) => { const r = SWAP.test(t) && hear(t, null, ps); return r ? r.have : []; }; // 要拿來換的牌
-const dropIn = (t, ps) => { const ks = /不(用|要|缺|需要|必)/.test(t) && !/[嗎嘛?？]/.test(t) ? cardsIn(t) : [], r = ks.length && hear(t, { want: ks, hold: [], have: [] }, ps); return r ? ks.filter(k => !r.want.includes(k) && !r.have.includes(k)) : []; }; // 說不用了的牌
-function asked(text, players, me) { // players 是還在場上的電腦，me 是說話的人
+// 說有牌可以給人：「我有多的運動鞋」「誰要情報交流」「用運動鞋換手套」。只說「我有運動鞋」不算
+const SPARE = new RegExp(`多|[2-9兩二三]\\s*張|用不到|給你|(可以|能)(給|換)|換|(誰|有人|你們?|大家).{0,3}(要|缺|需要)|(要|缺|需要)的(人)?.{0,4}(說|來|找|跟)`);
+const offerIn = (t, ps) => { const r = SPARE.test(t) && !/了[。！!]*$/.test(t) && hear(t, null, ps); return r ? r.have : []; };
+const dropIn = (s, ps) => { const t = s.replace(/用[^，,換]*換到/, '換到'), got = /[拿找換撿抽]到|有.{1,8}了[。！!]*$/.test(t) && !/多|沒|想|就|還/.test(t), ks = (got || /不(用|要|缺|需要|必)/.test(t)) && !/[嗎嘛?？]/.test(t) ? cardsIn(t) : [], r = ks.length && hear(t, { want: ks, hold: [], have: [] }, ps); return r ? ks.filter(k => !r.want.includes(k) && (got || !r.have.includes(k))) : []; }; // 說不用了，或已經拿到了的牌
+function asked(text, players, me, all = players) { // players 是還在場上的電腦，me 是說話的人，all 是所有玩家
   if (wantClear(text)) return blockers(text, players, me);
-  const heard = me.ask ? (me.ask.called && me.ask.called.text === text ? { kind: me.ask.called.kind, at: me.ask.rally && me.ask.rally.at } : null) : callIn(text, null, false);
+  let heard = me.ask ? (me.ask.called && me.ask.called.text === text ? { kind: me.ask.called.kind, at: me.ask.rally && me.ask.rally.at } : null) : callIn(text, null, false);
+  const goal = heard ? null : goalIn(text), mine = me.ask && me.ask.rally;
+  if (!heard && mine && (COMEQ.test(text) || (goal && goal.at === mine.at)) && !/我(?!這)|[他她]/.test(text)) heard = { kind: 'go', at: mine.at }; // 他正在號召大家去出口，再問一次「你要來嗎」
   if (heard && heard.kind !== 'map') {
     const at = p => text.indexOf(nick(p)), named = players.filter(p => at(p) >= 0), D = walk([me.pos], []), free = players.filter(p => !p.revealed).sort((a, b) => steps(D, a.pos) - steps(D, b.pos));
     if (heard.kind === 'off') return { kind: 'off', all: true, who: free.filter(p => p.ask && p.ask.join === me.id) };
     if (named.length || heard.kind === 'where') return { kind: 'rally', place: heard.at, who: named.length ? named : free.slice(0, 1) };
     return { kind: 'rally', place: heard.at, all: true, who: free };
   }
-  const at0 = placeIn(text), said = at0 ? bare(text) : text, no = /不用|不要|別(?!墅)|[喪殭僵活][屍尸]|誰|他|她|了[。！!]*$/.test(text), kind = SERUM.test(text) || (/血清/.test(text) && begs(text, players) && !no) || (SICK.test(text) && !/[嗎嘛?？]/.test(text)) ? 'serum' : FIGHT.test(text) ? 'fight' : SAVE.test(text) ? (me.poison ? 'serum' : 'aid') : SCAN.test(text) ? 'scan' : at0 && SEEN.test(text) && !/(是|沒有?)[喪殭僵活][屍尸]/.test(text) ? (/[嗎嘛?？]/.test(text) ? 'scan' : 'report') : wantKit(text, players) ? 'heal' : wantArm(text, players) ? 'arm' : bidIn(text, players).length ? 'swap' : gearIn(text, players).length ? 'card' : WHERE.test(text) ? 'where' : (ETA.test(text) || (at0 && /你.{0,3}在/.test(text) && /[嗎嘛?？]/.test(text))) && !NOTETA.test(text) ? 'eta' : COME.test(said) && !no ? 'come' : GO.test(said) && !no ? 'go' : at0 && /交易|碰面|見面|會合|見[吧嗎!！?？]*$/.test(said) && !no && !/大家|沒/.test(text) ? 'where' : OFFER.test(text) && !cardsIn(text).length ? 'offer' : dropIn(text, players).length ? 'drop' : heard ? 'map' : ''; // map：他說有地圖殘頁，但沒說幾號
+  const at0 = placeIn(text), said = at0 ? bare(text) : text, no = /不用|不要|別(?!墅)|[喪殭僵活][屍尸]|誰|他|她|了[。！!]*$/.test(text), kind = SERUM.test(text) || (/血清/.test(text) && begs(text, players) && !no) || (SICK.test(text) && !/[嗎嘛?？]/.test(text)) ? 'serum' : FIGHT.test(text) ? 'fight' : SAVE.test(text) ? (me.poison ? 'serum' : 'aid') : SCAN.test(text) ? 'scan' : at0 && SEEN.test(text) && !/(是|沒有?)[喪殭僵活][屍尸]/.test(text) ? (/[嗎嘛?？]/.test(text) ? 'scan' : 'report') : wantKit(text, players) ? 'heal' : wantArm(text, players) ? 'arm' : bidIn(text, players).length ? 'swap' : gearIn(text, players).length ? 'card' : goal ? 'goal' : WHERE.test(text) ? 'where' : (ETA.test(text) || (at0 && /你.{0,3}在/.test(text) && /[嗎嘛?？]/.test(text))) && !NOTETA.test(text) ? 'eta' : (COME.test(said) && !no) || (at0 && hereIn(text)) || (COMEQ.test(text) && !/我(?!這)|[他她誰]|[喪殭僵活][屍尸]/.test(text)) ? 'come' : GO.test(said) && !no ? 'go' : at0 && /交易|碰面|見面|會合|見[吧嗎!！?？]*$/.test(said) && !no && !/大家|沒/.test(text) ? 'where' : OFFER.test(text) && !cardsIn(text).length ? 'offer' : dropIn(text, players).length ? 'drop' : heard ? 'map' : offerIn(text, players).length ? 'swap' : ''; // map：他說有地圖殘頁，但沒說幾號
+  const q = kind || !players.length ? null : identIn(text, all.filter(p => p.id !== me.id));
+  if (q) {
+    const to = players.filter(p => q.to.includes(p.id)), place = { as: q.as, you: q.you, ids: q.ids && q.ids.map(id => (id === 'me' ? me.id : id)) }, D = walk([me.pos], []), last = p => (p.ask && p.ask.chat && p.ask.chat.id === me.id ? p.ask.chat.no : 0);
+    if (q.to.length) return to.length ? { kind: 'who', place, who: to } : null; // 問的是真人，電腦不搶答
+    const hid = players.filter(p => !p.revealed).sort((a, b) => last(b) - last(a) || steps(D, a.pos) - steps(D, b.pos)), others = hid.filter(p => !place.ids || !place.ids.includes(p.id)), free = others.length ? others : hid;
+    if (!free.length) return null;
+    return q.you || (/你(?!們)/.test(text) && last(free[0])) ? { kind: 'who', place, who: free.slice(0, 1) } : { kind: 'who', place, all: true, who: free };
+  }
   if (!kind || !players.length) return null;
   const at = p => text.indexOf(nick(p)), named = players.filter(p => at(p) >= 0).sort((a, b) => at(a) - at(b));
-  const cards = kind === 'swap' ? bidIn(text, players) : kind === 'card' ? gearIn(text, players) : kind === 'drop' ? dropIn(text, players) : null;
-  if (cards) { // 沒叫名字：要換、要牌是問所有人（幫得上的先答）；說不用了，只有正要拿給他的那一位回答
-    const place = { cards, any: anyFunc(text) }, free = players.filter(p => !p.revealed);
+  const cards = kind === 'swap' ? [bidIn(text, players), offerIn(text, players)].find(a => a.length) : kind === 'card' ? gearIn(text, players) : kind === 'drop' ? dropIn(text, players) : null;
+  if (cards) { // 沒叫名字：要換、要牌是問所有人（幫得上的先答）；說不用了，正要拿給他的人都會回答
+    const w = armIn(text), place = { cards, any: anyFunc(text), want: kind === 'swap' ? hear(text, null, players).want : [], word: w && !/刀|手槍|狙擊|散彈|霰彈/.test(text) ? (/武器/.test(text) ? '武器' : '槍') : '' }, free = players.filter(p => !p.revealed);
     if (named.length) return { kind, place, who: named };
     if (kind !== 'drop') return { kind, place, all: true, who: free };
-    const who = free.filter(p => p.ask && [p.ask.meet, p.ask.deal].some(x => x && x.id === me.id)).slice(0, 1);
+    const who = free.filter(p => coming(p, me.id, cards));
     return who.length ? { kind, place, who } : null;
   }
-  if (named.length && kind !== 'report') return { kind, place: at0, who: named };
+  if (named.length && kind !== 'report') return { kind, place: kind === 'goal' ? goal.at : at0, who: named };
   if (kind !== 'offer') {
     if (kind === 'scan' || kind === 'report') { const D = walk(at0 ? [...at0.cells] : [me.pos], []); return { kind, place: at0, who: players.filter(p => !p.revealed && !(kind === 'report' && named.includes(p))).sort((a, b) => steps(D, a.pos) - steps(D, b.pos)).slice(0, 1) }; }
     if (['serum', 'fight', 'aid', 'arm', 'heal'].includes(kind)) return { kind, place: at0, all: true, who: players.filter(p => !p.revealed) };
     if (kind === 'map') { const D = walk([me.pos], []), need = p => (p.ask && p.ask.want.some(k => MAP_SPOTS[k]) ? 0 : 1); return { kind, who: players.filter(p => !p.revealed).sort((a, b) => need(a) - need(b) || steps(D, a.pos) - steps(D, b.pos)).slice(0, 1) }; } // 缺地圖殘頁的人先問，再來是最近的人
     const D = walk([me.pos], []), last = p => (p.ask && p.ask.chat && p.ask.chat.id === me.id ? p.ask.chat.no : 0);
-    return { kind, place: at0, who: players.filter(p => !p.revealed).sort((a, b) => last(b) - last(a) || steps(D, a.pos) - steps(D, b.pos)).slice(0, 1) };
+    return { kind, place: kind === 'goal' ? goal.at : at0, who: players.filter(p => !p.revealed).sort((a, b) => last(b) - last(a) || steps(D, a.pos) - steps(D, b.pos)).slice(0, 1) };
   }
   const n = p => (p.ask && !p.revealed ? p.ask.have.length * 2 + p.ask.want.length : 0);
   return { kind, who: players.filter(p => !p.revealed).map(p => [n(p), Math.random(), p]).sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, 2).map(x => x[2]) };
@@ -499,14 +615,16 @@ function near(v, o, p) {
 }
 const some = (v, k) => v.me.hand.some(c => c.k === k), dying = v => bad(v) && !v.me.zombie;
 // 「我有多的鐵鎚，你要用什麼跟我換」：缺這樣的人說要拿哪張牌換，交易時就真的先放那張（deal）
-function swap(v, o, p, ks) {
-  const lack = dying(v) ? [] : ks.filter(k => p.want.includes(k) || fits(p.arm, k)), x = match(v, o, p), arms = v.me.hand.filter(c => isArm(c.k)).length;
-  if (!lack.length) return [`我不缺${names(ks)}`];
+// 功能卡、道具和補給平常不會開口要，別人說有多的，自己又沒有，就想換。word：他只說「武器」，沒說是哪一種
+function swap(v, o, p, { cards: ks, want = [], word }) {
+  const must = k => p.want.includes(k) || fits(p.arm, k), lack = dying(v) ? [] : ks.filter(k => must(k) || ((isGear(k) || LIFE.includes(k)) && !some(v, k))), say = a => word || names(a), x = match(v, o, p), arms = v.me.hand.filter(c => isArm(c.k)).length;
+  if (!lack.length && !x.give.length) return [want.length ? `我沒有多的${names(want)}` : `我不缺${say(ks)}`];
   if (!v.me.zombie && guess(v)[o.id] >= 0.4) return ['我還不確定你是不是人類，先不換'];
-  const c = bad(v) ? null : [...x.give, ...x.yield][0] || p.spare.find(c => !lack.includes(c.k)), k = c ? c.k : JUNK.find(k => some(v, k) && !(isArm(k) && arms < 2) && k !== 'medkit' && loan(v, { k }));
-  if (!k) return [`我缺${names(lack)}，但沒有多的牌可以跟你換`, { yes: 1 }];
-  const [text, meet] = near(v, o, p);
-  return [`我缺${names(lack)}，可以用${names([k])}跟你換，${text}`, { ...meet, deal: { id: o.id, k }, yes: 2 }];
+  if (!lack.length) { const k = x.give[0].k, [text, meet] = near(v, o, p); return [`我不缺${say(ks)}，但我有多的${names([k])}可以給你，${text}`, { ...meet, deal: { id: o.id, k }, yes: 2 }]; }
+  const need = `我${lack.some(must) ? '缺' : '想要'}${say(lack)}`, c = bad(v) ? null : [...x.give, ...x.yield][0] || p.spare.find(c => !lack.includes(c.k)), k = c ? c.k : JUNK.find(k => some(v, k) && !(isArm(k) && arms < 2) && k !== 'medkit' && loan(v, { k }));
+  if (!k) return [`${need}，但沒有多的牌可以跟你換`, { yes: 1 }];
+  const [text, meet] = near(v, o, { ...p, want: uniq([...p.want, ...lack]) });
+  return [`${need}，可以用${names([k])}跟你換，${text}`, { ...meet, deal: { id: o.id, k, get: lack }, yes: 2 }];
 }
 // 「我想要身分查驗」「有人有多的功能卡嗎」。any：沒說是哪一張功能卡
 function share(v, o, p, { cards, any }) {
@@ -520,7 +638,26 @@ function share(v, o, p, { cards, any }) {
 // 「星野，我不用繩索了」：不用再拿給他；沒有別的可以換，就不去找他了
 function spareIt(v, o, p, ks) {
   const old = self(v).ask || {}, x = match(v, o, p), has = bad(v) ? [] : ks.filter(k => some(v, k)), stop = old.meet && old.meet.id === o.id && ![x.get, x.give, x.yield].some(a => a.length);
-  return [`好，${has.length ? `${names(has)}我先留著` : '我知道了'}${stop ? '，先不去找你了' : ''}`, { ...(stop && { meet: null }), ...(old.deal && old.deal.id === o.id && ks.includes(old.deal.k) && { deal: null }), yes: 1 }];
+  return [`好，${has.length ? `${names(has)}我先留著` : '我知道了'}${stop ? (old.meet.at === null ? '，先不去找你了' : '，先不用碰面了') : ''}`, { ...(stop && { meet: null }), ...(old.deal && old.deal.id === o.id && ks.includes(old.deal.k) && { deal: null }), yes: 1 }];
+}
+// 說過缺的任務物品到手了：剛換到的，或有人正要拿來時，馬上說不缺了，不等輪到自己。自己正要去找的人沒有別的可以換，也取消。沒有要說的就回傳 null
+function settled(v) {
+  const me = self(v), old = me.ask, p = old && !me.out && !me.revealed && !alone(v) ? plan(v) : null, ks = p ? old.want.filter(k => isTask(k) && some(v, k) && !p.want.includes(k)) : [];
+  if (!ks.length) return null;
+  const got = v.me.got && v.turnNo - v.me.got.turn < v.players.length ? v.me.got.ks : [], swapped = ks.some(k => got.includes(k));
+  if (!swapped && !v.players.some(o => o.id !== me.id && coming(o, me.id, ks, live(v)))) return null;
+  const lack = p.want.filter(isTask), o = old.meet && old.meet.turn >= live(v) && v.players.find(x => x.id === old.meet.id && !x.out), x = o && match(v, o, p), stop = o && ![x.get, x.give, x.yield].some(a => a.length);
+  return { ...old, chat: undefined, meet: stop ? null : undefined, fight: undefined, clear: undefined, deal: undefined, spot: null, called: null, want: p.want, hold: p.want.length ? p.hold : [], ks,
+    text: `我${swapped ? '換到' : '拿到'}${names(ks)}了，不缺了${lack.length ? `。我還缺${lack.length > 5 ? '任務物品，哪一種都可以' : names(lack, true)}` : ''}${stop ? `。${call(o)}，先不用碰面了` : ''}` };
+}
+// 這個人是不是正要拿 ks 裡的牌給 id：約好碰面、說好要換，或說過「等等拿給你」
+const live = v => v.turnNo - v.players.length * 2; // 約定只維持 2 輪，比這更早的不算
+const coming = (o, id, ks, from = -1e9) => !o.out && !o.revealed && !!o.ask && ([o.ask.meet, o.ask.deal].some(x => x && x.id === id && !(x.turn < from)) || (o.ask.to === id && ks.some(k => o.ask.have.includes(k))));
+// 別人說 ks 不缺了：正要拿給他的人說一聲，沒有別的可以換就取消碰面。跟自己無關就回傳 null
+function calloff(v, by, ks) {
+  if (!self(v).ask) return null;
+  const has = ks.some(k => some(v, k)), t = coming({ ...self(v), ask: has ? self(v).ask : { ...self(v).ask, to: null } }, by, ks, live(v)) ? reply(v, by, 'drop', { cards: ks }) : null;
+  return t && !has && v.me.got && v.me.got.turn === v.turnNo ? { ...t, text: '' } : t; // 剛把牌給他的人：約定取消，但不用再說
 }
 // 要不要去幫忙打喪屍。回傳 [要說的話, 要記住的事]；躲著的喪屍有時假裝要幫忙，其實是去找他
 function assist(v, o, kind, place) {
@@ -566,11 +703,17 @@ function reply(v, by, kind = 'offer', place = null) {
   const me = self(v), o = v.players.find(p => p.id === by), old = me.ask, n = `回覆${call(o)}`;
   if (me.out || o.out) return null;
   if (kind === 'come' && old && old.join === by && (leader(v) || {}).id === by) kind = 'eta'; // 已經要跟他去出口了
-  if (['scan', 'report', 'fight', 'aid', 'eta', 'clear'].includes(kind)) {
+  if (['scan', 'report', 'fight', 'aid', 'eta', 'goal', 'clear'].includes(kind)) {
     if (me.revealed) return { text: `${n}，我就是喪屍${kind === 'clear' ? '，不會讓開' : ''}` };
     if (kind !== 'scan' && !v.me.zombie && (o.revealed || v.me.know[by])) return { text: `${n}，你是喪屍，我不幫你` };
-    const [text, x = {}] = kind === 'clear' ? yieldTo(v, o, place) : kind === 'eta' ? [eta(v, o)] : kind === 'scan' || kind === 'report' ? scan(v, o, kind, place) : assist(v, o, kind, place);
+    const [text, x = {}] = kind === 'clear' ? yieldTo(v, o, place) : kind === 'eta' ? [eta(v, o)] : kind === 'goal' ? [goalOf(v, place)] : kind === 'scan' || kind === 'report' ? scan(v, o, kind, place) : assist(v, o, kind, place);
     return { ...(old || { want: [], hold: [], have: [] }), chat: by, meet: undefined, fight: undefined, clear: undefined, spot: null, ...x, yes: !!(x.fight || x.meet || x.clear), text: `${n}，${text}` };
+  }
+  if (kind === 'who') { // 問誰是人類、誰是喪屍
+    if (me.revealed) return { text: `${n}，我就是喪屍` };
+    if (!v.me.zombie && (o.revealed || v.me.know[by])) return { text: `${n}，你是喪屍，我不告訴你` };
+    const [text, x] = opinion(v, by, place);
+    return { ...(old || { want: [], hold: [], have: [] }), chat: by, meet: undefined, fight: undefined, clear: undefined, deal: undefined, spot: null, called: null, ...x, text: `${n}，${text}` };
   }
   if (kind === 'rally' || kind === 'off') {
     if (me.revealed) return { text: `${n}，我就是喪屍` };
@@ -585,7 +728,7 @@ function reply(v, by, kind = 'offer', place = null) {
   if (kind === 'map') return { ...(old || { want: [], hold: [], have: [] }), chat: by, meet: undefined, fight: undefined, clear: undefined, spot: null, called: null, text: `${n}，你的地圖殘頁是幾號？` };
   const p = plan(v), have = bad(v) ? [] : uniq(p.spare.map(c => c.k)), want = p.want, hold = want.length ? p.hold : [];
   if (['swap', 'card', 'drop'].includes(kind)) {
-    const [text, x = {}] = kind === 'swap' ? swap(v, o, p, place.cards) : kind === 'card' ? share(v, o, p, place) : spareIt(v, o, p, place.cards);
+    const [text, x = {}] = kind === 'swap' ? swap(v, o, p, place) : kind === 'card' ? share(v, o, p, place) : spareIt(v, o, p, place.cards);
     return { ...(old || { want: [], hold: [], have: [] }), chat: by, meet: undefined, fight: undefined, clear: undefined, deal: undefined, spot: null, called: null, yes: 0, ...x, text: `${n}，${text}` };
   }
   const base = { want, hold, have, to: old ? old.to : null, heard: old ? old.heard : 0, rally: old ? old.rally : null, join: old ? old.join : null, chat: by };
@@ -672,6 +815,32 @@ function feel(s, players) {
   const m = s.match(/^(.*?)(不(太|是很)?)?(懷疑|相信|信任|(?<!相)信)(.+)$/), g = m && group(m[5].replace(/[了的啊喔哦啦吧呢\s]*$/, '').replace(/(其中|裡面|中)?(的|之)?[一1](個|位)?(人)?$/, ''), players);
   return !g || !g.ids.length || g.rest.trim() || /[你他她]|誰|大家|別|不要/.test(m[1]) || players.some(o => m[1].includes(nick(o))) ? null : { ids: g.ids, as: (m[4] === '懷疑') !== !!m[2] ? 'zombie' : 'human', ...(g.ids.length > 1 && ONEOF.test(m[5]) && { half: true }) };
 }
+// 聽懂在問身分：回傳 { as } 問誰是人類或喪屍、{ ids } 問某幾個人（'me' 是說話的人）、{ you } 問對方自己；to 是叫到的人。不是在問就回傳 null
+const NAME = '[\\uE000-\\uF8FF]', WHO = '(?:誰|哪些人|哪[一1]?[個位]|有人)', KIN = '(?:可以相信|可以信任|能相信|能信任|值得相信|可信|信得過)', MAYBE = '(?:應該|可能|會不會|會|才|最|比較|很|更|看起來|感覺|到底|真的|現在|已經|還|也|都|不|好像|一定|其實|是不是)*';
+const WHOIS = new RegExp(`${WHO}${MAYBE}(是(?!被)|像|變|可疑|怪怪的|有問題|${KIN})`), WHOFEEL = new RegExp(`(不)?(懷疑|相信|信任)${WHO}`);
+const ONES = `((?:${NAME}[和跟與及、]?)+|你(?!們)|我(?!們))`, ISIT = new RegExp(`${ONES}${MAYBE}(是(?!被)|像|變|可疑|怪怪的|${KIN})`), FEELS = new RegExp(`(懷疑|相信|信任|(?<!相)信)${ONES}`), WHATIS = new RegExp(`${ONES}(的身[分份]|是(什麼|哪種)(身[分份]|人))`);
+const ASKS = /[嗎嘛?？]|是不是|會不會|可不可以|能不能|[類人屍尸]還是|為什麼|為何|怎麼(會|知道)|什麼身[分份]|身[分份](是什麼|呢)/, TELLS = /我(已經|早就|剛剛?)?(知道|看過|查過|查到|猜|覺得|認為|發現)(?!.*[嗎嘛?？])|不管|不論|誰(說|講)/;
+function identIn(text, all) {
+  const by = all.map((p, i) => [nick(p), String.fromCharCode(0xE000 + i)]).filter(x => x[0]).sort((a, b) => b[0].length - a[0].length), id = c => all[c.charCodeAt(0) - 0xE000].id;
+  const t = by.length ? flat(text).replace(/\(AI\)/g, '').replace(new RegExp(by.map(x => flat(x[0]).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g'), m => by.find(x => flat(x[0]) === m)[1]) : flat(text), called = [...new Set(t.match(new RegExp(NAME, 'g')) || [])].map(id);
+  for (const c of t.split(/[，。！,.!；;\s]+|(?<=[？?])/)) {
+    if (TELLS.test(c)) continue;
+    let m = c.match(WHOFEEL);
+    if (m) return { as: (m[2] === '懷疑') !== !!m[1] ? 'zombie' : 'human', to: called };
+    if ((m = c.match(WHOIS)) && (!m[0].startsWith('有人') || ASKS.test(c))) {
+      const s = c.slice(m.index), w = verdict(s), kin = new RegExp(KIN).test(s);
+      if (w || kin || /有問題/.test(s)) return { as: kin ? (/不(可以|能|值得|可信)/.test(s) ? 'zombie' : 'human') : w ? w[1] : 'zombie', to: called };
+      continue;
+    }
+    if (!ASKS.test(c)) continue;
+    const w = c.match(WHATIS) || ((m = c.match(ISIT)) && (verdict(c.slice(m.index)) || new RegExp(KIN).test(m[0])) ? m : null), f = w ? null : c.match(FEELS), who = w ? w[1] : f && f[2];
+    if (!who) continue;
+    if (who === '你') return { you: true, to: called };
+    const ids = who === '我' ? ['me'] : [...who].filter(x => new RegExp(NAME).test(x)).map(id);
+    return { ids, to: called.filter(x => !ids.includes(x)) };
+  }
+  return null;
+}
 const wantKit = (t, ps) => { const r = hear(t, null, ps); return !!(r && r.want.includes('medkit')); };
 const wantArm = (t, ps) => { const r = hear(t, null, ps); return !!(r && r.arm); };
 function hear(text, old, players = [], asks = {}, poison = false, now = {}) { // poison：說話的人感染了；now：現在第幾輪 round、他在哪一格 pos、封住的門 roped
@@ -689,7 +858,8 @@ function hear(text, old, players = [], asks = {}, poison = false, now = {}) { //
   const put = (ks, h) => { for (const k of ks) { if (vague && h === 'have' && ['gold', 'silver'].includes(k)) continue; if (func && h === 'have' && FUNCS.includes(k)) continue; hit = true; if (blur && h === 'have' && MAP_SPOTS[k]) { which = true; continue; } want.delete(k); if (h !== 'none') have.delete(k); if (h === 'want') want.add(k); if (h === 'have') have.add(k); } };
   const nos = old && old.called && old.called.kind === 'map' && mapReply(String(text));
   if (nos) { put(nos.map(n => 'map' + n), 'have'); text = ''; }
-  for (const s of fixes(String(text), players).split(/[，。！,.!；;…\n]+|(?<=[？?])/)) {
+  for (let s of fixes(String(text), players).split(/[，。！,.!；;…\n]+|(?<=[？?])/)) {
+    if (/換到/.test(s) && !/[想要能沒]/.test(s)) s = s.replace(/用[^換]*換到|換到/g, '拿到'); // 「我換到繩索了」是拿到了，不是想換
     if (s.includes('\u0001')) { // 剛剛說的不算。這則訊息還沒說別的，就是在改上一則
       if (same(undo.want, want) && same(undo.have, have) && undo.arm === arm && old && old.was) undo = old.was;
       const plus = (a, b) => [...a].some(k => !b.includes(k));
@@ -702,7 +872,7 @@ function hear(text, old, players = [], asks = {}, poison = false, now = {}) { //
     const sick = (SICK.test(s) || (poison && SAVE.test(s))) && !/[嗎嘛?？]/.test(s); // 「我被喪屍咬了」不是在說誰是喪屍
     if (sick) put(LIFE, 'want');
     if (!sick && HURT.test(s) && !/不|別|沒受|沒有受/.test(s.replace(/不(夠|足|多)/g, ''))) { put(['medkit'], 'want'); continue; }
-    const vow = sick || /[嗎嘛?？]/.test(s) ? null : feel(s, players);
+    const vow = sick || /[嗎嘛?？]|為什麼|為何/.test(s) ? null : feel(s, players);
     if (vow) { for (const id of vow.ids) claims.push({ id, as: vow.as, ...(vow.half && { half: true }) }); team = vow.ids; who = team[team.length - 1]; continue; }
     const word = sick ? null : verdict(s), at = word ? word[0] : -1, said = players.map(p => [s.slice(0, at < 0 ? undefined : at).lastIndexOf(nick(p)), p.id]).filter(y => y[0] >= 0).sort((a, b) => b[0] - a[0])[0];
     if (said) {
@@ -713,7 +883,7 @@ function hear(text, old, players = [], asks = {}, poison = false, now = {}) { //
     }
     if (at >= 0) {
       const one = ONEOF.test(s), ids = !said && bare.length > 1 && (one || /都/.test(s)) ? bare : team, half = one && ids.length > 1;
-      if (!/我(不)?是|[嗎嘛?？]|是不是|會不會|誰/.test(s) && (!one || half || (said && /是其中|之一/.test(s)))) for (const id of ids) claims.push({ id, as: word[1], ...(half && { half: true }) }); // 「星野說有一個是壞人」不知道是誰，不算
+      if (!/我(不)?是|[嗎嘛?？]|是不是|會不會|誰|為什麼|為何|[類人屍尸]還是/.test(s) && (!one || half || (said && /是其中|之一/.test(s)))) for (const id of ids) claims.push({ id, as: word[1], ...(half && { half: true }) }); // 「星野說有一個是壞人」不知道是誰，不算
       continue;
     }
     if (calls.length && !c && !/[嗎嘛?？]/.test(s)) { // 答應跟號召的人去；有叫名字就是那個人
@@ -728,6 +898,7 @@ function hear(text, old, players = [], asks = {}, poison = false, now = {}) { //
       loose = []; if (how && not[2]) put(cardsIn(not[2]), how);
       continue;
     }
+    if (/[拿找]到/.test(s) && !/我/.test(s) && (/[你妳他她誰]|有人/.test(s) || players.some(p => s.includes(nick(p))))) { how = ''; continue; } // 別人拿到了
     func = anyFunc(s);
     const all = cardsIn(s), ks = DOING.test(s) ? all.filter(k => !isGear(k)) : all, x = s.match(/^(.*?)換(.+)$/), after = x ? cardsIn(x[2]) : [];
     const w = armIn(s), w2 = x && armIn(x[2]);
@@ -745,7 +916,7 @@ function hear(text, old, players = [], asks = {}, poison = false, now = {}) { //
     }
     if (/(都有|齊|不缺)了?/.test(s) && !ks.length) { if (want.size) hit = true; want.clear(); continue; }
     if (after.length) { put(cardsIn(x[1]), 'have'); put(after, 'want'); how = ''; continue; }
-    const cue = (GIVE.test(s) && !/(?<!要)不(用|必|需要|要)|別(?!人)/.test(s)) || (begs(s, players) && !/不|別/.test(s.replace(/能不能|可不可以/, ''))) ? 'want' : OFFERS.test(s) ? 'have' : /不[缺要用]|不需要|拿到|找到/.test(s) ? 'none' : /(^|[^有])沒有?/.test(s) ? 'gone'
+    const cue = (GIVE.test(s) && !/(?<!要)不(用|必|需要|要)|別(?!人)/.test(s)) || (begs(s, players) && !/不|別/.test(s.replace(/能不能|可不可以/, ''))) ? 'want' : OFFERS.test(s) ? 'have' : /沒有?[拿找]到/.test(s) ? 'want' : /不[缺要用]|不需要|拿到|找到/.test(s) ? 'none' : /(^|[^有])沒有?/.test(s) ? 'gone'
       : LACK.test(s) ? 'want' : /有|給|多|可以換/.test(s) ? 'have' : '';
     if (!cue) loose.push(...ks); else if (ks.length) loose = [];
     if (cue === 'have' && placeIn(s) && !/我|給|換|多/.test(s)) { loose = []; how = ''; continue; } // 「2樓有繩索」是說地點，不是他有
@@ -1057,7 +1228,7 @@ function deal(v, d) {
     if (!d.mine.length && !d.locked) { const c = d.last === 'back' ? null : vow || gift || spare || junk.map(k => hand.find(c => c.k === k && !(k === 'medkit' && self(v).poison))).find(Boolean); return c ? put(c) : { cancel: true }; }
     if (!d.locked && gift && d.last !== 'back') return put(gift);
     // 是來換自己缺的：對方確認了卻沒有放，就收回不換
-    if (!d.locked && x.get.length && !x.give.length && !d.theirs.some(c => p.want.includes(c.k) || fits(p.arm, c.k))) return d.okOther ? { back: d.mine[0] } : null;
+    if (!d.locked && x.get.length && !x.give.length && !d.theirs.some(c => p.want.includes(c.k) || x.get.includes(c.k) || fits(p.arm, c.k))) return d.okOther ? { back: d.mine[0] } : null;
   } else if (!d.locked) {
     if (!d.theirs.length) return d.mine.length ? { back: d.mine[0] } : null; // 對方還沒放牌：先不給
     if (vow && !d.mine.length && d.last !== 'back') return put(vow);
@@ -1111,4 +1282,4 @@ function answer(v) {
   }
   return {};
 }
-module.exports = { decide, answer, talk, hear, asked, reply, cry, guess, squad };
+module.exports = { decide, answer, talk, hear, asked, reply, cry, settled, calloff, guess, squad };

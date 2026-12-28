@@ -2,7 +2,7 @@
 // 地圖美術：底圖（地板、牆、門、樓梯）照 map.js 的格子資料畫出來，家具等小零件列在 LAYOUT 各自擺放。
 // 全部是向量圖，放多大都清楚。要搬動零件，改 LAYOUT 的位置就好；家具只是裝飾，不影響走路。
 const MapArt = (() => {
-  const D = window.DATA, C = 72.3, ORG = [[136, 194], [136, 930], [136, 1666], [1088, 194], [1088, 930]]; // 每層樓左上角：左欄三樓、二樓、一樓，右欄車庫、實驗室
+  const D = window.DATA, C = 72.3, ORG = [[136, 1666], [136, 930], [136, 194], [1088, 194], [1088, 930]]; // 每層樓（3F、2F、1F、B1、B2）左上角：左欄由上往下是 1F、2F、3F，右欄是 B1、B2
   const INK = '#1f2623', RED = '#9b3820', GREEN = '#1f6b55', SERIF = 'Noto Serif TC,Songti TC,PMingLiU,serif';
   const R = (x, y, w, h, fill, o = '') => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" ${o}/>`;
   const O = (x, y, r, fill, o = '') => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" ${o}/>`;
@@ -184,9 +184,9 @@ const MapArt = (() => {
     D.floors.forEach((F, f) => { const [x, y] = org[f]; g += T(x, y - 20, `${F.name} ${F.short}`, 34, '#e8c66a', `class="fname" font-family="${SERIF}" style="text-anchor:start"`) + T(x + F.w * C / 2, y + F.h * C + low, `${F.name} ${F.short}`, size, '#e8c66a', 'class="fname2"'); }); // fname2 給「地圖」用，在每層樓下面置中
     const e = document.createElementNS('http://www.w3.org/2000/svg', 'g'); e.innerHTML = `<defs>${defs}</defs>${g}`; return e;
   }
-  // 看全部樓層時的排法：2 欄（左欄地上、右欄地下）、3 欄（上排地上、下排地下置中）。間隔只留到放得下樓層名稱
-  const X = 12 * C + 36, two = (gap, cap) => { const Y = 9 * C + gap; return { org: [[0, 0], [0, Y], [0, 2 * Y], [X, 0], [X, Y]], box: [-14, -14, 2 * X - 8, 3 * Y + 14], cap }; };
-  const three = (gap, cap) => { const Y = 9 * C + gap; return { org: [[0, 0], [X, 0], [2 * X, 0], [X / 2, Y], [1.5 * X, Y]], box: [-14, -14, 3 * X - 8, 2 * Y + 14], cap }; };
+  // 看全部樓層時的排法：2 欄（左欄地上、右欄地下）、3 欄（上排地上、下排地下置中）。地上樓層都從 1F 排到 3F。間隔只留到放得下樓層名稱
+  const X = 12 * C + 36, two = (gap, cap) => { const Y = 9 * C + gap; return { org: [[0, 2 * Y], [0, Y], [0, 0], [X, 0], [X, Y]], box: [-14, -14, 2 * X - 8, 3 * Y + 14], cap }; };
+  const three = (gap, cap) => { const Y = 9 * C + gap; return { org: [[2 * X, 0], [X, 0], [0, 0], [X / 2, Y], [1.5 * X, Y]], box: [-14, -14, 3 * X - 8, 2 * Y + 14], cap }; };
   const PLANS = [two(127, [96, 92]), two(106, [84, 80]), two(88, [70, 70]), three(127, [96, 92])]; // 一樣大時用前面的（字比較大）
   const MAIN = { org: ORG, box: [112, 170, 1868, 2227], cap: [56, 63] }; // 手機的主畫面：下面會被聊天蓋住，排緊一點
   const nodes = new Map();

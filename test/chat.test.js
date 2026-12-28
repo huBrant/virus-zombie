@@ -39,6 +39,12 @@ test('問「你有什麼東西可以跟我換」，叫到名字的電腦馬上�
     for (const [x, re] of [['我有多的鐵鎚，你要用什麼跟我換?', /：回覆甲，(我不缺鐵鎚|我缺鐵鎚，|我還不確定)/], ['有人有多的功能卡/功能牌嗎?', /：回覆甲，(我有身分查驗，可以跟你換|我還不確定)/], ['我想要身分查驗', /：回覆甲，(我有身分查驗，可以跟你換|我還不確定)/], [n + '，我不用身分查驗了', /：回覆甲，好，/]]) {
       const k5 = all().length; room.replies = []; assert.ok((await s.ask('chat', { text: x })).ok); await wait(() => all().length > k5); assert.match(all()[k5], re, x); if (!/鐵鎚/.test(x)) assert.ok(all()[k5].startsWith(b.name + '：'), all()[k5]);
     }
+    // 電腦換到繩索：馬上說不缺了，正要拿來的電腦取消碰面；真人說換到了也一樣
+    { const A = g.players.find(p => p.id === b.id), C = g.players.find(p => p.id !== b.id && p.id !== me.id), ah = A.hand, am = A.mission, ch = C.hand; room.replies = []; Object.assign(A, { mission: 1, poison: null, hand: [{ id: 981, k: 'hook', got: 1 }, { id: 982, k: 'rope', got: 1 }], got: { ks: ['rope'], turn: g.turnNo } }); Object.assign(C, { poison: null, hand: [{ id: 983, k: 'rope', got: 1 }] });
+      const k6 = all().length; g.speak(C.id, { have: ['rope'], meet: { id: A.id, at: null } }); g.speak(A.id, { want: ['rope'], meet: null }); await wait(() => all().length >= k6 + 2); assert.equal(all()[k6], b.name + '：我換到繩索了，不缺了'); assert.equal(all()[k6 + 1], `${C.name}：回覆${b.name}，好，繩索我先留著，先不去找你了`); assert.equal(g.asks[C.id].meet, null);
+      const k7 = all().length; g.asks[me.id] = undefined; await s.ask('chat', { text: '我缺繩索' }); g.speak(C.id, { have: ['rope'], meet: { id: me.id, at: null } }); room.replies = []; await s.ask('chat', { text: '我換到繩索了' }); assert.equal(g.asks[C.id].meet, null, '馬上取消'); await wait(() => all().slice(k7).includes(C.name + '：回覆甲，好，繩索我先留著，先不去找你了')); A.hand = ah; A.mission = am; C.hand = ch; }
+    // 有多的牌要給人、問誰是人類：電腦馬上回答
+    for (const [x, re] of [['我有多的運動鞋', /：回覆甲，(我想要運動鞋|我不缺運動鞋|我還不確定)/], ['誰要情報交流', /：回覆甲，(我想要情報交流|我不缺情報交流|我還不確定)/], ['誰是人類', /：回覆甲，/], [n + '你是人類嗎', /：回覆甲，我是人類/]]) { const k5 = all().length; room.replies = []; assert.ok((await s.ask('chat', { text: x })).ok); await wait(() => all().length > k5); assert.match(all()[k5], re, x); }
     // 改口：上一則說錯了，這一則才更正
     g.asks[me.id] = undefined; await s.ask('chat', { text: '我缺繩索' }); assert.deepEqual(g.asks[me.id].want, ['rope']); await s.ask('chat', { text: '搞錯了，我是缺安全扣' }); assert.deepEqual(g.asks[me.id].want, ['hook']);
     // 要急救箱
@@ -55,7 +61,8 @@ test('問「你有什麼東西可以跟我換」，叫到名字的電腦馬上�
     const r0 = g.round, bs = g.players.filter(p => p.id !== me.id), M0 = g.players.find(p => p.id === me.id); g.round = 12; g.claims = {}; g.proof = Object.fromEntries(g.players.map(p => [p.id, 12])); room.replies = []; for (const p of bs) if (g.asks[p.id]) g.asks[p.id].join = null; M0.pos = M.exits.gate.cells[0];
     const k7 = all().length; assert.ok((await s.ask('chat', { text: '我任務好了，要去大門的一起來' })).ok); await wait(() => all().length >= k7 + bs.length); assert.ok(all().slice(k7).every(x => /^.+：回覆甲，(我跟你去大門|我想靠自己逃出|我的任務也完成了|我離太遠了|我還不確定)/.test(x)), all().slice(k7).join());
     const joined = bs.filter(p => g.asks[p.id] && g.asks[p.id].join === me.id); assert.equal(joined.length, all().slice(k7).filter(x => x.includes('我跟你去大門')).length); assert.ok(joined.length, all().slice(k7).join());
-    const k8 = all().length; assert.ok((await s.ask('chat', { text: '先別來了' })).ok); await wait(() => all().length >= k8 + joined.length); assert.ok(all().slice(k8).every(x => x.endsWith('好，我先不去了'))); assert.ok(bs.every(p => !g.asks[p.id] || g.asks[p.id].join !== me.id)); g.round = r0; g.speak(B.id, { ...g.asks[B.id], clear: { id: me.id, at: 'duct', cell: at } });
+    const kC = all().length; assert.ok((await s.ask('chat', { text: n + '你要來大門嗎?' })).ok); await wait(() => all().length > kC); assert.match(all()[kC], /：回覆甲，(我跟你去大門|我想靠自己逃出|我的任務也完成了|我離太遠了|我還不確定)/); assert.ok(all()[kC].startsWith(b.name + '：')); await new Promise(r => setTimeout(r, 60)); assert.equal(all().length, kC + 1, '只有叫到名字的那一位回答');
+    joined.splice(0, joined.length, ...bs.filter(p => g.asks[p.id] && g.asks[p.id].join === me.id)); const k8 = all().length; assert.ok((await s.ask('chat', { text: '先別來了' })).ok); await wait(() => all().length >= k8 + joined.length); assert.ok(all().slice(k8).every(x => x.endsWith('好，我先不去了'))); assert.ok(bs.every(p => !g.asks[p.id] || g.asks[p.id].join !== me.id)); g.round = r0; g.speak(B.id, { ...g.asks[B.id], clear: { id: me.id, at: 'duct', cell: at } });
     assert.equal(g.turnNo, turn); g.act(me.id, { type: 'end' }); await wait(() => { if (g.pending && (g.pending.left || g.pending.pids || [g.pending.pid]).includes(me.id)) g.timeout(); return B.pos !== at; });
   } finally { s.close(); server.close(); }
 });
