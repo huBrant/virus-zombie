@@ -1,6 +1,6 @@
 'use strict';
 const M = require('./map');
-const { HOMES, ROLES, CARDS, SETUP, MISSIONS, MAP_SPOTS, RANGE } = require('./data');
+const { MODES, copies, HOMES, ROLES, CARDS, SETUP, MISSIONS, MAP_SPOTS, RANGE } = require('./data');
 
 class RuleError extends Error {}
 const fail = msg => { throw new RuleError(msg); };
@@ -10,8 +10,9 @@ const isTask = k => CARDS[k][2] === 'task';
 const UNDO_STATE = ['traps', 'piles']; // 走路會動到的東西
 
 class Game {
-  constructor(players, rng = Math.random) {
-    this.rng = rng;
+  constructor(players, rng = Math.random, mode = 'crazy') { // mode 見 data.js 的 MODES
+    this.rng = rng; this.mode = mode;
+    if (!Object.hasOwn(MODES, mode)) fail('沒有這種遊戲模式');
     this.n = players.length;
     const cfg = SETUP[this.n];
     if (!cfg) fail('人數必須是 4～7 人');
@@ -21,13 +22,15 @@ class Game {
     this.traps = new Set(); this.piles = new Map(); this.circles = [];
     this.roped = []; this.ropeCards = []; // roped 被封住的門（最多 2 扇），ropeCards 是同順序的鐵鍊
     this.removedVirus = 0;
+    this.asks = {}; this.askNo = 0; this.tried = {}; // asks 每個人在聊天中說過自己缺什麼、有什麼；tried 找誰提過交易
+    this.claims = {}; this.checks = {}; this.proof = {}; // claims 誰說過誰是人類或喪屍；checks 大家都看到誰查過誰；proof 上次用牌或人類能力的輪數（喪屍不能用牌，那時一定是人類）
 
     const mk = k => ({ id: this.nextCard++, k });
     const many = (k, n) => Array.from({ length: n }, () => mk(k));
     const cards = [...many('knife', 4), ...many('pistol', 4)], fixed = { sniper: many('sniper', 1), shotgun: many('shotgun', 1) }; // cards 開局會發的牌：刀子、手槍、其他物品和功能卡混在一起
     for (const [k, [, n, type]] of Object.entries(CARDS)) {
       if (type === 'tool' || type === 'func') cards.push(...many(k, k === 'antidote' && cfg.antidote || n));
-      if (type === 'task') fixed[k] = many(k, n); // 任務物品每種 2 張
+      if (type === 'task') fixed[k] = many(k, copies(k, this.mode));
     }
     this.shuffle(cards);
     const roles = this.shuffle(Object.keys(ROLES));
@@ -44,7 +47,7 @@ class Game {
       moved: false, steps: 0, halt: '', boxed: false, acted: false, extra: 0, // boxed 這回合走進電梯，不能再走出來；steps 這回合走了幾步；halt 不能再走的原因（trap 踩到狗便便、act 走過之後攻擊）；extra 粉絲應援：這回合拿取標誌時多抽幾張
       bites: 0, know: {},
     }));
-    this.deck = this.shuffle([...cards, ...many('virus', cfg.virus)]); // 牌堆只有 1 疊：沒發完的牌加上病毒
+    this.deck = this.shuffle([...cards, ...many('virus', this.mode === 'crazy' ? cfg.virus : 0)]); // 牌堆只有 1 疊：沒發完的牌加上病毒
     this.markers = this.placeMarkers(fixed);
 
     // 擲骰最大的人先開始，同點重擲
@@ -56,6 +59,7 @@ class Game {
     }
     this.first = cand[0].seat; this.turnIdx = 0;
     this.log(`${cand[0].name} 先開始，順時針輪流`);
+    this.log(`這場是${MODES[mode]}`);
     this.startRoundLog();
     this.startTurn();
   }
@@ -207,6 +211,8 @@ class Game {
   // 拿到病毒牌。useAntidote 已由玩家決定
   gainVirus(p, card, from, useAntidote) {
     const anti = this.has(p, 'antidote');
+    if (from && anti && useAntidote && this.human(p)) this.checked(p, from);
+    if (anti && useAntidote && this.human(p)) this.proof[p.id] = this.round;
     if (from && from.zombie) this.learn(p, from);
     if (this.human(p) && useAntidote && anti) {
       this.take(p, anti.id);
@@ -454,7 +460,7 @@ class Game {
       }
       case 'attack': {
         inside(L.weapons[a.card], a.target, '這個目標不在攻擊距離內');
-        spend(); stay();
+        spend(); stay(); this.prove(p, true);
         return this.shoot(p, target(), p.hand.find(c => c.id === a.card));
       }
       case 'bite': {
@@ -493,8 +499,8 @@ class Game {
         else { t.zombie = true; t.infectedBy = { by: p.id, how: 'infect' }; this.reveal(t, true); this.checkEnd(); }
         return;
       }
-      case 'use': return this.useCard(p, a, L.cards[a.card] || fail('現在不能用這張牌'));
-      case 'ability': return this.useAbility(p, a, L.ability || fail('現在不能用能力'));
+      case 'use': this.prove(p, L.cards[a.card]); return this.useCard(p, a, L.cards[a.card] || fail('現在不能用這張牌'));
+      case 'ability': this.prove(p, L.ability); return this.useAbility(p, a, L.ability || fail('現在不能用能力'));
       default: fail('無效的指令');
     }
   }
@@ -614,8 +620,16 @@ class Game {
     return u;
   }
   canGive(c) { return c.k !== 'virus' || this.round >= c.got + 2; } // 病毒拿到後隔 1 輪才能傳
+  // 聊天中公開說的：want 缺的、hold 有但自己也要用的、have 多的。電腦玩家靠這個商量交換，說的不一定是真的
+  speak(pid, { want = [], hold = [], have = [], to = null, heard = 0, claims = [] }) {
+    this.asks[pid] = { want, hold, have, to, heard, turn: this.turnNo, no: ++this.askNo };
+    for (const { id, as } of claims) (this.claims[pid] ||= {})[id] = { as, seen: !!(this.checks[pid] && this.checks[pid][id]), no: this.askNo };
+  }
+  prove(p, ok) { if (ok && this.human(p)) this.proof[p.id] = this.round; }
+  checked(a, b) { (this.checks[a.id] ||= {})[b.id] = true; }
   // 先問對方要不要交易（看不到牌）。同意後雙方各有物品格，放上去的牌對方才看得到；雙方都確認才交換
   trade(p, t) {
+    (this.tried[p.id] ||= {})[t.id] = { turn: this.turnNo, no: this.askNo };
     this.log(`${p.name} 想和 ${t.name} 交易`, '', null, `${p.name} 想和 ${t.name} 交易`, [[p, '交易', 'o']]);
     this.ask(t, 'tradeAsk', { from: p.name, by: p.id }, { agree: false }, r => {
       if (!r.agree) return this.log(`${t.name} 不同意和 ${p.name} 交易`, '', null, `${t.name} 不同意交易`, [[t, '拒絕', 'w']]);
@@ -712,12 +726,13 @@ class Game {
     }
   }
   peek(p, t, extra = {}) {
+    this.checked(p, t);
     this.learn(p, t);
     this.tell(p, `${t.name} 是${t.zombie ? '喪屍' : '人類'}`, { peek: { id: t.id, name: t.name, zombie: t.zombie, ...extra } });
   }
   // 只有人類能用：查對方的身分、互看任務牌，對方是還沒現身的喪屍就要現身。用得出這張牌就代表是人類，所以對方也會知道
   inspect(p, t) {
-    this.peek(p, t, { mission: t.mission });
+    this.peek(p, t, { mission: t.mission }); this.checked(t, p);
     this.tell(t, `${p.name} 是人類，任務是「${MISSIONS[p.mission].name}」`, { peek: { id: p.id, name: p.name, zombie: false, mission: p.mission } });
     if (t.zombie) this.reveal(t);
   }
@@ -766,21 +781,22 @@ class Game {
     const me = this.byId(pid), end = !!this.over;
     const q = this.pending, deal = q && q.pids, mineQ = q && me && (deal || [q.pid]).includes(pid);
     return {
-      trails: this.trails, round: this.round, last: LAST_ROUND, turnNo: this.turnNo, current: this.cur.id,
+      mode: this.mode, trails: this.trails, round: this.round, last: LAST_ROUND, turnNo: this.turnNo, current: this.cur.id,
       waiting: deal ? (mineQ ? (q.sides[pid].ok ? deal.find(id => id !== pid) : pid) : deal[0]) : q ? q.pid : this.cur.id,
       trading: deal || null, // 正在交易的 2 個人；放了什麼、確認了沒有，別人都看不到
       pending: mineQ ? { id: q.id, kind: q.kind, data: deal ? this.tradeView(q, me) : q.data } : null,
       markers: [...this.markers.keys()], piles: [...this.piles].map(([c, a]) => [c, a.length]),
+      claims: this.claims, proof: this.proof, gone: this.removedVirus,
       traps: [...this.traps], circles: this.circles.map(c => c.cell), roped: [...this.roped],
       players: this.players.map(p => ({
         id: p.id, name: p.name, seat: p.seat, role: p.role, revealed: p.revealed, out: p.out, escaped: p.escaped, hp: p.hp, maxHp: p.maxHp,
         pos: p.out ? null : p.pos, cards: p.hand.length + (q && q.kind === 'antidote' && q.pid === p.id ? 1 : 0), poison: p.poison ? (p.poison.toxic ? 3 : 2) : 0,
-        skip: p.skipNext, trapped: p.trapped, now: p.now, next: p.next, king: (p.king && p.revealed) || end ? p.king : undefined,
+        skip: p.skipNext, trapped: p.trapped, now: p.now, next: p.next, king: (p.king && p.revealed) || end ? p.king : undefined, ask: this.asks[p.id] || null,
         ...(end ? { zombie: p.zombie, mission: p.mission, infectedBy: p.infectedBy, hand: p.hand.map(c => c.k) } : {}),
       })),
       me: me && {
         id: me.id, hand: me.hand, mission: me.mission, zombie: me.zombie, king: me.king, know: me.know,
-        slayer: me.slayer, cages: me.cages, lab: me.lab, done: me.done, found: me.found, hUses: me.hUses, zUses: me.zUses, moved: me.moved, acted: me.acted, bites: me.bites,
+        slayer: me.slayer, cages: me.cages, lab: me.lab, done: me.done, found: me.found, tried: this.tried[me.id] || {}, checks: Object.keys(this.checks[me.id] || {}), hUses: me.hUses, zUses: me.zUses, moved: me.moved, acted: me.acted, bites: me.bites,
         peeks: this.logs.filter(l => l.peek && l.to === pid).map(l => l.peek),
         legal: this.legal(me),
         undo: me === this.cur && !q && !end && this.undos.length > 0,

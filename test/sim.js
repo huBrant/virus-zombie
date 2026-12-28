@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { Game, RuleError } = require('../game');
-const { SETUP, CARDS } = require('../data');
+const { MODES, SETUP, CARDS } = require('../data');
 const bot = require('../bot');
 
 const N = Number(process.env.SIM || 300);
@@ -51,13 +51,13 @@ function randomAnswer(v) {
   }
   return { use: v.pending.kind === 'defend' ? ['shield', 'block', ''][Math.floor(c() * 3)] : c() < 0.5, agree: c() < 0.7, antidote: c() < 0.5, card: d.cards && d.cards[0].id };
 }
-module.exports = n => { for (const mode of ['bot', 'random']) test(`${mode} ${n} 人局模擬 ${N} 場`, () => {
+module.exports = n => { for (const kind of Object.keys(MODES)) for (const mode of ['bot', 'random']) test(`${mode} ${n} 人局${MODES[kind]}模擬 ${N / 2} 場`, () => {
   const stat = {};
-  for (let i = 0; i < N; i++) {
-    const g = new Game(Array.from({ length: n }, (_, k) => ({ id: 'p' + k, name: 'P' + k })));
+  for (let i = 0; i < N / 2; i++) {
+    const g = new Game(Array.from({ length: n }, (_, k) => ({ id: 'p' + k, name: 'P' + k })), Math.random, kind);
     const S = SETUP[n];
-    const total = g.deck.length + n * S.deal + 22, spare = 19 - g.deck.length;
-    assert.equal(spare, { 4: -5, 5: -3, 6: 3, 7: 7 }[n]); // 4、5 人局會剩 5、3 張牌留在牌堆；6、7 人局的牌比標誌少，有些標誌是空的
+    const total = g.deck.length + n * S.deal + (kind === 'crazy' ? 22 : 14), spare = (kind === 'crazy' ? 19 : 27) - g.deck.length;
+    assert.equal(spare, (kind === 'crazy' ? { 4: -6, 5: -3, 6: 3, 7: 7 } : { 4: 3, 5: 6, 6: 13, 7: 17 })[n]); // 瘋狂模式 4、5 人局會剩 6、3 張牌留在牌堆；其他情況牌比標誌少，有些標誌是空的
     let steps = 0;
     while (!g.over) {
       assert.ok(++steps < 6000, '遊戲卡住');
@@ -69,7 +69,9 @@ module.exports = n => { for (const mode of ['bot', 'random']) test(`${mode} ${n}
         if (steps % 5 === 0) check(g, total, spare);
         continue;
       }
-      const v = g.view(q ? q.pid : g.cur.id);
+      let v = g.view(q ? q.pid : g.cur.id);
+      const say = mode === 'bot' && !q && bot.talk(v);
+      if (say) { g.speak(g.cur.id, say); v = g.view(g.cur.id); assert.equal(bot.talk(v), null, '同樣的話不說 2 次'); }
       try {
         if (q) g.respond(q.pid, q.id, mode === 'bot' ? bot.answer(v) : randomAnswer(v));
         else g.act(g.cur.id, mode === 'bot' ? bot.decide(v) : randomAct(g, v));
@@ -79,5 +81,5 @@ module.exports = n => { for (const mode of ['bot', 'random']) test(`${mode} ${n}
     assert.ok(g.round <= 15);
     const k = g.over.winner; stat[k] = (stat[k] || 0) + 1; stat.rounds = (stat.rounds || 0) + g.round;
   }
-  console.log(mode, n, '人類勝', ((stat.human || 0) / N * 100).toFixed(0) + '%', '平均輪數', (stat.rounds / N).toFixed(1));
+  console.log(mode, n, MODES[kind], '人類勝', ((stat.human || 0) / (N / 2) * 100).toFixed(0) + '%', '平均輪數', (stat.rounds / (N / 2)).toFixed(1));
 }); };

@@ -170,6 +170,16 @@ function lobbyView() {
 }
 
 // ---------- 等待房間 ----------
+// 左右移的開關（和狼人殺的警長競選一樣）：圓鈕在左＝off、在右＝on，文字顯示目前的設定。畫面每次重畫都是新的按鈕，所以剛改變時先畫舊位置再移過去，才看得到滑動
+const swPrev = {};
+function switchBtn(key, label, on, text, fn) {
+  const b = btn([h('span.sw-t', {}, text), h('i.sw-k')], fn, 'sw', { role: 'switch', 'aria-checked': String(on), 'aria-label': `${label}：${text}` });
+  const put = v => { b.classList.toggle('right', v); b.classList.toggle('sel', v); }, id = S.id + key, was = swPrev[id];
+  swPrev[id] = on;
+  if (was !== undefined && was !== on) { put(was); requestAnimationFrame(() => requestAnimationFrame(() => put(on))); } else put(on);
+  return b;
+}
+const MODE_TIP = { normal: '沒有病毒牌。任務物品每種 1 張，只有繩索和安全扣是 2 張。', crazy: '加入病毒牌。任務物品每種 2 張。' };
 function roomView() {
   const host = S.host === S.you, n = S.members.length, bots = S.members.filter(m => m.bot).length;
   const setPw = () => ask('設定房間密碼', { label: '新密碼（留空 = 取消上鎖）', type: 'password' }, '確定', password => send('opts', { password }));
@@ -199,6 +209,7 @@ function roomView() {
       h('div.cap', {}, h('span', {}, 'AI 玩家'), host ? h('span.capctl', {}, btn(bots ? '移除AI' : '點選加入', () => setAI(bots ? 0 : 1), bots ? 'sel' : '', { disabled: !bots && aiMax < 1, title: !bots && aiMax < 1 ? '遊戲人數已滿，請先調高遊戲人數' : '' }), bots > 0 && count(bots, setAI, 0, aiMax)) : h('b', {}, bots ? `${bots} 位` : '無')),
       h('ul.members', {}, all.map(row))),
     h('div.panel', {}, h('h2', {}, '遊戲設定'), lack && h('p.err', {}, `⚠️ 至少需要 ${S.min} 名玩家`),
+      h('div.set', {}, h('span', {}, '遊戲模式'), host ? switchBtn('mode', '遊戲模式', S.mode === 'crazy', D.modes[S.mode], () => send('opts', { mode: S.mode === 'crazy' ? 'normal' : 'crazy' })) : h('b', {}, D.modes[S.mode])), h('p.muted.modetip', {}, MODE_TIP[S.mode]),
       h('label.set', {}, h('span', {}, '每回合時限'), h('select', { disabled: !host, onchange: e => send('opts', { turnSec: +e.target.value }) }, [[90, '90 秒'], [120, '2 分鐘'], [180, '3 分鐘'], [300, '5 分鐘'], [0, '不限時']].map(([v, t]) => h('option', { value: v, selected: v === S.turnSec }, t)))), h('p.muted', { style: 'margin:0' }, '交易固定最多 1 分 30 秒，選「不限時」也一樣。'),
       h('div.infos', {}, btn('📖 遊戲規則', showRules), btn('🃏 角色介紹', showRoles)))),
   h('div.panel.chatp', {}, talk(true))));
@@ -655,7 +666,7 @@ function actions() {
   return [no, lastStep, ...a, end];
 }
 // 任務物品、狙擊槍和散彈槍在哪些房間：where 是一句話，homesTable 是全部的表，自己任務要找的排在最上面、標成金色
-const homeName = o => (o.cards[0] === 'map1' ? '地圖殘頁' : o.cards.map(k => D.cards[k]).join('、')), homeEach = o => (o.cards[0] === 'map1' ? 2 : 1), homeRooms = o => `${o.rooms.join('、')}各 ${homeEach(o)} 張`; // homeEach：每個房間放幾張
+const homeName = o => (o.cards[0] === 'map1' ? '地圖殘頁' : o.cards.map(k => D.cards[k]).join('、')), homeAll = o => o.cards.reduce((s, k) => s + D.copies[G().mode][k], 0), homeRooms = o => (homeAll(o) < o.rooms.length ? `${o.rooms.join('或')}，只有 1 張` : `${o.rooms.join('、')}各 ${homeAll(o) / o.rooms.length} 張`); // homeAll：全部幾張。一般模式有些只有 1 張，在其中 1 個房間
 const wanted = () => (G().me.zombie ? [] : D.homes.filter(o => D.needs[G().me.mission].some(k => o.cards.includes(k))));
 const where = () => G().me.mission === 9 ? '任務物品任意 3 樣' : wanted().map(o => `${homeName(o)}在${homeRooms(o)}`).join('；');
 const homesTable = () => { const w = wanted(); return h('table.homes', {}, h('tr', {}, h('th', {}, '物品'), h('th', {}, '在哪個房間')), [...w, ...D.homes.filter(o => !w.includes(o))].map(o => h('tr', { class: w.includes(o) ? 'on' : '' }, h('td', {}, homeName(o)), h('td', {}, homeRooms(o))))); };
@@ -666,8 +677,9 @@ function seek() {
   if (m.done) return out;
   for (const o of wanted()) {
     const got = m.found.filter(([k]) => o.cards.includes(k)), maps = o.cards[0] === 'map1';
+    if (got.length >= homeAll(o)) continue; // 全部都拿過了
     if (maps ? num(o.cards) >= (m.mission === 4 ? 2 : 3) : num(o.cards)) continue;
-    for (const r of o.rooms) if (full.has(r) && got.filter(([, at]) => at === r).length < homeEach(o)) out.set(r, [...(out.get(r) || []), homeName(o)]);
+    for (const r of o.rooms) if (full.has(r) && got.filter(([, at]) => at === r).length < Math.max(1, homeAll(o) / o.rooms.length)) out.set(r, [...(out.get(r) || []), homeName(o)]);
   }
   return out;
 }

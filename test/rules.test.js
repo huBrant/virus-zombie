@@ -586,18 +586,18 @@ test('物品在哪個房間的表：依離大廳起始格的步數，近的排�
   const rows = HOMES.map(h => h.rooms.map(steps)), up = (a, b) => { for (let i = 0; i < 2; i++) if (a[i] !== b[i]) return a[i] - b[i]; return 0; };
   for (const r of rows) assert.deepEqual(r, [...r].sort((a, b) => a - b)); assert.deepEqual(rows, [...rows].sort(up));
 });
-test('任務物品每種 2 張和狙擊槍、散彈槍各在指定的房間，同一種的 2 張不在同一間；鐵鍊、運動鞋、防彈衣和功能卡都是 2 張，急救箱 3 張，病毒 4～7 人局是 0、1、2、2 張，病毒血清 6～7 人局 4 張、其他 2 張，4～5 人每人發 3 張、6～7 人 4 張，標誌放滿 41 個圓圈；開局的牌是物品卡和功能卡混在一起發，不會有任務物品和病毒', () => {
+test('瘋狂模式任務物品每種 2 張，一般模式只有繩索和安全扣 2 張、其他 1 張、沒有病毒；任務物品和狙擊槍、散彈槍各在指定的房間，同一種的 2 張不在同一間；鐵鍊、運動鞋、防彈衣和功能卡都是 2 張，急救箱 3 張，瘋狂模式病毒 4～7 人局是 1、1、2、2 張，病毒血清 6～7 人局 4 張、其他 2 張，4～5 人每人發 3 張、6～7 人 4 張，標誌放滿 41 個圓圈；開局的牌是物品卡和功能卡混在一起發，不會有任務物品和病毒', () => {
   let dealt = 0;
-  for (const n of [4, 5, 6, 7]) for (let i = 0; i < 20; i++) {
-    const g = new Game(Array.from({ length: n }, (_, k) => ({ id: 'p' + k, name: 'P' + k })));
+  for (const mode of ['normal', 'crazy']) for (const n of [4, 5, 6, 7]) for (let i = 0; i < 20; i++) {
+    const g = new Game(Array.from({ length: n }, (_, k) => ({ id: 'p' + k, name: 'P' + k })), Math.random, mode), crazy = mode === 'crazy';
     const fixed = [...g.markers].filter(([, k]) => k.k), room = k => fixed.filter(([, c]) => c.k === k).map(([c]) => M.cells[c].room);
-    assert.deepEqual(fixed.map(([, c]) => c.k).sort(), [...Object.keys(CARDS).filter(k => CARDS[k][2] === 'task').flatMap(k => [k, k]), 'shotgun', 'sniper'].sort());
-    for (const { cards, rooms } of HOMES) { const at = cards.map(room), all = at.flat(); assert.ok(at.every(l => new Set(l).size === l.length), '同一種不會放在同一間'); assert.deepEqual([...all].sort(), rooms.flatMap(r => Array(all.length / rooms.length).fill(r)).sort(), '每個房間一樣多'); }
+    assert.deepEqual(fixed.map(([, c]) => c.k).sort(), [...Object.keys(CARDS).filter(k => CARDS[k][2] === 'task').flatMap(k => (crazy || ['rope', 'hook'].includes(k) ? [k, k] : [k])), 'shotgun', 'sniper'].sort());
+    for (const { cards, rooms } of HOMES) { const at = cards.map(room), all = at.flat(); assert.ok(at.every(l => new Set(l).size === l.length), '同一種不會放在同一間'); assert.ok(all.every(r => rooms.includes(r))); if (all.length < rooms.length) assert.equal(all.length, 1); else assert.deepEqual([...all].sort(), rooms.flatMap(r => Array(all.length / rooms.length).fill(r)).sort(), '每個房間一樣多'); }
     assert.ok(![...g.deck, ...g.players.flatMap(p => p.hand)].some(c => CARDS[c.k][2] === 'task' || ['sniper', 'shotgun'].includes(c.k)));
     assert.ok(!JSON.stringify(g.view('p0').markers).includes('k'), '看不到標誌裡是什麼');
-    for (const [k, c] of [['chain', 2], ['vest', 2], ['shoes', 2], ['medkit', 3], ['antidote', n > 5 ? 4 : 2], ['virus', [0, 1, 2, 2][n - 4]], ['viewer', 2], ['inspect', 2], ['steal', 2], ['shield', 2]]) assert.equal([...g.deck, ...g.players.flatMap(p => p.hand)].filter(x => x.k === k).length, c);
-    assert.equal(g.markers.size, 41); assert.equal(M.spots.length, 41); assert.equal([...g.markers.values()].filter(k => k === 'card').length, 19);
-    assert.equal(SETUP[n].deal, n < 6 ? 3 : 4); assert.equal(g.deck.length + n * SETUP[n].deal, [36, 37, 40, 40][n - 4]); assert.ok(!g.players.some(p => p.hand.some(c => c.k === 'virus')));
+    for (const [k, c] of [['chain', 2], ['vest', 2], ['shoes', 2], ['medkit', 3], ['antidote', n > 5 ? 4 : 2], ['virus', crazy ? [1, 1, 2, 2][n - 4] : 0], ['viewer', 2], ['inspect', 2], ['steal', 2], ['shield', 2]]) assert.equal([...g.deck, ...g.players.flatMap(p => p.hand)].filter(x => x.k === k).length, c);
+    assert.equal(g.markers.size, 41); assert.equal(M.spots.length, 41); assert.equal([...g.markers.values()].filter(k => k === 'card').length, crazy ? 19 : 27);
+    assert.equal(SETUP[n].deal, n < 6 ? 3 : 4); assert.equal(g.deck.length + n * SETUP[n].deal, (crazy ? [37, 37, 40, 40] : [36, 36, 38, 38])[n - 4]); assert.ok(!g.players.some(p => p.hand.some(c => c.k === 'virus')));
     for (const p of g.players) { assert.equal(p.hand.length, SETUP[n].deal); assert.ok(p.hand.every(c => ['tool', 'func'].includes(CARDS[c.k][2]) || ['knife', 'pistol'].includes(c.k))); dealt += p.hand.filter(c => CARDS[c.k][2] === 'func').length; }
   }
   assert.ok(dealt > 0, '開局會發到功能卡');

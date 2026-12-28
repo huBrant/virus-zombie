@@ -26,6 +26,7 @@ const VERSION = crypto.createHash('sha1').update(['app.js', 'words.js', 'voice.j
 app.get('/data.js', (_, res) => res.type('js').send(`window.DATA=${JSON.stringify({
   v: VERSION,
   floors: M.FLOORS, cells: M.cells, doors: M.doors, stairs: M.stairs, lifts: M.lifts, spots: M.spots, exits: M.exits, roles: D.ROLES,
+  modes: D.MODES, copies: Object.fromEntries(Object.keys(D.MODES).map(m => [m, Object.fromEntries(D.HOMES.flatMap(o => o.cards).map(k => [k, D.copies(k, m)]))])),
   homes: D.HOMES, needs: Object.fromEntries(Object.entries(D.MISSIONS).map(([k, v]) => [k, v.look || v.need || []])),
   cards: Object.fromEntries(Object.entries(D.CARDS).map(([k, v]) => [k, v[0]])),
   types: Object.fromEntries(Object.entries(D.CARDS).map(([k, v]) => [k, v[2]])),
@@ -72,7 +73,7 @@ class Room {
   constructor(id, game, defName) { Object.assign(this, { id, kind: game, defName, chatId: 1, gameNo: 0 }); this.reset(); }
   reset() {
     for (const m of [...this.members || [], ...this.specs || []]) if (m.sock) out(m);
-    Object.assign(this, { name: this.defName, members: [], specs: [], watchOpen: false, host: null, pw: null, capacity: this.kind.max, turnSec: 180, game: null, chat: [], talk: [], key: '', turnKey: '', deadline: 0, left: 0, scored: false, voice: new Map() });
+    Object.assign(this, { name: this.defName, members: [], specs: [], watchOpen: false, host: null, pw: null, capacity: this.kind.max, turnSec: 180, mode: 'normal', game: null, chat: [], talk: [], key: '', turnKey: '', deadline: 0, left: 0, scored: false, voice: new Map() });
   }
   get playing() { return !!this.game && !this.game.over; }
   get stage() { return !this.members.length ? 'empty' : this.playing ? 'game' : this.game ? 'over' : 'waiting'; }
@@ -125,7 +126,7 @@ class Room {
       for (const m of this.specs) if (m.sock) { m.sock.emit('notice', '房主沒有開放觀戰，遊戲開始後已回到大廳'); out(m); }
       this.specs = [];
     }
-    this.game = new Game(this.members, rng);
+    this.game = new Game(this.members, rng, this.mode);
     this.voice.clear(); // 等待房間的語音到此結束，遊戲中要說話再開麥克風
     this.gameNo++; this.talk = []; this.scored = false; this.key = ''; this.idleAt = 0;
     for (const m of this.members) m.proxy = false;
@@ -184,7 +185,8 @@ class Room {
     if (!m || (!ai && this.deadline && now > this.deadline + 500)) { g.timeout(); this.push(); return; }
     if (ai && now - (this.botAt || 0) >= BOT_MS) {
       this.botAt = now;
-      const v = g.view(m.id);
+      const v = g.view(m.id), t = m.bot && !g.pending && bot.talk(v); // 電腦玩家在回合開頭用聊天商量要換什麼；幫真人代打時不替他說話
+      if (t) { g.speak(m.id, t); this.say(m.name, t.text); this.push(); return; }
       try {
         if (g.pending) g.respond(m.id, g.pending.id, bot.answer(v)); else g.act(m.id, bot.decide(v) || { type: 'end' });
       } catch (e) {
@@ -211,7 +213,7 @@ class Room {
     const game = this.game ? this.game.view(m.id) : null;
     if (m.proxy && game && game.me) { game.pending = null; game.me.legal = null; } // 代打中：不能操作，也不跳詢問
     return {
-      id: this.id, name: this.name, locked: !!this.pw, capacity: this.capacity, min: this.kind.min, max: this.kind.max, you: m.id, host: this.host, turnSec: this.turnSec, gameNo: this.gameNo,
+      id: this.id, name: this.name, locked: !!this.pw, capacity: this.capacity, min: this.kind.min, max: this.kind.max, you: m.id, host: this.host, turnSec: this.turnSec, mode: this.mode, gameNo: this.gameNo,
       members: this.members.map(x => ({ id: x.id, name: x.name, bot: !!x.bot, on: x.bot || !!x.sock, ai: this.playing && !x.bot && !!this.auto(x), total: x.total })),
       left: this.deadline ? Math.max(0, this.deadline - Date.now()) : null,
       watchOpen: this.watchOpen, spec: !!m.spec, watchers: this.specs.map(x => ({ id: x.id, name: x.name, on: !!x.sock })),
@@ -345,6 +347,7 @@ io.on('connection', sock => {
   on('opts', d => {
     const { r } = host();
     if (LIMITS.includes(d.turnSec)) r.turnSec = d.turnSec;
+    if (typeof d.mode === 'string' && Object.hasOwn(D.MODES, d.mode)) r.mode = d.mode;
     if (Number.isInteger(d.capacity)) { if (d.capacity < Math.max(r.kind.min, r.members.length) || d.capacity > r.kind.max) fail('人數上限不能低於目前人數'); r.capacity = d.capacity; }
     if (typeof d.name === 'string') r.name = clean(d.name, 16) || r.defName;
     if (typeof d.password === 'string') r.setPw(d.password);
@@ -353,7 +356,7 @@ io.on('connection', sock => {
   on('start', () => { const { r } = host(); r.start(); r.push(); });
   on('act', d => { const { r, m } = seated(); if (!r.game) fail('遊戲還沒開始'); if (m.proxy) fail('電腦代打中，請先取消代打'); r.game.act(m.id, d); r.push(); });
   on('respond', d => { const { r, m } = seated(); if (!r.game) fail('遊戲還沒開始'); if (m.proxy) fail('電腦代打中，請先取消代打'); r.game.respond(m.id, d.id, d.r); r.push(); });
-  on('chat', d => { const { r, m } = here(); if (m.spec && r.playing) fail('觀戰中不能發言'); const t = String(d.text || '').trim().slice(0, 200); if (t) { r.say(me, t, 0, r.playing || (!!r.game && d.game === true)); r.push(); } });
+  on('chat', d => { const { r, m } = here(); if (m.spec && r.playing) fail('觀戰中不能發言'); const t = String(d.text || '').trim().slice(0, 200); if (t) { if (r.playing) { const h = bot.hear(t, r.game.asks[m.id], r.game.players.filter(p => p.id !== m.id)); if (h) r.game.speak(m.id, h); } r.say(me, t, 0, r.playing || (!!r.game && d.game === true)); r.push(); } });
   // 語音：等待房間、遊戲中、遊戲結束後都能開／關麥克風。聲音在玩家之間直接傳，這裡只轉送連線協調訊息
   on('voice', d => {
     const { r, m } = here(), want = !!d.on;

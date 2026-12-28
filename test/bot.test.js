@@ -117,3 +117,62 @@ test('缺任務物品就去找得到的房間拿；已經有了就不專程去',
   g.players[2].pos = M.at(0, 0, 4); g.markers.set(shed, 'card'); g.markers.set(far, 'card'); g.P.a.pos = M.at(3, 2, 6);
   const D = M.distances([shed], []), from = D.get(g.P.a.pos); play(g); assert.ok(g.markers.size < 2 || D.get(g.P.a.pos) < from, '往車庫或酒窖靠近');
 });
+// ---------- 商量、宣稱、交易風險 ----------
+const near = g => { g.P.a.pos = M.at(2, 2, 2); g.P.b.pos = M.at(2, 3, 2); };
+test('商量：回合開頭說缺什麼、有什麼，同樣的話不重複；有人缺自己多的牌就去交易', () => {
+  const g = setup(3, 8); g.give('a', 'gloves', 'rope'); near(g);
+  const t = bot.talk(g.view('a')); assert.deepEqual([t.want, t.hold, t.have], [['hammer'], ['gloves'], ['rope']]); assert.match(t.text, /我有手套，還缺鐵鎚。我有多的繩索，可以換/);
+  g.speak('a', t); g.turnNo++; assert.equal(bot.talk(g.view('a')), null);
+  g.speak('b', { want: ['rope'] }); assert.match(bot.talk(g.view('a')).text, /^B，我有你要的繩索/);
+  assert.deepEqual(bot.decide(g.view('a')), { type: 'trade', target: 'b' }); g.act('a', { type: 'trade', target: 'b' }); g.respond('b', g.pending.id, bot.answer(g.view('b')));
+  assert.deepEqual(bot.answer(g.view('a')), { put: g.P.a.hand[1].id });
+});
+test('商量：來換自己缺的牌，對方不給就收回取消；對方給了才成交', () => {
+  for (const ok of [true, false]) {
+    const g = setup(3, 8); g.give('a', 'gloves', 'knife'); g.give('b', 'hammer', 'web'); g.P.b.mission = 3; near(g); g.speak('b', { have: ['hammer'] });
+    assert.deepEqual(bot.decide(g.view('a')), { type: 'trade', target: 'b' }); g.act('a', { type: 'trade', target: 'b' }); g.respond('b', g.pending.id, { agree: true });
+    const say = (p, r) => g.respond(p, g.pending.id, r), ai = () => bot.answer(g.view('a')); say('a', ai()); assert.equal(ai(), null, '等對方放牌');
+    if (ok) say('b', { put: g.P.b.hand[0].id });
+    say('b', { ok: true, v: g.pending.v }); while (g.pending) say('a', ai());
+    assert.equal(g.P.a.hand.some(c => c.k === 'hammer'), ok); assert.equal(g.P.a.hand.some(c => c.k === 'knife'), !ok);
+  }
+});
+test('商量：2 個人都要用、又找不到第 2 張時，讓對方先逃', () => {
+  const g = setup(5, 1); g.give('a', 'rope'); g.give('b', 'hook'); g.P.b.mission = 7; near(g); g.speak('b', { want: ['rope'], hold: ['hook'] });
+  assert.match(bot.talk(g.view('a')).text, /繩索先給你，你先逃/); assert.deepEqual(bot.decide(g.view('a')), { type: 'trade', target: 'b' });
+});
+test('聽懂真人說的話：缺什麼、有什麼、誰是喪屍', () => {
+  const ps = [{ id: 'x', name: '小明' }, { id: 'y', name: '阿瀾(AI)' }], h = (t, old) => { const r = bot.hear(t, old, ps); return r && [r.want.join(), r.have.join(), r.claims.map(c => c.id + c.as).join()]; };
+  for (const [t, want, have, claims] of [
+    ['我缺繩索、安全扣', 'hook,rope', '', ''], ['誰有手套？', 'gloves', '', ''], ['有沒有鐵鎚', 'hammer', '', ''], ['我有多的手套，可以給人', '', 'gloves', ''], ['繩索我用不到', '', 'rope', ''],
+    ['用手套換鐵鎚', 'hammer', 'gloves', ''], ['我有汽車鑰匙，還缺直升機鑰匙', 'gold', 'silver', ''], ['我缺地圖殘頁 2', 'map2', '', ''], ['有人要捕獸夾嗎', '', 'circle', ''],
+    ['小明是喪屍', '', '', 'xzombie'], ['我查過阿瀾，是人類', '', '', 'yhuman'], ['小明不是人類', '', '', 'xzombie'], ['小明不是喪屍', '', '', 'xhuman'],
+  ]) assert.deepEqual(h(t), [want, have, claims], t);
+  for (const t of ['大家好', '小明是喪屍嗎？', '小明是不是喪屍', '我是人類', '去停機坪集合', '我沒有繩索']) { const r = h(t); assert.ok(!r || r.every(x => !x), t + JSON.stringify(r)); }
+  assert.deepEqual(h('繩索找到了', { want: ['rope', 'hook'], have: [], hold: [] }), ['hook', '', '']); assert.deepEqual(h('都有了', { want: ['rope'], have: [], hold: [] }), ['', '', '']);
+});
+test('宣稱：人類公布查驗結果，只說 1 次；被冤枉會反駁', () => {
+  const g = setup(3, 1); g.P.b.zombie = true; g.turnNo = 5; g.peek(g.P.a, g.P.b); g.peek(g.P.a, g.P.d);
+  const t = bot.talk(g.view('a')); assert.deepEqual(t.claims.map(c => c.id + c.as).sort(), ['bzombie', 'dhuman']); assert.match(t.text, /我看過B的身分，是喪屍/);
+  g.speak('a', t); assert.equal(g.claims.a.b.seen, true); g.turnNo++; assert.equal(bot.talk(g.view('a')), null);
+  g.checked(g.P.d, g.P.a); g.speak('d', { claims: [{ id: 'a', as: 'zombie' }] }); assert.match(bot.talk(g.view('a')).text, /我是人類，D在說謊/);
+});
+test('宣稱：躲著的喪屍不會說出隊友，會反咬指控他的人，也不承認有多的任務物品', () => {
+  const g = setup(3, 1), rnd = Math.random; Object.assign(g.P.a, { zombie: true, know: { b: 'zombie' } }); g.P.b.zombie = true; g.give('a', 'gloves');
+  try { Math.random = () => 0.1; for (let i = 0; i < 6; i++) { g.turnNo++; const t = bot.talk(g.view('a')); if (!t) continue; assert.deepEqual(t.have, []); assert.ok(!t.claims.some(c => c.id === 'b' && c.as === 'zombie')); g.speak('a', t); } } finally { Math.random = rnd; }
+  assert.ok(g.claims.a, '說過謊'); g.claims = {}; g.speak('d', { claims: [{ id: 'a', as: 'zombie' }] }); g.turnNo++;
+  const t = bot.talk(g.view('a')); assert.deepEqual(t.claims, [{ id: 'd', as: 'zombie' }]);
+});
+// 5 人局（有病毒）：a 是人類，喪屍王還沒現身
+function five(cardUsers) {
+  const g = new Game(['a', 'b', 'c', 'd', 'e'].map(id => ({ id, name: id.toUpperCase() }))); g.P = Object.fromEntries(g.players.map(p => [p.id, p]));
+  g.players.forEach((p, i) => Object.assign(p, { role: 'guard', mission: [1, 3, 2, 6, 8][i], king: i === 2, zombie: i === 2, hand: [], know: {} })); g.markers.clear(); g.pending = null;
+  g.first = 0; g.turnIdx = 0; g.round = 4; for (const id of cardUsers) g.proof[id] = 4; let n = 900; g.give = (p, ...ks) => ks.forEach(k => g.P[p].hand.push({ id: n++, k, got: 1 })); return g;
+}
+const agrees = (g, by) => { g.pending = { id: 1, kind: 'tradeAsk', pid: 'a', data: { from: by, by } }; const r = bot.answer(g.view('a')).agree; g.pending = null; return r; };
+test('交易風險：可疑的人來就拒絕，用過牌的人就答應；急需的牌或有病毒血清時願意多冒險', () => {
+  let g = five(['b', 'd', 'e']); assert.equal(agrees(g, 'c'), false, '只剩他沒用過牌'); assert.equal(agrees(g, 'b'), true);
+  g = five(['b', 'd']); assert.equal(agrees(g, 'c'), false, '2 個人裡有 1 個是喪屍王'); g.speak('c', { have: ['rope'] }); assert.equal(agrees(g, 'c'), true, '他有自己缺的繩索');
+  g = five(['b', 'd']); g.give('a', 'antidote'); assert.equal(agrees(g, 'c'), true, '有病毒血清');
+  g = five(['b']); assert.equal(agrees(g, 'c'), true); g.checked(g.P.b, g.P.c); g.speak('b', { claims: [{ id: 'c', as: 'zombie' }] }); assert.equal(agrees(g, 'c'), false, '有人查過說他是喪屍');
+});

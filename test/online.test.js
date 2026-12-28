@@ -50,6 +50,8 @@ test('4 位真人＋1 位電腦連線玩完一場，含斷線重連', { timeout:
   assert.deepEqual([sum.name, sum.stage, sum.count, sum.locked, sum.host], ['測試房', 'waiting', 4, false, '甲']);
   assert.ok(!JSON.stringify(S[0].rooms).includes(tok[0]));
   assert.match((await ask(S[0], 'opts', { capacity: 3 })).error, /上限/);
+  assert.equal(rooms.get(R).mode, 'normal'); assert.match((await ask(S[1], 'opts', { mode: 'crazy' })).error, /房主/); await ask(S[0], 'opts', { mode: 'xx' }); await ask(S[0], 'opts', { mode: 'constructor' }); assert.equal(rooms.get(R).mode, 'normal');
+  await ask(S[0], 'opts', { mode: 'crazy' }); assert.equal(rooms.get(R).view(rooms.get(R).members[1]).mode, 'crazy');
   // 踢人、轉移房主
   await until(() => S[3].state); await ask(S[0], 'kick', { id: S[3].state.you }); await until(() => !S[3].state); assert.equal(S[3].state, null);
   await ask(S[3], 'join', { room: R }); await until(() => S[3].state);

@@ -23,16 +23,20 @@ const CARDS = {
   virus: ['病毒', 1, 'virus'],
   knife: ['刀子', 4, 'weapon'], pistol: ['手槍', 4, 'weapon'], sniper: ['狙擊槍', 1, 'weapon'], shotgun: ['散彈槍', 1, 'weapon'],
 };
-// 依人數調整。virus 病毒張數；deal 每人發幾張；antidote 病毒血清張數（沒寫就是 CARDS 的 2 張）
-// 能發的牌有 36 張（28 張物品卡和 8 張功能卡混在一起，6～7 人局多 2 張病毒血清），沒發完的加上病毒洗成 1 疊牌堆，4～7 人局是 24、22、16、12 張
-// 標誌 41 個，剛好放滿圓圈：指定房間的牌（見 HOMES）22 個，其他 19 個都是從牌堆抽 1 張。4、5 人局的牌堆夠抽（會剩 5、3 張），6、7 人局有 3、7 個標誌是空的
+// 遊戲模式。normal 一般模式：沒有病毒牌，任務物品每種 1 張（TWO 裡的還是 2 張）；crazy 瘋狂模式：加入病毒牌，任務物品每種 2 張
+const MODES = { normal: '一般模式', crazy: '瘋狂模式' };
+const TWO = ['rope', 'hook']; // 任務 1、7 都要這 2 樣，只有 1 張會很難湊齊
+const copies = (k, mode) => (mode === 'normal' && CARDS[k][2] === 'task' && !TWO.includes(k) ? 1 : CARDS[k][1]);
+// 依人數調整。virus 瘋狂模式的病毒張數；deal 每人發幾張；antidote 病毒血清張數（沒寫就是 CARDS 的 2 張）
+// 能發的牌有 36 張（28 張物品卡和 8 張功能卡混在一起，6～7 人局多 2 張病毒血清），沒發完的加上病毒洗成 1 疊牌堆，4～7 人局是 24、21、14、10 張，瘋狂模式再加病毒 1、1、2、2 張
+// 標誌 41 個，剛好放滿圓圈：指定房間的牌（見 HOMES）瘋狂模式 22 個、一般模式 14 個，其他都是從牌堆抽 1 張。瘋狂模式 4、5 人局的牌堆夠抽（會剩 6、3 張），其他情況有些標誌是空的
 const SETUP = {
-  4: { virus: 0, deal: 3 },
+  4: { virus: 1, deal: 3 },
   5: { virus: 1, deal: 3 },
   6: { virus: 2, deal: 4, antidote: 4 },
   7: { virus: 2, deal: 4, antidote: 4 },
 };
-// 指定房間的牌：任務物品和 2 把好槍一定在這些房間裡。任務物品每種 2 張：只有 1 種時 2 個房間各放 1 張；地圖殘頁有 3 種，3 個房間各放 2 張不同的。2 把好槍各放 1 個房間。哪張在哪裡是隨機的
+// 指定房間的牌：任務物品和 2 把好槍一定在這些房間裡。任務物品每種 2 張：只有 1 種時 2 個房間各放 1 張（一般模式只有 1 張，隨機放其中 1 個房間，地圖殘頁 3 個房間各 1 張）；地圖殘頁有 3 種，3 個房間各放 2 張不同的。2 把好槍各放 1 個房間。哪張在哪裡是隨機的
 const HOMES = [ // 依離大廳起始格的步數排，近的在前面；同一列的房間也是
   { cards: ['map1', 'map2', 'map3'], rooms: ['會議室', '主臥室', '停機坪'] }, { cards: ['silver'], rooms: ['書房', '主臥室'] },
   { cards: ['gloves'], rooms: ['廚房', '實驗室'] }, { cards: ['sniper', 'shotgun'], rooms: ['中控室', '槍械室'] },
@@ -57,4 +61,4 @@ const MISSIONS = {
 };
 const MAP_SPOTS = { map1: ['sewer', 'attic'], map2: ['sewer', 'cellar'], map3: ['attic', 'cellar'] };
 const RANGE = { knife: 1, hammer: 1, pistol: 5, shotgun: 7, sniper: 10 };
-module.exports = { HOMES, ROLES, CARDS, SETUP, MISSIONS, MAP_SPOTS, RANGE };
+module.exports = { MODES, copies, HOMES, ROLES, CARDS, SETUP, MISSIONS, MAP_SPOTS, RANGE };

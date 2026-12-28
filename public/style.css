@@ -90,6 +90,10 @@ body.photo,.dlg.wood{--wood:#5a3a22;--cream:#fbf2df;--cream2:#f1dfbd;--lamp:#e0a
 .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.host-tools{display:contents}.start p{margin:15px 0}.start button.sel{background:linear-gradient(180deg,#fcd34d,#e8b23a);border-color:#fbbf24;color:#222}
 .big{width:100%;padding:12px;font-size:17px}
 .set{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:28px;margin-bottom:10px;color:#9b94b5}.set select{width:auto;height:25px;padding:2px 6px;border-radius:6px;font-size:13px}
+/* 左右移的開關：大小、樣式和狼人殺的警長競選一樣；圓鈕在左＝關、在右＝開（亮起），文字在圓鈕的另一邊 */
+.sw{position:relative;flex:none;width:90px;height:27px;padding:0;border-radius:999px;font-size:12px;line-height:1;text-align:center;white-space:nowrap}.sw .sw-k{position:absolute;left:0;top:0;width:25px;height:100%;border-radius:50%;background:#cbd5e1;box-shadow:0 0 3px rgba(0,0,0,.45);transition:left .18s ease,background .18s}.sw .sw-t{display:inline-block;padding-left:25px}
+.sw.right .sw-k{left:calc(100% - 25px)}.sw.right .sw-t{padding:0 25px 0 0}.sw.sel,.t-zombie .sw.sel{background:linear-gradient(180deg,#fcd34d,#e8b23a);border-color:#fbbf24;color:#222}.sw.sel .sw-k{background:#fff}.modetip{margin:0 0 10px}
+@media (prefers-reduced-motion:reduce){.sw .sw-k{transition:none}}
 .count{display:inline-flex;align-items:center;gap:6px}.count b{min-width:18px;text-align:center;font-size:16px;color:#ece9f5}.count button{width:28px;height:28px;padding:0;border-radius:8px}
 .members{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
 .members li{display:flex;align-items:center;gap:8px;padding:6px 10px;min-height:39px;background:#1d1a2e;border-radius:10px}.members li>span:first-of-type{flex:1;min-width:0;overflow-wrap:anywhere}.members button{padding:4px 10px;font-size:13px}
