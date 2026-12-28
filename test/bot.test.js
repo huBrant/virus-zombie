@@ -332,3 +332,12 @@ test('急救箱：感染的人先補血多撐 1 回合，不急著改幫喪屍�
   g = pals(); g.P.a.hand = []; g.give('a', 'medkit'); g.P.b.hp = 3; g.P.b.poison = { by: 'c', toxic: false }; g.speak('b', bot.hear('我被感染了', null)); assert.match(bot.reply(g.view('a'), 'b', 'serum').text, /我沒有病毒血清，但有急救箱可以給你/);
   g = bitten(3); g.give('a', 'medkit'); assert.ok(!bot.talk(g.view('a')).have.includes('medkit')); assert.ok(!bot.talk(g.view('a')).want.includes('medkit'));
 });
+test('任務 12 只有 1 張病毒血清：先算划不划算，快逃出就留著，來不及逃或有喪屍追就送去救人', () => {
+  const g12 = (round, f = () => {}) => { const g = pals(); g.round = round; g.P.a.mission = 12; g.P.a.hand = []; g.give('a', 'antidote'); g.P.b.hp = 3; g.P.b.poison = { by: 'c', toxic: false }; g.speak('b', bot.hear('我被感染了', null)); f(g); return g; };
+  const gives = g => /有你要的病毒血清/.test((bot.talk(g.view('a')) || { text: '' }).text), says = g => bot.reply(g.view('a'), 'b', 'serum').text;
+  let g = g12(5); assert.ok(!gives(g), '還來得及自己逃'); assert.match(says(g), /自己要用/); play(g); assert.equal(g.pending, null);
+  g = g12(12); assert.ok(gives(g), '第 15 輪前來不及待滿'); assert.match(says(g), /我有病毒血清可以給你/); play(g); assert.equal(g.pending && g.pending.pid, 'b', '真的送去');
+  g = g12(12, g => { g.P.a.pos = M.at(4, 3, 4); g.P.a.lab = 4; g.P.b.pos = M.at(4, 4, 6); }); assert.ok(!gives(g), '再 1 回合就逃出');
+  g = g12(12, g => { g.P.a.know.b = 'zombie'; }); assert.ok(!gives(g)); g = g12(12, g => { g.P.b.pos = M.at(0, 11, 0); g.P.b.hp = 1; }); assert.ok(!gives(g), '趕不上救他');
+  g = g12(7); assert.ok(!gives(g)); g = g12(7, g => { g.P.c.pos = M.at(2, 0, 4); g.speak('b', { want: ['antidote'], rally: { at: 'gate', by: 7 } }); }); assert.ok(gives(g), '自己被追、他又能逃出');
+});

@@ -99,11 +99,25 @@ function danger(v, risk) { return viruses(v) > 0 && v.round >= 3 ? risk * Math.m
 function gain(v, x, risk) {
   return (x.give.some(c => c.k === 'antidote') ? 2 : x.give.some(c => c.k === 'medkit') ? 1 : 0) + x.get.length * 3 + x.give.length * (1.5 - 3 * risk) + (x.yield.length ? 1.5 - 5 * risk : 0) - danger(v, risk);
 }
+// 任務 12 只有 1 張病毒血清：留著自己逃，還是送給求救的人比較划算？回傳值得送的那個人，沒有就 null
+function part(v) {
+  if (v.me.mission !== 12 || bad(v) || self(v).poison || v.me.hand.filter(c => c.k === 'antidote').length !== 1) return null;
+  const me = self(v), G = guess(v), D = walk([me.pos], v.roped, v.traps), lab = Math.min(...LAB.map(c => steps(D, c)));
+  // 送出去或留著，再過 late 回合才開始，在實驗室待滿逃出的機會；第 15 輪前來不及就是 0
+  const done = (late, stayed) => { const t = Math.ceil(lab / 6) + MISSIONS[12].stay - stayed + late; return v.round + t - 1 > 15 ? 0 : 0.93 ** t * (chasers(v, me, 8).length ? 0.6 : 1); };
+  const keep = done(0, v.me.lab) * nth(v), has = o => v.players.some(p => p.id !== me.id && p.id !== o.id && !p.out && !p.revealed && p.ask && p.ask.have.includes('antidote') && G[p.id] < 0.5);
+  const best = v.players.filter(o => o.id !== me.id && !o.out && !o.revealed && !v.me.know[o.id] && G[o.id] < 0.5 && o.ask && o.ask.want.includes('antidote')).map(o => {
+    const late = o.poison && steps(D, o.pos) > 12 * Math.ceil(o.hp / o.poison), other = has(o); // late 趕不上；other 別人有多的
+    const save = late ? 0 : !o.poison ? 1 : other ? 0.5 : o.ask.rally ? 4 : 3; // 少 1 隻喪屍；他能逃出的話，還可能帶自己走
+    return { o, n: save && save * (1 - G[o.id]) + (other ? 0.5 : 0.15) * done(3, 0) * nth(v) - keep };
+  }).filter(x => x.n > 0).sort((a, b) => b.n - a.n)[0];
+  return best ? best.o.id : null;
+}
 // 和某個人交換有沒有用。get：他多的、我缺的；give：我多的、他缺的；yield：兩個人都要用、又找不到第 2 張，把我的給他，讓他先逃，之後再去撿
 function match(v, o, p = plan(v)) {
   const a = o.ask, none = { get: [], give: [], yield: [] };
   if (!a || bad(v)) return none;
-  const get = a.have.filter(k => p.want.includes(k)), give = p.spare.filter(c => a.want.includes(c.k)), mine = p.hold.filter(k => a.want.includes(k));
+  const get = a.have.filter(k => p.want.includes(k)), give = [...p.spare.filter(c => a.want.includes(c.k)), ...(a.want.includes('antidote') && part(v) === o.id ? v.me.hand.filter(c => c.k === 'antidote') : [])], mine = p.hold.filter(k => a.want.includes(k));
   const all = mine.length && (a.want.every(k => mine.includes(k)) || a.want.every(k => MAP_SPOTS[k]));
   const stuck = v.round >= 4 && a.hold.some(k => p.want.includes(k)) && !inRooms(v, p.want.filter(isTask).flatMap(homeOf)).length;
   return { get, give, yield: !get.length && !give.length && all && stuck ? mine.map(k => v.me.hand.find(c => c.k === k)) : [] };
@@ -277,9 +291,9 @@ function date(v, o, kind, p) {
   const mine = walk([me.pos], v.roped, v.traps), mid = M.cells.map((c, i) => [Math.max(steps(mine, i), steps(path, i)) + (steps(mine, i) + steps(path, i)) / 1000, i]).sort((a, b) => a[0] - b[0])[0];
   return mid[0] >= 99 ? ['路被封住了，現在碰不到面'] : [`在${spot(mid[1])}碰面，我會在那裡等你`, { at: mid[1] }];
 }
-// 對方要病毒血清。自己感染了或任務 12 要留 1 張；躲著的喪屍有時會騙人說有，好靠近他。yes：說了要給
+// 對方要病毒血清。自己感染了要留 1 張，任務 12 要看划不划算；躲著的喪屍有時會騙人說有，好靠近他。yes：說了要給
 function serum(v, o, p) {
-  const n = v.me.hand.filter(c => c.k === 'antidote').length, own = self(v).poison || v.me.mission === 12 ? 1 : 0, lie = bad(v) && Math.random() < 0.4;
+  const n = v.me.hand.filter(c => c.k === 'antidote').length, own = self(v).poison || (v.me.mission === 12 && part(v) !== o.id) ? 1 : 0, lie = bad(v) && Math.random() < 0.4;
   const kit = n <= own && !bad(v) && p.spare.some(c => c.k === 'medkit') && o.poison, what = kit && !lie ? '急救箱' : '病毒血清', none = n ? '我的病毒血清自己要用' : '我沒有病毒血清';
   if (!lie && !kit && (bad(v) || n <= own)) return [bad(v) ? '我沒有病毒血清' : none];
   if (!lie && guess(v)[o.id] >= 0.6) return ['我還不確定你是不是人類，先不給你'];
