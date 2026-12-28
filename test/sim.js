@@ -38,7 +38,7 @@ function randomAct(g, v) {
   for (const t of L.trade) o.push({ type: 'trade', target: t });
   for (const [c, u] of Object.entries(L.cards)) o.push({ type: 'use', card: +c, target: u.players && r(u.players), cell: u.cells && r(u.cells), door: u.doors && r(u.doors) });
   if (L.ability) o.push({ type: 'ability', target: L.ability.players && r(L.ability.players) });
-  if (L.mission) o.push({ type: 'mission' });
+  if (L.mission) o.push({ type: 'mission' }, ...(L.invite.length ? [{ type: 'mission', invite: L.invite.filter((_, i) => !i || Math.random() < 0.5) }] : []));
   if (L.unrope) o.push({ type: 'unrope', door: r(L.unrope) });
   if (L.flip && Math.random() < 0.2) o.push({ type: 'reveal' });
   return r(o);
@@ -49,6 +49,7 @@ function randomAnswer(v) {
     const h = v.me.hand[Math.floor(c() * v.me.hand.length)], x = c();
     return x < 0.35 && h ? { put: h.id } : x < 0.5 && h ? { back: h.id } : x < 0.55 ? { cancel: true } : x < 0.6 ? { ok: false } : { ok: true, v: d.v, antidote: c() < 0.5 };
   }
+  if (v.pending.kind === 'leave') return c() < 0.7 ? { invite: d.ids.slice(0, 2) } : {};
   return { use: v.pending.kind === 'defend' ? ['shield', 'block', ''][Math.floor(c() * 3)] : c() < 0.5, agree: c() < 0.7, antidote: c() < 0.5, card: d.cards && d.cards[0].id };
 }
 module.exports = n => { for (const kind of Object.keys(MODES)) for (const mode of ['bot', 'random']) test(`${mode} ${n} 人局${MODES[kind]}模擬 ${N / 2} 場`, () => {

@@ -254,7 +254,7 @@ function decide(v) {
   const z = v.me.zombie, sus = z ? {} : guess(v);
   const doubt = ids => ids.filter(id => !foe(id) && sus[id] > 0 && sus[id] < 0.95).sort((a, b) => sus[b] - sus[a])[0]; // 最值得查的人：最可疑、還沒確定的
 
-  if (!z && L.mission) return { type: 'mission' };
+  if (!z && L.mission) { const to = bring(v, L.invite); return to.length ? { type: 'mission', invite: to } : { type: 'mission' }; }
   // 喪屍
   if (z) {
     const prey = L.bite.filter(id => !v.me.know[id]);
@@ -400,6 +400,24 @@ function deal(v, d) {
   if (!v.me.zombie && !d.locked && (d.okOther || d.theirs.length) && net < -1) return { cancel: true };
   return d.ok ? null : { ok: true, v: d.v, antidote: true };
 }
+// 逃出時要帶誰：每帶 1 人多 2 分，但只要有 1 個喪屍同意，自己就出局。從最不可疑的開始，期望的分數變高才帶
+const nth = v => Math.max(4, 8 - new Set(v.players.filter(p => p.escaped).map(p => p.escaped)).size); // 下一個逃出的分數
+function bring(v, ids) {
+  const G = guess(v), own = nth(v), to = [];
+  let best = own, risk = 0;
+  for (const id of ids.filter(id => !v.me.know[id]).sort((a, b) => G[a] - G[b])) {
+    const x = (1 - risk - G[id]) * (own + 2 * (to.length + 1));
+    if (x <= best) break;
+    best = x; risk += G[id]; to.push(id);
+  }
+  return to;
+}
+// 要不要跟著逃：喪屍一定同意（對方出局，自己得 3 分）；人類跟著逃得 3 分，覺得靠自己逃得到更多分才拒絕
+function follow(v) {
+  if (v.me.zombie) return true;
+  const me = v.players.find(p => p.id === v.me.id), left = 16 - v.round;
+  return (v.me.done ? Math.min(0.85, left * 0.25) : Math.min(0.6, left * 0.055)) * (me.poison ? 0.5 : 1) * nth(v) < 3;
+}
 function answer(v) {
   const q = v.pending, d = q.data;
   switch (q.kind) {
@@ -410,6 +428,8 @@ function answer(v) {
       return { agree: v.me.zombie || (!v.me.know[d.by] && 0.8 + gain(v, match(v, o), risk) - risk > 0) };
     }
     case 'trade': return deal(v, d);
+    case 'invite': return { agree: follow(v) };
+    case 'leave': { const to = bring(v, d.ids); return to.length ? { invite: to } : {}; }
   }
   return {};
 }

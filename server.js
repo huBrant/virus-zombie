@@ -156,7 +156,11 @@ class Room {
     for (let i = bots.length; i < n; i++) this.add(free.splice(crypto.randomInt(free.length), 1)[0], true);
     if (n !== bots.length) this.say('', n ? `房主設定 AI 玩家：${n} 位` : '房主移除了所有 AI 玩家', 1);
   }
-  actor() { const g = this.game; return this.members.find(m => m.id === (g.pending ? g.pending.pid : g.cur.id)); }
+  // 現在要動作的人。邀請逃出時好幾個人同時要回答，電腦操作的先答
+  actor() {
+    const g = this.game, q = g.pending, ids = q ? q.left || [q.pid] : [g.cur.id], ms = this.members.filter(m => ids.includes(m.id));
+    return ms.find(m => this.auto(m)) || ms[0];
+  }
   // 交易視窗：兩個人都能動作，電腦操作的那一邊輪流做一個動作
   tickTrade(now) {
     const g = this.game, q = g.pending;

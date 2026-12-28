@@ -176,3 +176,10 @@ test('交易風險：可疑的人來就拒絕，用過牌的人就答應；急�
   g = five(['b', 'd']); g.give('a', 'antidote'); assert.equal(agrees(g, 'c'), true, '有病毒血清');
   g = five(['b']); assert.equal(agrees(g, 'c'), true); g.checked(g.P.b, g.P.c); g.speak('b', { claims: [{ id: 'c', as: 'zombie' }] }); assert.equal(agrees(g, 'c'), false, '有人查過說他是喪屍');
 });
+test('邀請逃出：電腦只帶信得過的人；喪屍一定同意，人類覺得自己逃得掉才拒絕', () => {
+  const g = setup(6), v = () => g.view('a'), P = g.P; g.mode = 'normal'; g.give('a', 'silver'); P.a.pos = M.at(3, 6, 8); P.c.revealed = false; for (const [i, p] of ['b', 'c', 'd'].entries()) P[p].pos = M.neighbors(P.a.pos, [])[i] ?? M.at(3, 5, 6);
+  const L = v().me.legal; assert.ok(L.mission && L.invite.length === 3); assert.deepEqual(bot.decide(v()), { type: 'mission' }, '不知道誰是喪屍王，就自己逃');
+  P.a.know.c = 'king'; const to = bot.decide(v()).invite; assert.deepEqual([...to].sort(), ['b', 'd'], '知道喪屍王是誰，就帶另外 2 個');
+  const ask = id => { g.pending = { id: 1, kind: 'invite', pid: id, left: [id], yes: [], data: { from: 'A', by: 'a', all: [id] } }; const r = bot.answer(g.view(id)).agree; g.pending = null; return r; };
+  assert.equal(ask('c'), true, '喪屍同意'); assert.equal(ask('b'), false, '還早，自己逃分數比較高'); g.round = 11; assert.equal(ask('b'), true, '快來不及了'); P.b.done = true; assert.equal(ask('b'), false, '任務做到了，自己逃');
+});

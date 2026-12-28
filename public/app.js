@@ -52,7 +52,7 @@ function act(a) {
     old = S; S = structuredClone(S);
     const g = G(), l = L(), n = l.dist[a.cell], p = me();
     startWalk(p.id, p.pos, a.cell); p.pos = a.cell; g.me.moved = true;
-    g.me.legal = { ...l, moves: [], takes: [], piles: [], weapons: {}, bite: [], trade: [], cards: {}, unrope: false, kingFlip: [], ability: null, mission: null, max: l.max - n, used: l.used + n, wait: true };
+    g.me.legal = { ...l, moves: [], takes: [], piles: [], weapons: {}, bite: [], trade: [], cards: {}, unrope: false, kingFlip: [], ability: null, mission: null, invite: [], byExit: false, max: l.max - n, used: l.used + n, wait: true };
     render();
   }
   const mid = S;
@@ -270,7 +270,7 @@ const setMode = m => {
   if (lv !== 'all' && !cells[m.move ? 'some' : 'every'](c => (lv === 'floor' ? D.cells[c].f === room.f : D.cells[c].room === room.name))) place = null;
   mode = m; tab = null; render();
 };
-const follow = () => { const p = P(G().current); return p.pos === null ? HALL : p.pos; }; // 中間的地圖跟著目前輪到的人
+const follow = () => { const f = !mode && floats.find(f => f.hold); if (f) return f.hold.at; const p = P(G().current); return p.pos === null ? HALL : p.pos; }; // 中間的地圖跟著目前輪到的人
 const baseLv = () => (innerWidth <= 860 ? 'room' : 'floor'); // 平常的大小：手機看一個房間，電腦看一個樓層
 // 目前看的地方：lv 是大小（all 全部、floor 樓層、room 房間），room 是看的房間。要在地圖上選格子時，自動換成看得到所有選項的大小
 function look() {
@@ -292,11 +292,14 @@ function wholeSize() {
 }
 // 從頭像中間往上飛的字：做了什麼、扣幾滴血、多幾張牌。同一個人有好幾個字時隔半秒飛一個，才不會疊在一起，也不會寬到蓋住隔壁的人。地圖重畫時接著播
 const floats = [], FLOAT = 1500, INK = { r: '#d81f1f', o: '#d96a00', b: '#0b62d6', g: '#14823a', w: '#5a6468' };
+// 逃出和回答邀請的字：鏡頭先留在原地讓大家看完，再換到下一位。逃出的人等「逃出」飛完才從地圖上消失
+const leaving = p => (p.pos === null ? floats.find(f => f.id === p.id && f.text === '逃出') : undefined), HOLD = ['逃出', '同意邀請', '拒絕邀請'];
 function floatUp(ups) {
   for (const [id, text, ink, at] of ups) {
     const gap = calm.matches ? FLOAT : at !== null && D.cells[at].r === 0 ? 1100 : 500; // 最上面一排往上飛的空間小，等前一個快消失再飛
-    const f = { id, text, ink, at, t: Math.max(performance.now(), ...floats.filter(o => o.id === id).map(o => o.t + gap)) }; f.key = `${id}-${f.t}`; floats.push(f);
-    setTimeout(() => { floats.splice(floats.indexOf(f), 1); document.querySelectorAll(`[data-fl="${f.key}"]`).forEach(e => e.remove()); }, f.t - performance.now() + FLOAT);
+    const said = text === '逃出' ? floats.filter(o => HOLD.indexOf(o.text) > 0).map(o => o.t + 1000) : []; // 大家的回答先飛，再一起逃出
+    const f = { id, text, ink, at, t: Math.max(performance.now(), ...said, ...floats.filter(o => o.id === id).map(o => o.t + gap)) }; if (HOLD.includes(text) && Number.isInteger(seen.pos)) f.hold = { at: seen.pos }; f.key = `${id}-${f.t}`; floats.push(f);
+    setTimeout(() => { floats.splice(floats.indexOf(f), 1); document.querySelectorAll(`[data-fl="${f.key}"]`).forEach(e => e.remove()); if (HOLD.includes(text) && !floats.some(o => HOLD.includes(o.text)) && U && S && S.game && seeGame()) { paint(); later(); } }, f.t - performance.now() + FLOAT);
   }
 }
 function drawFloats(svg, box, R, px) {
@@ -336,7 +339,7 @@ function mapView(whole) {
   for (const c of g.circles) { const [x, y] = xy(c); svg.append(s('circle', { cx: x + C / 2, cy: y + C / 2, r: 33, fill: 'none', stroke: '#1f6b55', 'stroke-width': 7, 'stroke-dasharray': '9 5' })); }
   // 掉在地上的牌：黃色小牌上寫張數。空格畫在左下角；有人站著就畫在頭像右上角，最後才放，不被頭像和名字蓋住
   const pileMark = (c, n, R) => { const [x, y] = xy(c), w = Math.max(28, px(15)), h = w * 1.2, X = R ? x + C / 2 + R * 0.8 - w / 2 : x + 5, Y = R ? y + C / 2 - R * 0.8 - h / 2 : y + C - 5 - h; return s('g', { class: 'pile', 'pointer-events': 'none' }, s('rect', { x: X, y: Y, width: w, height: h, rx: w / 9, fill: '#fcd34d', stroke: '#1f2623', 'stroke-width': w / 9 }), s('text', { x: X + w / 2, y: Y + h * 0.77, 'text-anchor': 'middle', 'font-size': w * (n > 9 ? 0.72 : 0.88), 'font-weight': 900 }, String(n))); };
-  const stood = new Set(g.players.filter(p => p.pos !== null).map(p => p.pos));
+  const stood = new Set(g.players.map(p => { const f = leaving(p); return f ? f.at : p.pos; }).filter(c => c !== null));
   const doorMark = (id, cls, on) => { for (const [a, b] of D.doors[id].edges) { const [x, y] = xy(a), [X, Y] = xy(b), w = X > x; const r = { x: w ? X - 13 : X + 5, y: w ? Y + 5 : Y - 13, width: w ? 26 : C - 10, height: w ? C - 10 : 26 }; svg.append(s('rect', { ...r, fill: cls, stroke: '#1f2623', 'stroke-width': 3, onclick: on, style: on && 'cursor:pointer' })); } };
   for (const d of g.roped) doorMark(d, '#aeb6b8');
   // 房名放在房間正中央；閣樓中間是望遠鏡，改放左上
@@ -353,15 +356,15 @@ function mapView(whole) {
   if (lit && lit.pos !== null) glow(lit, 'cur', R * (lit === self ? 2.5 : 2.1));
   if (self && self.pos !== null) glow(self, 'me', R * (lit === self ? 1.7 : 2));
   const tags = [], bars = []; // 名字和血條最後才放，不被旁邊的人蓋住
-  for (const p of [...g.players].sort((a, b) => top(a) - top(b))) if (p.pos !== null) {
-    const [x, y] = xy(p.pos), cx = x + C / 2, cy = y + C / 2, you = p.id === S.you, king = crowned(p);
+  for (const p of [...g.players].sort((a, b) => top(a) - top(b))) if (p.pos !== null || leaving(p)) {
+    const gone = leaving(p), [x, y] = xy(gone ? gone.at : p.pos), cx = x + C / 2, cy = y + C / 2, you = p.id === S.you, king = crowned(p);
     const pawn = s('g', { 'pointer-events': 'none' },
       s('clipPath', { id: pre + 'cp' + p.seat }, s('circle', { cx, cy, r: R })),
       s('image', { href: pic(`pawn-${p.role}${p.revealed ? '-z' : ''}`), x: cx - R, y: cy - R, width: 2 * R, height: 2 * R, 'clip-path': `url(#${pre}cp${p.seat})` }),
       s('circle', { cx, cy, r: R, fill: 'none', stroke: you ? '#0a84ff' : p === lit ? '#ffa800' : p.revealed ? '#4d6a3c' : '#1f2623', 'stroke-width': you || p === lit ? 7 : 4 }));
     const tag = s('g', { 'pointer-events': 'none' }, (you || king || lv !== 'all' || u < 3) && label(cx, cy + R + px(5, 6), (king ? '👑' : '') + (you ? '你' : lv !== 'all' || u < 3 ? p.name : ''), px(12, 20), you ? { fill: '#14608f' } : {}));
     const bar = s('g', { 'pointer-events': 'none' }, ...(lv === 'all' ? [] : hpBar(p, cx - R, cy + R + px(5, 6) + px(3, 5), 2 * R, px(7, 11))));
-    for (const e of [pawn, tag, bar]) walkOn(p.id, p.pos, e);
+    for (const e of [pawn, tag, bar]) if (gone) e.animate([{ opacity: 1 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }], { duration: FLOAT, fill: 'both' }).currentTime = performance.now() - gone.t; else walkOn(p.id, p.pos, e);
     svg.append(pawn); tags.push(tag); bars.push(bar);
   }
   svg.append(...tags, ...bars);
@@ -411,7 +414,7 @@ function floorBtns() {
 // 地圖切到別的地方時才出現的「回到」按鈕，和點到電梯、出口時的說明
 function mapNote() {
   const { lv, room } = look(), home = roomOf(follow()), lift = sel !== null && LIFT.has(sel), exit = sel !== null && EXIT.find(e => e.cells.includes(sel));
-  return [(lift || exit) && h('span.warn', {}, lift ? (L() && L().moves.includes(sel) && !(LIFT.has(me().pos) && D.cells[sel].f === D.cells[me().pos].f) ? '⚠ 走進電梯後，這回合不能再走出來' : '電梯：要用電梯磁扣才能搭') : `出口（${exit.name}）：只能逃出`),
+  return [(lift || exit) && h('span.warn', {}, lift ? (L() && L().moves.includes(sel) && !(LIFT.has(me().pos) && D.cells[sel].f === D.cells[me().pos].f) ? '⚠ 走進電梯後，這回合不能再走出來' : '電梯：要用電梯磁扣才能搭') : `出口（${exit.name}）：要站在這裡才能逃出`),
     lv !== 'all' && (lv !== baseLv() && place || (lv === 'floor' ? home.f !== room.f : home !== room)) && btn(G().current === S.you ? '回到我的位置' : '回到輪到的人', () => { place = null; if (mode) mode.near = false; render(); }, 'back')];
 }
 // 這回合（還沒動作就用上一位）的路線：箭頭是走到哪裡，紅線是對誰做事，圓圈是拿取或放置的格子
@@ -642,7 +645,7 @@ function actions() {
     if (z.length) return [(who && who.id !== S.you || goal !== c || trap) && h('span.hint', {}, who && who.id !== S.you ? `對 ${who.name}${!m.zombie && !m.acted && who.revealed && cantHit(who) ? `：打不到，${cantHit(who)}` : ''}` : `${D.cells[sel].room}${trap && goal === c ? '：會踩到狗便便' : ''}`), lastStep, ...z, btn('取消', () => { sel = null; render(); })];
   }
   const no = sel !== null && !l.wait && !(sel === me().pos && STAIR.has(sel)) && [h('span.hint', {}, `${D.cells[sel].room}：${whyNot(sel)}`), btn('取消', () => { sel = null; render(); })];
-  // 順序固定：能力／同類轉化／現身、移動、上樓／下樓、取消移動、使用、交易、拿取、拆除／破門、攻擊／撕咬、逃出、結束
+  // 順序固定：能力／同類轉化／現身、移動、上樓／下樓、取消移動、使用、交易、拿取、拆除／破門、攻擊／撕咬、結束。可以逃出時，自己逃出和邀請逃出排最前面，手機才不會被擠到畫面外
   if (l.ability) { const r = D.roles[me().role][m.zombie ? 'z' : 'h']; const go = () => useIt(l.ability, r[0], { type: 'ability' }); a.push(btn(r[0], () => (l.ability.players ? go() : confirmBox(`使用「${r[0]}」？`, r[2] + '。', '使用', go, 'go')), '', { title: r[2] })); }
   if (l.kingFlip.length) a.push(btn('同類轉化', () => pickPlayers('同類轉化誰？（你也會現身，整場 1 次）', l.kingFlip, t => act({ type: 'kingFlip', target: t })), 'bad'));
   if (l.flip) a.push(btn('現身', () => confirmBox('要現身嗎？', '可以用喪屍能力，但不能再拿取和交易，任務物品會掉在腳下。' + (m.king ? '也不能再用同類轉化。' : '') + '現身後不能反悔。', '現身', () => act({ type: 'reveal' }))));
@@ -659,11 +662,14 @@ function actions() {
   for (const d of l.unrope || []) a.push(btn(l.unrope.length > 1 ? `${undo}（${D.doors[d].name}）` : undo, () => confirmBox(hid ? `拆除${D.doors[d].name}的鐵鍊？` : `破開${D.doors[d].name}？`, `會用掉這回合的行動。${me().revealed ? '鐵鍊會掉在你腳下。' : '鐵鍊會收到你手上。'}`, undo, () => act({ type: 'unrope', door: d }), 'go')));
   if (Object.keys(l.weapons).length) a.push(btn('攻擊', () => doAttack()));
   if (l.bite.length) a.push(btn(m.bites ? '撕咬(再1次)' : '撕咬', () => { const go = t => act({ type: 'bite', target: t }); pickPlayers(me().revealed ? '撕咬誰？' : '撕咬誰？（撕咬後就會現身）', l.bite, go); }, 'bad'));
-  if (l.mission) a.push(btn('逃出', () => act({ type: 'mission' }), 'go'));
+  if (l.mission) {
+    const none = !l.invite.length && '距離 4 以內沒有可以邀請的玩家';
+    a.unshift(btn('自己逃出', () => act({ type: 'mission' }), 'go'), none ? btn('邀請逃出', () => toast(none), 'off', { 'aria-disabled': 'true', title: none }) : btn('邀請逃出', () => dialog('pick', inviteBody(l.invite, to => { close(); act({ type: 'mission', invite: to }); }, btn('取消', close)))));
+  }
   // 結束：這回合還沒移動就先確認，免得按錯。可以不動，所以不擋；已經行動過、又不能再走時直接結束
   const finish = () => act({ type: 'end' }), idle = !m.moved && (!stuck ? `你還沒移動${m.acted ? '' : '，也還沒行動'}。` : !m.acted && '這回合不能移動，你也還沒行動。');
   const end = btn('結束', () => (idle ? confirmBox('直接結束回合？', idle, '結束', finish, 'go') : finish()), m.acted && !l.moves.length && !l.wait && !l.takes.length ? 'go' : '');
-  return [no, lastStep, ...a, end];
+  return [no, l.byExit && h('span.hint', {}, '站到「出口」格才能逃出'), lastStep, ...a, end];
 }
 // 任務物品、狙擊槍和散彈槍在哪些房間：where 是一句話，homesTable 是全部的表，自己任務要找的排在最上面、標成金色
 const homeName = o => (o.cards[0] === 'map1' ? '地圖殘頁' : o.cards.map(k => D.cards[k]).join('、')), homeAll = o => o.cards.reduce((s, k) => s + D.copies[G().mode][k], 0), homeRooms = o => (homeAll(o) < o.rooms.length ? `${o.rooms.join('或')}，只有 1 張` : `${o.rooms.join('、')}各 ${homeAll(o) / o.rooms.length} 張`); // homeAll：全部幾張。一般模式有些只有 1 張，在其中 1 個房間
@@ -754,6 +760,14 @@ function game() {
   document.title = mine ? '● 輪到你了 - 喪屍病毒' : '喪屍病毒';
 }
 
+// 邀請逃出：點名字勾選要帶的人，可以只選 1 個，也可以選好幾個。other 是左邊的按鈕
+function inviteBody(ids, f, other) {
+  const on = new Set(ids.length === 1 ? ids : []), yes = btn('', () => f([...on]), 'go');
+  const sync = () => { yes.disabled = !on.size; yes.textContent = on.size ? `邀請 ${on.size} 人` : '邀請'; };
+  const list = ids.map(id => { const p = P(id), b = btn(`${p.name}（${D.roles[p.role].name}）`, () => { on.has(id) ? on.delete(id) : on.add(id); b.classList.toggle('sel', on.has(id)); b.setAttribute('aria-pressed', on.has(id)); sync(); }, on.has(id) ? 'sel' : '', { 'aria-pressed': on.has(id) }); return b; });
+  sync();
+  return [h('h2', {}, '邀請誰一起逃出？'), h('p', { style: 'margin:0' }, '每帶 1 位人類逃出，你多得 2 分。只要有喪屍同意，你就出局。沒有人同意，你就自己逃出。'), h('div.choice', {}, list), foot(other, yes)];
+}
 // ---------- 被動詢問 ----------
 function prompt2(q) {
   const d = q.data, key = 'must' + q.id;
@@ -763,6 +777,8 @@ function prompt2(q) {
   switch (q.kind) {
     case 'defend': return box(`${d.by} 攻擊命中你！`, p(d.text + '。' + (!G().me.zombie && G().me.hand.some(c => c.k === 'vest') && !d.text.startsWith('狙擊槍') ? '防彈衣會自動減傷。' : '')), btn('承受', () => go({})), d.block && btn('用格擋，完全擋下', () => go({ use: 'block' }), 'go'), d.shield && btn('打出「毫髮無傷」，全部擋下', () => go({ use: 'shield' }), 'go'));
     case 'antidote': return box('你抽到了病毒！', p('要公開打出病毒血清嗎？不用就會變成喪屍。'), btn('不用', () => go({ use: false }), 'bad'), btn('打出病毒血清', () => go({ use: true }), 'go'));
+    case 'leave': return dialog(key, inviteBody(d.ids, to => go({ invite: to }), btn('自己逃出', () => go({}), 'go')), { must: 1 });
+    case 'invite': return box(`${d.from} 邀請你一起逃出`, p((G().me.zombie ? `你是喪屍。同意後，${d.from} 會出局，你得 3 分，但你要現身。` : '同意就能逃出屋子，得 3 分，不用完成自己的任務，手牌留在原地。如果有喪屍也同意，這次就逃不成，你會留在屋裡。') + (d.all.length > 1 ? `這次一共邀請 ${d.all.length} 人。` : '')), btn('拒絕', () => go({ agree: false })), btn('同意', () => go({ agree: true }), 'go'));
     case 'tradeAsk': return box(`${d.from} 想和你交易`, p('小心：對方放上病毒後，交易就不能取消。'), btn('不同意', () => go({ agree: false })), btn('同意交易', () => go({ agree: true }), 'go'));
   }
 }
@@ -798,7 +814,7 @@ function showPeek(k) {
 function showIntro() {
   const m = G().me; if (!m) return;
   dialog('intro', [h('h2', {}, m.king ? '你是喪屍王，別說出來' : '你是人類，想辦法逃出去'), h('div.cards.big', {}, img('role-' + me().role), img('mission-' + m.mission)),
-    h('p', { style: 'margin:0' }, m.king ? '只要有 1 位人類沒逃出，喪屍族就獲勝。第 3 輪起可以撕咬別人，第 5 輪起可以轉化別人。喪屍不能用物品卡和功能卡，但現身前可以交易。' : (m.mission === 12 ? '做到任務，第 5 輪起就會立刻逃出。' : '找到任務要的東西，第 5 輪起走到出口逃出。') + '活著的人類全部逃出，人類隊才獲勝。小心，有人是喪屍王。'), h('p', { style: 'margin:0' }, '點綠色格子走路，走到紅色「?」旁邊可以拿牌。'), where() && h('p', { style: 'margin:0' }, h('b', {}, where() + '。'), '地圖上會用金框標出來。'), foot(btn('開始', close, 'go'))], { wide: 1 });
+    h('p', { style: 'margin:0' }, m.king ? '只要有 1 位人類沒逃出，喪屍族就獲勝。第 3 輪起可以撕咬別人，第 5 輪起可以轉化別人。喪屍不能用物品卡和功能卡，但現身前可以交易。' : (m.mission === 12 ? '做到任務，第 5 輪起就會立刻逃出。' : '找到任務要的東西，第 5 輪起站到「出口」格逃出。') + '活著的人類全部逃出，人類隊才獲勝。小心，有人是喪屍王。'), h('p', { style: 'margin:0' }, '點綠色格子走路，走到紅色「?」旁邊可以拿牌。'), where() && h('p', { style: 'margin:0' }, h('b', {}, where() + '。'), '地圖上會用金框標出來。'), foot(btn('開始', close, 'go'))], { wide: 1 });
 }
 function showOver() {
   const g = G(), o = g.over, host = S.host === S.you; $('#toasts').replaceChildren(); // 先前的通知也收掉
@@ -806,7 +822,7 @@ function showOver() {
   dialog('over', [h('h2', {}, o.winner === 'human' ? '人類隊獲勝' : '喪屍族獲勝'), h('p', { style: 'margin:0' }, o.reason), h('div.scroll', {}, h('table.score', {}, h('tr', {}, [['名次'], ['玩家'], ['身分與任務', 'role'], ['得分', 'got-h'], ['累計', 'sum-h']].map(([t, c]) => h('th', { class: c || '' }, t))), rows.map(r => {
     const p = P(r.id), by = p.infectedBy, m = S.members.find(x => x.id === r.id);
     return h('tr', {}, h('td.n', {}, r.rank), h('td', {}, h('b', {}, p.name), h('div', {}, r.titles.map(t => h('span.tag.g', { style: 'margin-right:4px' }, t)))),
-      h('td.role', {}, p.king ? '喪屍王' : p.zombie ? `喪屍（${by.by ? `被 ${P(by.by).name} ${by.how === 'bite' ? '撕咬' : '轉化'}` : '自己拿到病毒'}）` : '人類', p.out && (p.escaped ? '，已逃出' : '，出局'), h('div.muted', {}, `任務：${D.missions[p.mission]}`)),
+      h('td.role', {}, p.king ? '喪屍王' : p.zombie ? `喪屍（${by.by ? `被 ${P(by.by).name} ${by.how === 'bite' ? '撕咬' : '轉化'}` : '自己拿到病毒'}）` : '人類', p.out && (p.led ? `，被 ${P(p.led).name} 帶出` : p.escaped ? '，已逃出' : '，出局'), h('div.muted', {}, `任務：${D.missions[p.mission]}`)),
       h('td.got', {}, h('span.n', {}, r.score), h('div.muted.items', {}, r.items.map(([t, n]) => h('div', {}, `${t} +${n}`)))), h('td.n.sum', {}, m ? m.total : ''));
   }))), h('p.muted', { style: 'margin:0' }, `已玩 ${S.gameNo} 場，建議連玩 3 場比總分。`), foot(btn('看地圖', close), btn('回到房間', () => { backAt = gid(); close(); render(); }), S.watchers.length > 0 && h('span.muted', {}, `觀戰 ${S.watchers.length} 人`), host ? btn('再玩一場', () => send('start'), 'go') : h('span.muted', {}, '等房主開下一場'))], { wide: 'result' });
 }
@@ -819,7 +835,7 @@ function later() { // 依序顯示：詢問 > 查看結果 > 結算
   if (dlgKey && dlgKey.startsWith('must')) { dlgKey = null; $('#layer').replaceChildren(); }
   if (dlgKey) return;
   if (queue.length) return queue.shift()();
-  if (g.over && seen.over !== gid()) { seen.over = gid(); showOver(); }
+  if (g.over && seen.over !== gid() && !floats.some(f => HOLD.includes(f.text))) { seen.over = gid(); showOver(); } // 最後 1 個人的「逃出」飛完才結算
 }
 function news() {
   const g = G(), last = g.logs.length ? g.logs[g.logs.length - 1].id : 0;

@@ -204,7 +204,7 @@ test('情報交流：人類查到喪屍要現身；都是人類就互看，不�
   g = setup(); [i] = g.give('c', 'inspect'); g.turn('c'); assert.throws(() => g.act('c', { type: 'use', card: i, target: 'd' }), /不能用/); assert.ok(!g.P.d.zombie && !g.P.c.revealed);
 });
 test('逃出：只有自己離開，手牌留在出口；活著的人類全部逃出，人類隊才獲勝，分數照順序遞減', () => {
-  const g = setup(), { a, b, c, d } = g.P; a.kills = 1; g.give('a', 'silver', 'rope', 'hook'); at(g, 'a', 6, 7, 3); at(g, 'b', 4, 5, 3); const cell = a.pos;
+  const g = setup(), { a, b, c, d } = g.P; a.kills = 1; g.give('a', 'silver', 'rope', 'hook'); at(g, 'a', 6, 8, 3); at(g, 'b', 4, 5, 3); const cell = a.pos;
   g.act('a', { type: 'mission' }); assert.ok(!g.over && a.out); assert.equal(a.escaped, 1); assert.equal(b.escaped, 0, '旁邊的人不會跟著逃'); assert.equal(g.cur, b, '換下一位');
   assert.deepEqual(g.piles.get(cell).map(x => x.k), ['silver', 'rope', 'hook']); const v = g.view('b').players[0]; assert.deepEqual([v.out, v.escaped, v.pos, v.cards], [true, 1, null, 0]); assert.ok(g.view('a').me.done);
   assert.ok(!c.revealed, '有人逃出時，躲著的喪屍不用現身'); assert.throws(() => g.act('a', { type: 'end' }), /還沒輪到你/);
@@ -212,11 +212,50 @@ test('逃出：只有自己離開，手牌留在出口；活著的人類全部�
   assert.equal(g.over.winner, 'human'); assert.match(g.over.reason, /全部逃出/); assert.deepEqual(g.over.rows.map(r => r.score), [8 + 3, 7, 0, 6]); assert.deepEqual(g.over.rows.map(r => r.titles.includes('逃脫王')), [true, false, false, false]);
 });
 test('有人逃出後，留下的人類變成喪屍、出局或第 15 輪還沒逃出，都是喪屍族獲勝；逃出的分數保留', () => {
-  const go = () => { const g = setup(); g.give('a', 'silver'); at(g, 'a', 6, 7, 3); g.act('a', { type: 'mission' }); return g; }, sc = g => g.over.rows.map(r => r.score);
+  const go = () => { const g = setup(); g.give('a', 'silver'); at(g, 'a', 6, 8, 3); g.act('a', { type: 'mission' }); return g; }, sc = g => g.over.rows.map(r => r.score);
   let g = go(); g.turnByBite(g.P.b, g.P.c, '被撕咬'); assert.ok(!g.over, 'd 還在'); g.turnByBite(g.P.d, g.P.c, '被撕咬'); assert.equal(g.over.winner, 'zombie'); assert.deepEqual(sc(g), [8, 6, 9, 6]);
   g = go(); g.kill(g.P.b); g.kill(g.P.d); g.checkEnd(); assert.equal(g.over.winner, 'zombie'); assert.deepEqual(sc(g), [8, 0, 3, 0]);
   g = go(); g.round = 15; g.P.d.kills = 1; for (const p of ['b', 'c', 'd']) g.act(p, { type: 'end' }); assert.equal(g.over.winner, 'zombie'); assert.match(g.over.reason, /還有人類沒逃出/); assert.deepEqual(sc(g), [8, 0, 3, 3]);
   g = go(); g.kill(g.P.c); assert.ok(!g.over, '喪屍全部出局也要逃'); g.kill(g.P.b); g.turn('d'); g.give('d', 'gloves', 'hammer'); g.P.d.pos = M.exits.gate.cells[0]; g.act('d', { type: 'mission' }); assert.equal(g.over.winner, 'human', '出局的人不用逃'); assert.deepEqual(sc(g), [8, 0, 0, 7]);
+});
+// a 站在車庫出口拿著汽車鑰匙，b、d 是人類，c 是喪屍王，都在距離 4 以內
+const party = (n = 4) => { const g = setup(n); g.give('a', 'silver'); at(g, 'a', 6, 8, 3); const near = M.cells.map((_, i) => i).filter(i => i !== g.P.a.pos && M.aimDist(g.P.a.pos, i, []) <= 4); ['b', 'c', 'd'].forEach((p, i) => { g.P[p].pos = near[i]; }); return g; };
+const scores = g => g.over.rows.map(r => r.score);
+test('邀請逃出：距離 4 以內、還沒現身的人都能邀請，可以只選 1 個；超過距離、已現身或被封殺的不行', () => {
+  const g = party(), L = () => g.legal(g.P.a); assert.deepEqual(L().invite.sort(), ['b', 'c', 'd'], '看不出誰是喪屍');
+  g.P.b.pos = M.at(4, 11, 0); assert.deepEqual(L().invite.sort(), ['c', 'd']); g.P.c.revealed = true; assert.deepEqual(L().invite, ['d']); g.P.d.next.lock = true; assert.deepEqual(L().invite, []);
+  for (const invite of [[], ['b'], ['d'], ['a'], 'd', null]) assert.throws(() => g.act('a', { type: 'mission', invite }), /不能邀請/); g.P.d.next.lock = false; assert.throws(() => g.act('a', { type: 'mission', invite: ['d', 'd'] }), /不能邀請/);
+  assert.ok(!g.P.a.acted && !g.pending, '邀請失敗不會用掉行動'); g.round = 4; assert.deepEqual(L().invite, []);
+});
+test('邀請逃出：同意的人類一起逃出，手牌留在自己的格子；被帶的人得 3 分、不算名次，邀請的人每帶 1 人加 2 分', () => {
+  let g = party(); g.give('b', 'rope'); const cell = g.P.b.pos; g.P.b.kills = 1; g.act('a', { type: 'mission', invite: ['b', 'd'] });
+  assert.equal(g.view('b').pending.kind, 'invite'); assert.equal(g.view('d').pending.kind, 'invite'); assert.equal(g.view('a').pending, null); assert.equal(g.view('c').pending, null); assert.throws(() => g.say('c', { agree: true }), /已經結束/);
+  g.say('d', { agree: true }); assert.equal(g.view('d').pending, null, '回答過了'); assert.ok(!g.P.d.out, '全部回答後才公布'); assert.ok(!g.logs.some(l => /同意/.test(l.text))); assert.throws(() => g.say('d', { agree: false }), /已經結束/);
+  g.say('b', { agree: true }); assert.equal(g.over.winner, 'human'); assert.deepEqual(scores(g), [8 + 4, 3 + 3, 0, 3]); assert.deepEqual(g.over.rows.map(r => r.titles.includes('逃脫王')), [true, false, false, false]); assert.deepEqual(g.piles.get(cell).map(c => c.k), ['rope']);
+  g = party(); g.act('a', { type: 'mission', invite: ['b'] }); g.say('b', { agree: true }); assert.ok(!g.over); assert.equal(g.cur.id, 'c', '逃出的人不再輪到'); assert.ok(!g.P.c.revealed);
+  g.turn('d'); g.give('d', 'gloves', 'hammer'); g.P.d.pos = M.exits.gate.cells[0]; g.act('d', { type: 'mission' }); assert.deepEqual(scores(g), [10, 3, 0, 7], '被帶的人不佔名次');
+});
+test('邀請逃出：拒絕、時間到都算不去；沒有人同意就自己逃出', () => {
+  let g = party(); g.act('a', { type: 'mission', invite: ['b', 'c'] }); g.say('b', { agree: false }); g.timeout(); assert.ok(!g.pending); assert.equal(g.P.a.escaped, 1); assert.equal(g.P.a.guided, 0); assert.ok(!g.P.b.out && !g.P.c.out && !g.P.c.revealed, '拒絕的喪屍不用現身');
+  g = party(); g.act('a', { type: 'mission' }); assert.ok(g.P.a.escaped && !g.pending, '自己逃出不問別人');
+});
+test('邀請逃出：有喪屍同意，只有邀請的人出局；同意的人類留在原地，喪屍現身得 3 分', () => {
+  let g = party(); g.P.a.kills = 1; const cell = g.P.a.pos; g.act('a', { type: 'mission', invite: ['b', 'c', 'd'] }); for (const p of ['b', 'c']) g.say(p, { agree: true }); g.say('d', { agree: false });
+  const { a, b, c, d } = g.P; assert.ok(a.out && !a.escaped); assert.ok(!b.out && !d.out && !c.out && c.revealed); assert.equal(c.hp, 14); assert.deepEqual(g.piles.get(cell).map(x => x.k), ['silver']); assert.equal(g.cur.id, 'b'); assert.ok(!g.over);
+  g.kill(b); g.kill(d); g.checkEnd(); assert.deepEqual(scores(g), [0, 0, 3 + 3, 0]);
+  g = party(); g.kill(g.P.b); g.kill(g.P.d); g.act('a', { type: 'mission', invite: ['c'] }); g.say('c', { agree: true }); assert.equal(g.over.winner, 'zombie', '最後 1 位人類出局');
+});
+test('邀請逃出的飛字：都是橘色；全部回答後才飛「同意邀請」「拒絕邀請」，逃出的人再飛「逃出」', () => {
+  const ups = g => g.view('d').logs.flatMap(l => l.up || []).map(([id, t, c]) => [id, t, c].join(' '));
+  let g = party(); g.act('a', { type: 'mission', invite: ['b', 'd'] }); g.say('b', { agree: true }); assert.deepEqual(ups(g).slice(-1), ['a 邀請逃出 o'], '還沒全部回答，看不到別人的答案');
+  const at = g.P.b.pos; g.say('d', { agree: false }); assert.deepEqual(ups(g).slice(-4), ['b 同意邀請 o', 'd 拒絕邀請 o', 'a 逃出 o', 'b 逃出 o']); assert.equal(g.view('d').logs.flatMap(l => l.up || []).at(-1)[3], at, '字飛在他原本的位置');
+  g = party(); g.act('a', { type: 'mission' }); assert.equal(ups(g).at(-1), 'a 逃出 o');
+  g = party(); g.act('a', { type: 'mission', invite: ['c'] }); g.say('c', { agree: true }); assert.ok(!ups(g).some(t => / 逃出 /.test(t))); assert.ok(ups(g).includes('c 同意邀請 o'));
+});
+test('任務 12 邀請逃出：停留滿 5 回合時，附近有人就先問要不要邀請；時間到算自己逃出', () => {
+  const start = () => { const g = setup(4, 5); g.P.a.mission = 12; g.P.a.lab = 4; g.give('a', 'antidote'); at(g, 'a', 3, 3, 4); at(g, 'b', 4, 3, 4); g.turn('a'); g.act('a', { type: 'end' }); return g; };
+  let g = start(); assert.deepEqual(g.view('a').pending.data, { ids: ['b'] }); assert.throws(() => g.say('a', { invite: ['d'] }), /不能邀請/); g.say('a', { invite: ['b'] }); g.say('b', { agree: true }); assert.deepEqual([g.P.a.guided, g.P.b.led, g.cur.id], [1, 'a', 'c']);
+  g = start(); g.say('a', {}); assert.ok(g.P.a.escaped && !g.P.b.out); g = start(); g.timeout(); assert.ok(g.P.a.escaped && !g.P.b.out && !g.pending);
 });
 test('逃出的分數：8、7、6、5、4，第 6 個也是 4', () => {
   const g = setup(7); let i = 0; for (const p of g.players) if (!p.zombie) { p.escaped = ++i; p.out = true; } g.finish('human', ''); assert.deepEqual(g.over.rows.map(r => r.score), [8, 7, 0, 6, 5, 4, 4]);
@@ -236,6 +275,15 @@ test('每張任務：物品和出口都要對', () => {
     if (x) { g.kill(g.P.b); g.kill(g.P.d); g.act('a', { type: 'mission' }); assert.equal(g.over.winner, 'human'); }
   }
   for (const [two, e] of [[['map1', 'map3'], 'attic'], [['map2', 'map3'], 'cellar']]) { const g = setup(); g.P.a.mission = 4; g.P.a.pos = M.exits[e].cells[0]; g.give('a', ...two); assert.ok(g.legal(g.P.a).mission); }
+});
+test('逃出要站在出口格上：出口有好幾格時任何 1 格都可以，站在旁邊不行，只會提示', () => {
+  const all = Object.keys(M.exits).flatMap(k => M.exits[k].cells.map(c => [k, c])); assert.deepEqual(Object.values(M.exits).map(e => e.cells.length), [4, 1, 2, 2, 2, 1, 1]);
+  const kit = { heli: [6, 'gold'], duct: [9, 'rope', 'hook', 'gold'], gate: [8, 'gloves', 'hammer'], garage: [3, 'silver'], sewer: [7, 'rope', 'hook'], attic: [4, 'map1', 'map3'], cellar: [4, 'map2', 'map3'] };
+  for (const [k, c] of all) {
+    const g = setup(), a = g.P.a, [m, ...ks] = kit[k]; a.mission = m; g.give('a', ...ks); a.pos = c; let L = g.legal(a); assert.ok(L.mission && !L.byExit, `${k} ${c}`);
+    for (const n of M.neighbors(c, []).filter(n => !M.exits[k].cells.includes(n))) { a.pos = n; L = g.legal(a); assert.equal(L.mission, null, `${k} 旁邊`); assert.ok(L.byExit); assert.throws(() => g.act('a', { type: 'mission' }), /還不能執行任務/); }
+    g.round = 4; assert.ok(!g.legal(a).byExit, '第 5 輪才提示');
+  }
 });
 test('任務 3、6：只要帶對鑰匙到出口，旁邊沒有人也能逃出；封殺的回合不能', () => {
   for (const [m, key, wrong, exit] of [[3, 'silver', 'gold', 'garage'], [6, 'gold', 'silver', 'heli']]) {
@@ -339,7 +387,7 @@ test('明星的誘惑：沿直線拉到旁邊，旁邊有人不能拉，中間�
   g = make(); g.traps.add(M.at(2, 3, 2)); g.act('d', { type: 'ability', target: 'b' }); assert.equal(g.P.b.pos, M.at(2, 3, 2)); assert.equal(g.P.b.next.stun, true); assert.equal(g.traps.size, 0);
 });
 test('富商的封殺：不能逃出和交易', () => {
-  const z = setup(); z.turn('c'); z.P.c.role = 'merchant'; z.P.c.zUses = 1; z.reveal(z.P.c); at(z, 'c', 2, 4); at(z, 'd', 2, 7); at(z, 'a', 2, 8); at(z, 'b', 10, 0); z.P.d.mission = 8; const [k] = z.give('d', 'gloves', 'hammer');
+  const z = setup(); z.turn('c'); z.P.c.role = 'merchant'; z.P.c.zUses = 1; z.reveal(z.P.c); at(z, 'c', 2, 5); at(z, 'd', 2, 8); at(z, 'a', 2, 7); at(z, 'b', 10, 0); z.P.d.mission = 8; const [k] = z.give('d', 'gloves', 'hammer');
   z.act('c', { type: 'ability', target: 'd' }); assert.equal(z.legal(z.P.c).ability, null); z.act('c', { type: 'end' });
   const L = z.legal(z.P.d); assert.equal(L.mission, null); assert.deepEqual(L.trade, []); assert.throws(() => z.act('d', { type: 'trade', target: 'a' }));
   z.act('d', { type: 'end' }); z.act('a', { type: 'end' }); z.act('b', { type: 'end' }); z.act('c', { type: 'end' }); assert.ok(z.legal(z.P.d).mission, '只影響 1 個回合');

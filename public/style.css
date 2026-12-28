@@ -181,6 +181,7 @@ svg .glow{pointer-events:none}svg .glow.cur circle{animation:pulse 1.4s ease-in-
 .tips{display:flex;flex-wrap:wrap;gap:0 12px;align-items:center;flex:0 1 auto;max-width:50%;max-height:42px;overflow:hidden auto;scrollbar-width:none}.tips:empty,.btns:empty{display:none}
 .btns{display:flex;gap:8px;flex:0 1 auto;min-width:0;height:100%;align-items:center;overflow:auto hidden;scrollbar-width:none;--l:0px;--r:0px;-webkit-mask-image:linear-gradient(90deg,transparent,#000 var(--l),#000 calc(100% - var(--r)),transparent);mask-image:linear-gradient(90deg,transparent,#000 var(--l),#000 calc(100% - var(--r)),transparent)}.btns.more{--r:36px}.btns.less{--l:36px}
 .acts button{flex:none;white-space:nowrap}.acts button.off{opacity:.4;filter:grayscale(1);cursor:not-allowed}
+@media (max-width:420px){.acts button{padding-left:10px;padding-right:10px}}
 .acts .hint{font-weight:700;line-height:20px}.acts .warn{color:#fcd34d;font-size:12.5px;line-height:18px}.acts .back{border-style:dashed}
 .acts button{transition:opacity .15s .12s}.wait .acts button{opacity:.5}
 
@@ -220,6 +221,7 @@ svg .glow{pointer-events:none}svg .glow.cur circle{animation:pulse 1.4s ease-in-
 .cards img{width:132px;border:1px solid var(--ink);border-radius:8px;display:block}
 .cards.big img{width:min(230px,38vw)}
 .choice{display:flex;gap:8px;flex-wrap:wrap}
+.choice button.sel:not(.cardb){background:linear-gradient(180deg,#fcd34d,#e8b23a);border-color:#fbbf24;color:#222}
 /* 建立、加入房間等單一欄位的彈窗：間距照狼人殺 */
 .dlg.ask{display:block}.dlg.ask h2{margin-bottom:17.5px}.dlg.ask label{display:block;margin:12px 0}.dlg.ask input{margin-top:6px}.dlg.ask form .foot.foot.foot{position:static;margin:14px 0 0;padding:0;background:none}button.ghost{background:transparent}
 .choice button.cardb img{width:104px;border:3px solid var(--line);border-radius:8px;display:block;opacity:.62}

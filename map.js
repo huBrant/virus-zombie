@@ -148,9 +148,9 @@ function distances(goals, roped) {
   }
   return D;
 }
-const nearExit = (cell, key, roped) => exits[key].cells.some(c => c === cell || adjacent(cell, c, roped));
+const onExit = (cell, key) => exits[key].cells.includes(cell); // 要站在出口格上才能逃出；出口有好幾格時，任何 1 格都可以
 
 // 電梯：每層樓同一個位置，占 4 格，只有右邊是開口（見 open）。走進去的那個回合不能再走出來（見 leave）；要用電梯磁扣才能搭
 const lifts = FLOORS.map((F, f) => [[0, 3], [1, 3], [0, 4], [1, 4]].map(([c, r]) => at(f, c, r)));
 const isLift = c => lifts[cells[c].f].includes(c);
-module.exports = { lifts, isLift, FLOORS, cells, at, doors, doorOf, stairs, stairTo, spots, starts, exits, open, neighbors, adjacent, lineDist, aimDist, reach, way, distances, step, nearExit, leave, into, openLifts };
+module.exports = { lifts, isLift, FLOORS, cells, at, doors, doorOf, stairs, stairTo, spots, starts, exits, open, neighbors, adjacent, lineDist, aimDist, reach, way, distances, step, onExit, leave, into, openLifts };

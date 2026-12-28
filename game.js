@@ -39,7 +39,8 @@ class Game {
     const cellsAt = this.shuffle([...M.starts]);
     this.players = players.map((p, i) => ({
       id: p.id, name: p.name, seat: i, role: roles[i], mission: missions[i], king: missions[i] === 2,
-      zombie: missions[i] === 2, revealed: false, out: false, escaped: 0, hp: 7, maxHp: 7, pos: cellsAt[i],
+      zombie: missions[i] === 2, revealed: false, out: false, escaped: 0, led: null, guided: 0, lured: 0, // led 被誰帶出去；guided 帶了幾位人類逃出；lured 喪屍受邀時同意，讓幾個人出局
+      hp: 7, maxHp: 7, pos: cellsAt[i],
       hand: cards.splice(0, cfg.deal), poison: null, infectedBy: null,
       hUses: ROLES[roles[i]].h[1], zUses: ROLES[roles[i]].z[1],
       now: fx(), next: fx(), skipNext: false, trapped: 0, shieldTurn: -1,
@@ -177,7 +178,10 @@ class Game {
     }
     if (this.labReady(p)) { // 任務 12：在實驗室結束自己的回合才算停留 1 回合，連續 5 回合就逃出
       p.lab++;
-      if (p.lab >= MISSIONS[12].stay && this.round >= 5 && !p.now.lock) return this.escape(p);
+      if (p.lab >= MISSIONS[12].stay && this.round >= 5 && !p.now.lock) {
+        const ids = this.guests(p);
+        return ids.length ? this.ask(p, 'leave', { ids }, {}, r => (r.invite === undefined ? this.escape(p) : this.invite(p, r.invite))) : this.escape(p);
+      }
       this.tell(p, `你帶著病毒血清在實驗室停留了 ${p.lab} 回合`, { pop: `已在實驗室停留 ${p.lab} 回合` });
     }
     this.nextTurn();
@@ -235,12 +239,37 @@ class Game {
   checkEnd() {
     if (!this.over && !this.players.some(p => this.human(p))) this.finish('zombie', this.players.some(p => p.escaped) ? '留在屋裡的人類都沒能逃出' : '屋裡已經沒有人類了');
   }
-  // 逃出：手牌全部留在原地，離開遊戲；屋裡還有人類就換下一位，全部逃出人類隊才獲勝。escaped 是第幾個逃出的
-  escape(p) {
+  // 帶人逃出：距離 4 以內、還沒現身的人都能邀請；被封殺的人不能逃出，所以不能邀請
+  guests(p) { return this.within(p, 4, o => !o.revealed && !o.next.lock); }
+  // 被邀請的人同時決定（left 還沒回答的人），全部回答後才公布。有喪屍同意，邀請的人就出局，其他同意的人類留在原地；沒有人同意就自己逃出
+  invite(p, to) {
+    const can = this.guests(p);
+    if (!Array.isArray(to) || !to.length || new Set(to).size !== to.length || !to.every(id => can.includes(id))) fail('不能邀請這些人');
+    const who = to.map(id => this.byId(id)), yes = [];
+    this.log(`${p.name} 邀請 ${who.map(o => o.name).join('、')} 一起逃出`, '', null, `${p.name} 邀請 ${who.length} 人逃出`, [[p, '邀請逃出', 'o']]);
+    this.pending = { id: this.nextPending++, kind: 'invite', pid: to[0], left: [...to], yes, data: { from: p.name, by: p.id, all: to }, def: {}, cb: () => this.together(p, who, yes) };
+  }
+  together(p, who, said) {
+    const yes = who.filter(o => said.includes(o.id)), no = who.filter(o => !yes.includes(o)), bad = yes.filter(o => o.zombie), names = a => a.map(o => o.name).join('、');
+    this.log([yes.length && `${names(yes)} 同意`, no.length && `${names(no)} 拒絕`].filter(Boolean).join('，'), '', null, '', who.map(o => [o, yes.includes(o) ? '同意邀請' : '拒絕邀請', 'o']));
+    if (!bad.length) return this.escape(p, yes);
+    this.log(`${names(bad)} 是喪屍，${p.name} 逃出失敗`, 'zombie', null, `${names(bad)} 是喪屍，${p.name} 出局`);
+    for (const o of bad) { o.lured++; this.reveal(o); }
+    this.kill(p);
+    this.checkEnd(); this.nextTurn();
+  }
+  // 逃出：手牌全部留在原地，離開遊戲；屋裡還有人類就換下一位，全部逃出人類隊才獲勝。escaped 是第幾個逃出的，被帶出去的人（led）不算名次
+  escape(p, guests = []) {
     const cards = p.hand;
-    this.log(`${p.name} 完成任務「${MISSIONS[p.mission].name}」，逃出屋子！`, 'good', null, `${p.name} 逃出屋子`, [[p, '逃出', 'g']]);
-    p.out = p.done = true; p.escaped = 1 + this.players.filter(o => o.escaped).length; p.poison = null; p.hand = [];
+    this.log(`${p.name} 完成任務「${MISSIONS[p.mission].name}」，逃出屋子！`, 'good', null, guests.length ? `${p.name} 帶 ${guests.length} 人逃出` : `${p.name} 逃出屋子`, [[p, '逃出', 'o']]);
+    p.out = p.done = true; p.escaped = 1 + this.players.filter(o => o.escaped && !o.led).length; p.poison = null; p.hand = []; p.guided = guests.length;
     if (cards.length) { this.drop(p.pos, cards); this.log(`${p.name} 的 ${cards.length} 張牌留在原地`); }
+    for (const o of guests) {
+      const left = o.hand;
+      o.out = true; o.escaped = p.escaped; o.led = p.id; o.poison = null; o.hand = [];
+      this.log(`${o.name} 跟著 ${p.name} 逃出屋子！`, 'good', null, '', [[o, '逃出', 'o']]);
+      if (left.length) { this.drop(o.pos, left); this.log(`${o.name} 的 ${left.length} 張牌留在原地`); }
+    }
     if (this.players.some(o => this.human(o))) return this.nextTurn();
     this.finish('human', '活著的人類全部逃出');
   }
@@ -253,15 +282,17 @@ class Game {
       if (p.zombie) {
         const v = this.players.filter(o => o.infectedBy && o.infectedBy.by === p.id);
         const b = v.filter(o => o.infectedBy.how === 'bite').length, i = v.length - b;
-        add(`撕咬成喪屍 ${b} 人`, b * 3); add(`轉化 ${i} 人`, i * 2);
+        add(`撕咬成喪屍 ${b} 人`, b * 3); add(`轉化 ${i} 人`, i * 2); add(`騙 ${p.lured} 人邀請逃出`, p.lured * 3);
         if (winner === 'zombie' && !p.out) { add('喪屍族獲勝', p.king ? 3 : 6); }
       } else if (p.escaped || !p.out) {
-        if (p.escaped) add(`第 ${p.escaped} 個逃出`, Math.max(4, 9 - p.escaped)); // 8、7、6、5、4，之後都是 4
+        if (p.led) add('受邀逃出', 3);
+        else if (p.escaped) add(`第 ${p.escaped} 個逃出`, Math.max(4, 9 - p.escaped)); // 8、7、6、5、4，之後都是 4
+        add(`帶 ${p.guided} 人逃出`, p.guided * 2);
         add(`打死喪屍 ${p.kills} 隻`, p.kills * 3); add('打死喪屍王', p.kingKills * 5);
       }
       return { id: p.id, items, score: items.reduce((s, x) => s + x[1], 0), titles: [] };
     });
-    const lead = this.players.find(p => p.escaped === 1); if (lead) rows[lead.seat].titles.push('逃脫王');
+    const lead = this.players.find(p => p.escaped === 1 && !p.led); if (lead) rows[lead.seat].titles.push('逃脫王');
     if (winner === 'zombie') {
       const king = this.players.find(p => p.king);
       const rivals = this.players.filter(p => p.zombie && !p.king && rows[p.seat].score > rows[king.seat].score);
@@ -301,7 +332,7 @@ class Game {
   // ---------- 合法行動 ----------
   legal(p) {
     if (this.over || this.pending || p !== this.cur || p.out) return null;
-    const L = { moves: [], takes: [], piles: [], weapons: {}, bite: [], trade: [], cards: {}, unrope: false, flip: p.zombie && !p.revealed, kingFlip: [], ability: null, mission: null, max: p.halt ? 0 : Math.max(0, this.moveMax(p) - p.steps), used: p.steps, halt: p.halt, boxed: p.boxed, extra: p.extra, dist: {} }; // max 還能走幾步；dist 走到各格要幾步
+    const L = { moves: [], takes: [], piles: [], weapons: {}, bite: [], trade: [], cards: {}, unrope: false, flip: p.zombie && !p.revealed, kingFlip: [], ability: null, mission: null, invite: [], byExit: false, max: p.halt ? 0 : Math.max(0, this.moveMax(p) - p.steps), used: p.steps, halt: p.halt, boxed: p.boxed, extra: p.extra, dist: {} }; // max 還能走幾步；dist 走到各格要幾步
     const act = !p.acted, hid = !p.revealed;
     if (L.max) {
       for (const [c, o] of M.reach(p.pos, L.max, { roped: this.roped, stop: this.traps, boxed: p.boxed }))
@@ -319,7 +350,7 @@ class Game {
       // 提出的人至少要放 1 張，手上只有還不能傳的病毒時不能交易
       if (p.hand.some(c => this.canGive(c)) && !p.now.lock) L.trade = this.within(p, p.role === 'merchant' && !p.zombie ? 3 : 1, o => !o.revealed && !o.next.lock); // 被封殺的人，到他下一回合結束前別人也不能找他交易
       if (p.king && this.round >= 5 && !p.flipUsed) L.kingFlip = this.within(p, 2, o => !o.revealed);
-      L.mission = this.missionReady(p);
+      L.mission = this.missionReady(p); if (L.mission) L.invite = this.guests(p); else L.byExit = M.neighbors(p.pos, this.roped).some(c => this.missionReady(p, c)); // 就在出口旁邊，再走 1 步就能逃出
     }
     if (p.zombie && (act || p.bites > 0) && !(p.king && this.round < 3))
       L.bite = this.within(p, p.revealed && p.role === 'hunter' ? 2 : 1, o => !o.revealed);
@@ -378,21 +409,21 @@ class Game {
     for (let c = t.pos, d = this.dist(p, t); d > 1; d--) path.push(c = M.neighbors(c, this.roped).find(x => M.lineDist(p.pos, x, this.roped) === d - 1));
     return path;
   }
-  missionReady(p) {
+  missionReady(p, pos = p.pos) {
     if (!this.human(p) || this.round < 5) return null;
-    const near = k => M.nearExit(p.pos, k, this.roped), has = k => !!this.has(p, k), m = MISSIONS[p.mission];
+    const on = k => M.onExit(pos, k), has = k => !!this.has(p, k), m = MISSIONS[p.mission];
     const maps = Object.keys(MAP_SPOTS).filter(has);
     const E = p.now.lock ? null : { label: '完成任務，逃出屋子', escape: 1 }; // 被「封殺」的回合不能逃出
     switch (p.mission) {
       case 4: {
-        for (const k of ['sewer', 'attic', 'cellar']) if (near(k) && maps.filter(x => MAP_SPOTS[x].includes(k)).length === 2) return E;
+        for (const k of ['sewer', 'attic', 'cellar']) if (on(k) && maps.filter(x => MAP_SPOTS[x].includes(k)).length === 2) return E;
         return null;
       }
-      case 5: return near('gate') && this.goal(p) ? E : null;
-      case 9: return near('duct') && this.goal(p) ? E : null;
-      case 10: case 11: return this.hunted(p) && near('gate') ? E : null;
+      case 5: return on('gate') && this.goal(p) ? E : null;
+      case 9: return on('duct') && this.goal(p) ? E : null;
+      case 10: case 11: return this.hunted(p) && on('gate') ? E : null;
     }
-    return m.need && this.goal(p) && m.exits.some(near) ? E : null;
+    return m.need && this.goal(p) && m.exits.some(on) ? E : null;
   }
 
   // ---------- 玩家指令 ----------
@@ -476,8 +507,9 @@ class Game {
       }
       case 'mission': {
         if (!L.mission) fail('現在還不能執行任務');
+        if (a.invite !== undefined && (!Array.isArray(a.invite) || !a.invite.length || new Set(a.invite).size !== a.invite.length || !a.invite.every(id => L.invite.includes(id)))) fail('不能邀請這些人');
         spend(); stay();
-        return this.escape(p);
+        return a.invite === undefined ? this.escape(p) : this.invite(p, a.invite);
       }
       case 'unrope': {
         if (!L.unrope) fail('這裡沒有可以拆除的鐵鍊');
@@ -759,8 +791,12 @@ class Game {
 
   respond(pid, id, r) {
     const q = this.pending;
-    if (!q || !(q.pids || [q.pid]).includes(pid) || q.id !== id) fail('這個詢問已經結束');
+    if (!q || !(q.pids || q.left || [q.pid]).includes(pid) || q.id !== id) fail('這個詢問已經結束');
     if (q.pids) { this.tradeStep(q, pid, r && typeof r === 'object' ? r : {}); this.checkTasks(); return; }
+    if (q.left) { // 邀請逃出：每個人各自回答，全部回答完才公布
+      q.left = q.left.filter(id => id !== pid); if (r && r.agree === true) q.yes.push(pid);
+      if (q.left.length) { q.pid = q.left[0]; return; }
+    }
     this.pending = null;
     try { q.cb(r && typeof r === 'object' ? r : {}); this.checkTasks(); } catch (e) { if (e instanceof RuleError) this.pending = q; throw e; }
   }
@@ -772,6 +808,7 @@ class Game {
       if (this.tradeLocked(q)) this.finishTrade(q);
       else { this.pending = null; this.log('交易時間到，沒有完成', '', null, '交易時間到'); }
       this.checkTasks();
+    } else if (this.pending && this.pending.left) { const q = this.pending; for (const id of [...q.left]) this.respond(id, q.id, {}); // 沒回答的人算拒絕
     } else if (this.pending) { const q = this.pending; this.respond(q.pid, q.id, q.def); }
     else { this.log(`${this.cur.name} 時間到，自動結束回合`); this.endTurn(this.cur); this.checkTasks(); }
   }
@@ -779,10 +816,10 @@ class Game {
   // ---------- 每位玩家看到的畫面 ----------
   view(pid) {
     const me = this.byId(pid), end = !!this.over;
-    const q = this.pending, deal = q && q.pids, mineQ = q && me && (deal || [q.pid]).includes(pid);
+    const q = this.pending, deal = q && q.pids, mineQ = q && me && (deal || q.left || [q.pid]).includes(pid);
     return {
       mode: this.mode, trails: this.trails, round: this.round, last: LAST_ROUND, turnNo: this.turnNo, current: this.cur.id,
-      waiting: deal ? (mineQ ? (q.sides[pid].ok ? deal.find(id => id !== pid) : pid) : deal[0]) : q ? q.pid : this.cur.id,
+      waiting: deal ? (mineQ ? (q.sides[pid].ok ? deal.find(id => id !== pid) : pid) : deal[0]) : q ? (mineQ ? pid : q.pid) : this.cur.id,
       trading: deal || null, // 正在交易的 2 個人；放了什麼、確認了沒有，別人都看不到
       pending: mineQ ? { id: q.id, kind: q.kind, data: deal ? this.tradeView(q, me) : q.data } : null,
       markers: [...this.markers.keys()], piles: [...this.piles].map(([c, a]) => [c, a.length]),
@@ -792,7 +829,7 @@ class Game {
         id: p.id, name: p.name, seat: p.seat, role: p.role, revealed: p.revealed, out: p.out, escaped: p.escaped, hp: p.hp, maxHp: p.maxHp,
         pos: p.out ? null : p.pos, cards: p.hand.length + (q && q.kind === 'antidote' && q.pid === p.id ? 1 : 0), poison: p.poison ? (p.poison.toxic ? 3 : 2) : 0,
         skip: p.skipNext, trapped: p.trapped, now: p.now, next: p.next, king: (p.king && p.revealed) || end ? p.king : undefined, ask: this.asks[p.id] || null,
-        ...(end ? { zombie: p.zombie, mission: p.mission, infectedBy: p.infectedBy, hand: p.hand.map(c => c.k) } : {}),
+        ...(end ? { zombie: p.zombie, mission: p.mission, infectedBy: p.infectedBy, led: p.led, hand: p.hand.map(c => c.k) } : {}),
       })),
       me: me && {
         id: me.id, hand: me.hand, mission: me.mission, zombie: me.zombie, king: me.king, know: me.know,
