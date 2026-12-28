@@ -183,6 +183,13 @@ test('邀請逃出：電腦只帶信得過的人；喪屍一定同意，人類�
   const ask = id => { g.pending = { id: 1, kind: 'invite', pid: id, left: [id], yes: [], data: { from: 'A', by: 'a', all: [id] } }; const r = bot.answer(g.view(id)).agree; g.pending = null; return r; };
   assert.equal(ask('c'), true, '喪屍同意'); assert.equal(ask('b'), false, '還早，自己逃分數比較高'); g.round = 11; assert.equal(ask('b'), true, '快來不及了'); P.b.done = true; assert.equal(ask('b'), false, '任務做到了，自己逃');
 });
+test('人類隊獲勝多 2 分：信得過的人都帶；第 8 輪覺得跟著逃比較好', () => {
+  // a 要逃出，b 在旁邊，喪屍王是別人
+  const mk = alone => { const g = setup(6), P = g.P; g.mode = 'normal'; g.give('a', 'silver'); P.a.pos = M.at(3, 6, 8); P.b.pos = M.at(3, 5, 8); P.d.pos = M.at(0, 11, 8); P.a.know.c = 'king'; if (alone) P.d.out = true; return bot.decide(g.view('a')); };
+  assert.deepEqual(mk(true).invite, ['b']); assert.deepEqual(mk(false).invite, ['b']);
+  const ask = round => { const g = setup(round), P = g.P; g.mode = 'normal'; P.c.revealed = false; g.pending = { id: 1, kind: 'invite', pid: 'b', left: ['b'], yes: [], data: { from: 'A', by: 'a', all: ['b'] } }; return bot.answer(g.view('b')).agree; };
+  assert.equal(ask(5), false, '還早，自己逃'); assert.equal(ask(8), true, '跟著逃');
+});
 // a 帶著汽車鑰匙；喪屍王 c 躲在很遠的地方
 const ready = (round, hand = ['silver']) => { const g = setup(round); g.give('a', ...hand); g.P.a.pos = M.at(3, 5, 4); Object.assign(g.P.c, { revealed: false, pos: M.at(0, 11, 0) }); return g; };
 test('完成任務時號召大家去出口：說 1 次就好，走到一半才完成也會馬上說；又做不到時請大家先別去', () => {
@@ -532,7 +539,7 @@ test('真人號召後：電腦衡量再回答，答應了就走到出口 4 格�
   let g = mk(); assert.match(say4(g, '我任務好了，要去大門的一起來'), /^回覆B，我跟你去大門，大約 \d 回合到$/); assert.equal(g.asks.a.join, 'b'); assert.equal(g.asks.b.rally.by, 12);
   const cells = M.exits.gate.cells, dist = () => Math.min(...cells.map(c => M.aimDist(c, g.P.a.pos, []))); for (let i = 0; i < 3; i++) { next(g, 'a'); play(g); g.pending = null; } assert.ok(dist() <= 4, '走到邀請得到的地方'); assert.ok(!cells.includes(g.P.a.pos), '不擋住出口');
   assert.equal(say4(g, '先別來了'), '回覆B，好，我先不去了'); assert.equal(g.asks.a.join, null);
-  assert.equal(say4(mk(), '我可以逃出了，誰要跟我走'), '回覆B，你要去哪個出口？'); assert.match(say4(mk(6), 'A，跟我去大門'), /^回覆B，我想靠自己逃出/);
+  assert.equal(say4(mk(), '我可以逃出了，誰要跟我走'), '回覆B，你要去哪個出口？'); assert.match(say4(mk(5), 'A，跟我去大門'), /^回覆B，我想靠自己逃出/);
   assert.match(say4(mk(12, g => { g.P.a.mission = 8; g.give('a', 'gloves', 'hammer'); }), 'A，跟我去停機坪'), /我的任務也完成了，我要去大門逃出/); assert.match(say4(mk(12, g => { g.P.b.zombie = g.P.b.revealed = true; }), 'A，跟我去大門'), /你是喪屍，我不跟你走/);
   assert.match(say4(mk(12, g => { g.proof = {}; g.P.c.revealed = false; g.claims = { d: { b: { as: 'zombie', seen: true, no: 1 } } }; g.proof.d = 12; }), 'A，跟我去大門'), /不確定你是不是人類/); assert.match(say4(mk(12, g => { g.P.a.zombie = g.P.a.revealed = true; }), 'A，跟我去大門'), /我就是喪屍/);
   assert.match(say4(mk(14, g => { g.P.a.pos = M.at(4, 11, 8); g.P.b.pos = M.exits.gate.cells[0]; }), 'A，跟我去大門'), /跟你去大門|太遠了，趕不上/);

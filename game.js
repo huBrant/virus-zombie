@@ -294,13 +294,15 @@ class Game {
         const v = this.players.filter(o => o.infectedBy && o.infectedBy.by === p.id);
         const b = v.filter(o => o.infectedBy.how === 'bite').length, i = v.length - b;
         add(`撕咬成喪屍 ${b} 人`, b * 3); add(`轉化 ${i} 人`, i * 2); add(`騙 ${p.lured} 人邀請逃出`, p.lured * 3);
-        if (winner === 'zombie' && !p.out) { add('喪屍族獲勝', p.king ? 3 : 6); }
-      } else if (p.escaped || !p.out) {
+        if (winner === 'zombie') add('喪屍族獲勝', p.king ? 2 : 4); // 出局的喪屍也有
+      } else { // 出局的人類也留著打死喪屍的分數
         if (p.led) add('受邀逃出', 3);
-        else if (p.escaped) add(`第 ${p.escaped} 個逃出`, Math.max(4, 9 - p.escaped)); // 8、7、6、5、4，之後都是 4
+        else if (p.escaped) add(`第 ${p.escaped} 個逃出`, Math.max(3, 8 - p.escaped)); // 7、6、5、4、3，之後都是 3
+        if (p.escaped && !p.led) add(`任務 ${p.mission} 逃出`, p.mission === 12 || p.mission === 4 && this.mode === 'normal' ? 1 : 0); // 比較難的任務多 1 分，任務 4 在瘋狂模式不難
         add(`帶 ${p.guided} 人逃出`, p.guided * 2);
-        add(`打死喪屍 ${p.kills} 隻`, p.kills * 3); add('打死喪屍王', p.kingKills * 5);
+        add(`打死喪屍 ${p.kills} 隻`, p.kills * 2); add('打死喪屍王', p.kingKills * 4);
       }
+      if (winner === 'human' && !p.zombie) add('人類隊獲勝', 2); // 受邀逃出和出局的人類也有
       return { id: p.id, items, score: items.reduce((s, x) => s + x[1], 0), titles: [] };
     });
     const lead = this.players.find(p => p.escaped === 1 && !p.led); if (lead) rows[lead.seat].titles.push('逃脫王');
@@ -577,15 +579,12 @@ class Game {
     const what = `${p.name} 用${CARDS[w.k][0]}攻擊 ${t.name}`; // 精簡文字等結果出來才顯示：對方扣幾滴血、失敗或被擋下
     const aim = p.now.aim, plus = aim ? 2 : 0; p.now.aim = false;
     const hit = roll => {
-      const base = { knife: 4, hammer: 2, pistol: roll, shotgun: 8 - d, sniper: 99 }[w.k] + plus;
-      this.defend(t, what, { by: p.name, text: w.k === 'sniper' ? `狙擊槍：一擊斃命（喪屍王扣 ${10 + plus} 滴）` : `${CARDS[w.k][0]}：基本傷害 ${base}` }, false, def => {
+      const base = { knife: 4, hammer: 2, pistol: roll, shotgun: 8 - d, sniper: 7 }[w.k] + plus;
+      this.defend(t, what, { by: p.name, text: `${CARDS[w.k][0]}：基本傷害 ${base}` }, false, def => {
         if (def === 'shield') return;
         let dmg = base;
-        if (w.k === 'sniper') dmg = t.king ? 10 + plus : t.hp;
-        else {
-          if (this.holds(t, 'vest')) dmg = Math.max(0, dmg - 2);
-          if (t.revealed && t.role === 'guard') dmg = Math.max(1, dmg - 1);
-        }
+        if (this.holds(t, 'vest')) dmg = Math.max(0, dmg - 2);
+        if (t.revealed && t.role === 'guard') dmg = Math.max(1, dmg - 1); // 厚皮
         this.weaponDamage(p, t, dmg, what);
       });
     };

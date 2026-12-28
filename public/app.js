@@ -823,10 +823,10 @@ function prompt2(q) {
   const box = (t, body, ...b) => dialog(key, [h('h2', {}, t), body, foot(b)], { must: 1 });
   const p = t => h('p', { style: 'margin:0' }, t);
   switch (q.kind) {
-    case 'defend': return box(`${d.by} 攻擊命中你！`, p(d.text + '。' + (!G().me.zombie && G().me.hand.some(c => c.k === 'vest') && !d.text.startsWith('狙擊槍') ? '防彈衣會自動減傷。' : '')), btn('承受', () => go({})), d.block && btn('用格擋，完全擋下', () => go({ use: 'block' }), 'go'), d.shield && btn('打出「毫髮無傷」，全部擋下', () => go({ use: 'shield' }), 'go'));
+    case 'defend': return box(`${d.by} 攻擊命中你！`, p(d.text + '。' + (!G().me.zombie && G().me.hand.some(c => c.k === 'vest') ? '防彈衣會自動減傷。' : '')), btn('承受', () => go({})), d.block && btn('用格擋，完全擋下', () => go({ use: 'block' }), 'go'), d.shield && btn('打出「毫髮無傷」，全部擋下', () => go({ use: 'shield' }), 'go'));
     case 'antidote': return box('你抽到了病毒！', p('要公開打出病毒血清嗎？不用就會變成喪屍。'), btn('不用', () => go({ use: false }), 'bad'), btn('打出病毒血清', () => go({ use: true }), 'go'));
     case 'leave': return dialog(key, inviteBody(d.ids, to => go({ invite: to }), btn('自己逃出', () => go({}), 'go')), { must: 1 });
-    case 'invite': return box(`${d.from} 邀請你一起逃出`, p((G().me.zombie ? `你是喪屍。同意後，${d.from} 會出局，你得 3 分，但你要現身。` : '同意就能逃出屋子，得 3 分，不用完成自己的任務，手牌留在原地。如果有喪屍也同意，這次就逃不成，你會留在屋裡。') + (d.all.length > 1 ? `這次一共邀請 ${d.all.length} 人。` : '')), btn('拒絕', () => go({ agree: false })), btn('同意', () => go({ agree: true }), 'go'));
+    case 'invite': return box(`${d.from} 邀請你一起逃出`, p((G().me.zombie ? `你是喪屍。同意後，${d.from} 會出局，你得 3 分，但你要現身。` : '同意就能逃出屋子，得 3 分（人類隊獲勝再加 2 分），不用完成自己的任務，手牌留在原地。如果有喪屍也同意，這次就逃不成，你會留在屋裡。') + (d.all.length > 1 ? `這次一共邀請 ${d.all.length} 人。` : '')), btn('拒絕', () => go({ agree: false })), btn('同意', () => go({ agree: true }), 'go'));
     case 'tradeAsk': return box(`${d.from} 想和你交易`, p('小心：對方放上病毒後，交易就不能取消。'), btn('不同意', () => go({ agree: false })), btn('同意交易', () => go({ agree: true }), 'go'));
   }
 }

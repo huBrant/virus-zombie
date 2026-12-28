@@ -84,12 +84,15 @@ test('打死人類：兩人都出局，換下一位', () => {
   g.act('a', { type: 'attack', card: c, target: 'b' }); g.ans({});
   assert.ok(g.P.a.out && g.P.b.out); assert.equal(g.cur.id, 'c'); assert.ok(!g.over);
 });
-test('喪屍王：狙擊槍扣 10，未現身時剩 4', () => {
+test('狙擊槍打中扣 7 滴，防彈衣減 2、厚皮減 1；喪屍王未現身時剩 7，再中 1 槍才出局', () => {
   const g = setup(); const [c] = g.give('a', 'sniper'); g.dice = [3];
   g.act('a', { type: 'attack', card: c, target: 'c' }); g.ans({});
-  assert.equal(g.P.c.hp, 4); assert.ok(g.P.c.revealed && !g.P.c.out);
+  assert.equal(g.P.c.hp, 7); assert.ok(g.P.c.revealed && !g.P.c.out);
   g.turn('a'); g.dice = [6]; g.act('a', { type: 'attack', card: c, target: 'c' });
   assert.ok(g.P.c.out && !g.P.a.out); assert.equal(g.P.a.kingKills, 1);
+  const h = setup(), [s] = h.give('a', 'sniper'); h.P.c.role = 'guard'; h.reveal(h.P.c); h.dice = [3]; h.act('a', { type: 'attack', card: s, target: 'c' }); assert.equal(h.P.c.hp, 8, '厚皮減 1');
+  const z = setup(), [q] = z.give('a', 'sniper'); Object.assign(z.P.b, { role: 'guard', zombie: true }); z.reveal(z.P.b); z.dice = [3]; z.act('a', { type: 'attack', card: q, target: 'b' }); assert.deepEqual([z.P.b.hp, z.P.b.out], [1, false], '普通喪屍有厚皮，剩 1 滴');
+  const v = setup(), [k] = v.give('a', 'sniper'); v.give('b', 'vest'); v.dice = [3]; v.act('a', { type: 'attack', card: k, target: 'b' }); assert.match(v.view('b').pending.data.text, /狙擊槍：基本傷害 7/); v.ans({}); assert.deepEqual([v.P.b.hp, v.P.b.out], [2, false], '穿防彈衣的人類剩 2 滴');
 });
 test('喪屍的牌只能持有：不管現身了沒，武器、物品卡、功能卡都不能用，運動鞋、防彈衣、毫髮無傷沒有作用；還能交易', () => {
   const all = Object.keys(CARDS).filter(k => k !== 'virus');
@@ -209,14 +212,14 @@ test('逃出：只有自己離開，手牌留在出口；活著的人類全部�
   assert.deepEqual(g.piles.get(cell).map(x => x.k), ['silver', 'rope', 'hook']); const v = g.view('b').players[0]; assert.deepEqual([v.out, v.escaped, v.pos, v.cards], [true, 1, null, 0]); assert.ok(g.view('a').me.done);
   assert.ok(!c.revealed, '有人逃出時，躲著的喪屍不用現身'); assert.throws(() => g.act('a', { type: 'end' }), /還沒輪到你/);
   g.give('b', 'rope', 'hook'); b.pos = M.exits.heli.cells[0]; g.act('b', { type: 'mission' }); assert.ok(!g.over); g.turn('d'); g.give('d', 'gloves', 'hammer'); d.pos = M.exits.gate.cells[0]; g.act('d', { type: 'mission' });
-  assert.equal(g.over.winner, 'human'); assert.match(g.over.reason, /全部逃出/); assert.deepEqual(g.over.rows.map(r => r.score), [8 + 3, 7, 0, 6]); assert.deepEqual(g.over.rows.map(r => r.titles.includes('逃脫王')), [true, false, false, false]);
+  assert.equal(g.over.winner, 'human'); assert.match(g.over.reason, /全部逃出/); assert.deepEqual(g.over.rows.map(r => r.score), [7 + 2 + 2, 6 + 2, 0, 5 + 2]); assert.deepEqual(g.over.rows.map(r => r.titles.includes('逃脫王')), [true, false, false, false]);
 });
 test('有人逃出後，留下的人類變成喪屍、出局或第 15 輪還沒逃出，都是喪屍族獲勝；逃出的分數保留', () => {
   const go = () => { const g = setup(); g.give('a', 'silver'); at(g, 'a', 6, 8, 3); g.act('a', { type: 'mission' }); return g; }, sc = g => g.over.rows.map(r => r.score);
-  let g = go(); g.turnByBite(g.P.b, g.P.c, '被撕咬'); assert.ok(!g.over, 'd 還在'); g.turnByBite(g.P.d, g.P.c, '被撕咬'); assert.equal(g.over.winner, 'zombie'); assert.deepEqual(sc(g), [8, 6, 9, 6]);
-  g = go(); g.kill(g.P.b); g.kill(g.P.d); g.checkEnd(); assert.equal(g.over.winner, 'zombie'); assert.deepEqual(sc(g), [8, 0, 3, 0]);
-  g = go(); g.round = 15; g.P.d.kills = 1; for (const p of ['b', 'c', 'd']) g.act(p, { type: 'end' }); assert.equal(g.over.winner, 'zombie'); assert.match(g.over.reason, /還有人類沒逃出/); assert.deepEqual(sc(g), [8, 0, 3, 3]);
-  g = go(); g.kill(g.P.c); assert.ok(!g.over, '喪屍全部出局也要逃'); g.kill(g.P.b); g.turn('d'); g.give('d', 'gloves', 'hammer'); g.P.d.pos = M.exits.gate.cells[0]; g.act('d', { type: 'mission' }); assert.equal(g.over.winner, 'human', '出局的人不用逃'); assert.deepEqual(sc(g), [8, 0, 0, 7]);
+  let g = go(); g.turnByBite(g.P.b, g.P.c, '被撕咬'); assert.ok(!g.over, 'd 還在'); g.turnByBite(g.P.d, g.P.c, '被撕咬'); assert.equal(g.over.winner, 'zombie'); assert.deepEqual(sc(g), [7, 4, 8, 4], '喪屍族獲勝，逃出的人沒有多 2 分');
+  g = go(); g.kill(g.P.b); g.kill(g.P.d); g.checkEnd(); assert.equal(g.over.winner, 'zombie'); assert.deepEqual(sc(g), [7, 0, 2, 0]);
+  g = go(); g.round = 15; g.P.d.kills = 1; for (const p of ['b', 'c', 'd']) g.act(p, { type: 'end' }); assert.equal(g.over.winner, 'zombie'); assert.match(g.over.reason, /還有人類沒逃出/); assert.deepEqual(sc(g), [7, 0, 2, 2]);
+  g = go(); g.kill(g.P.c); assert.ok(!g.over, '喪屍全部出局也要逃'); g.kill(g.P.b); g.turn('d'); g.give('d', 'gloves', 'hammer'); g.P.d.pos = M.exits.gate.cells[0]; g.act('d', { type: 'mission' }); assert.equal(g.over.winner, 'human', '出局的人不用逃'); assert.deepEqual(sc(g), [9, 2, 0, 8], '出局的人類也有獲勝的 2 分，喪屍沒有');
 });
 // a 站在車庫出口拿著汽車鑰匙，b、d 是人類，c 是喪屍王，都在距離 4 以內
 const party = (n = 4) => { const g = setup(n); g.give('a', 'silver'); at(g, 'a', 6, 8, 3); const near = M.cells.map((_, i) => i).filter(i => i !== g.P.a.pos && M.aimDist(g.P.a.pos, i, []) <= 4); ['b', 'c', 'd'].forEach((p, i) => { g.P[p].pos = near[i]; }); return g; };
@@ -233,9 +236,9 @@ test('邀請逃出：同意的人類一起逃出，手牌留在自己的格子�
   let g = party(); g.give('b', 'rope'); const cell = g.P.b.pos; g.P.b.kills = 1; g.act('a', { type: 'mission', invite: ['b', 'd'] });
   assert.equal(g.view('b').pending.kind, 'invite'); assert.equal(g.view('d').pending.kind, 'invite'); assert.equal(g.view('a').pending, null); assert.equal(g.view('c').pending, null); assert.throws(() => g.say('c', { agree: true }), /已經結束/);
   g.say('d', { agree: true }); assert.equal(g.view('d').pending, null, '回答過了'); assert.ok(!g.P.d.out, '全部回答後才公布'); assert.ok(!g.logs.some(l => /同意/.test(l.text))); assert.throws(() => g.say('d', { agree: false }), /已經結束/);
-  g.say('b', { agree: true }); assert.equal(g.over.winner, 'human'); assert.deepEqual(scores(g), [8 + 4, 3 + 3, 0, 3]); assert.deepEqual(g.over.rows.map(r => r.titles.includes('逃脫王')), [true, false, false, false]); assert.deepEqual(g.piles.get(cell).map(c => c.k), ['rope']);
+  g.say('b', { agree: true }); assert.equal(g.over.winner, 'human'); assert.deepEqual(scores(g), [7 + 4 + 2, 3 + 2 + 2, 0, 3 + 2], '被帶的人也有獲勝的 2 分'); assert.deepEqual(g.over.rows.map(r => r.titles.includes('逃脫王')), [true, false, false, false]); assert.deepEqual(g.piles.get(cell).map(c => c.k), ['rope']);
   g = party(); g.act('a', { type: 'mission', invite: ['b'] }); g.say('b', { agree: true }); assert.ok(!g.over); assert.equal(g.cur.id, 'c', '逃出的人不再輪到'); assert.ok(!g.P.c.revealed);
-  g.turn('d'); g.give('d', 'gloves', 'hammer'); g.P.d.pos = M.exits.gate.cells[0]; g.act('d', { type: 'mission' }); assert.deepEqual(scores(g), [10, 3, 0, 7], '被帶的人不佔名次');
+  g.turn('d'); g.give('d', 'gloves', 'hammer'); g.P.d.pos = M.exits.gate.cells[0]; g.act('d', { type: 'mission' }); assert.deepEqual(scores(g), [7 + 2 + 2, 3 + 2, 0, 6 + 2], '被帶的人不佔名次');
 });
 test('邀請逃出：拒絕、時間到都算不去；沒有人同意就自己逃出', () => {
   let g = party(); g.act('a', { type: 'mission', invite: ['b', 'c'] }); g.say('b', { agree: false }); g.timeout(); assert.ok(!g.pending); assert.equal(g.P.a.escaped, 1); assert.equal(g.P.a.guided, 0); assert.ok(!g.P.b.out && !g.P.c.out && !g.P.c.revealed, '拒絕的喪屍不用現身');
@@ -244,7 +247,7 @@ test('邀請逃出：拒絕、時間到都算不去；沒有人同意就自己�
 test('邀請逃出：有喪屍同意，只有邀請的人出局；同意的人類留在原地，喪屍現身得 3 分', () => {
   let g = party(); g.P.a.kills = 1; const cell = g.P.a.pos; g.act('a', { type: 'mission', invite: ['b', 'c', 'd'] }); for (const p of ['b', 'c']) g.say(p, { agree: true }); g.say('d', { agree: false });
   const { a, b, c, d } = g.P; assert.ok(a.out && !a.escaped); assert.ok(!b.out && !d.out && !c.out && c.revealed); assert.equal(c.hp, 14); assert.deepEqual(g.piles.get(cell).map(x => x.k), ['silver']); assert.equal(g.cur.id, 'b'); assert.ok(!g.over);
-  g.kill(b); g.kill(d); g.checkEnd(); assert.deepEqual(scores(g), [0, 0, 3 + 3, 0]);
+  g.kill(b); g.kill(d); g.checkEnd(); assert.deepEqual(scores(g), [2, 0, 3 + 2, 0], '出局的人留著打死喪屍的分數');
   g = party(); g.kill(g.P.b); g.kill(g.P.d); g.act('a', { type: 'mission', invite: ['c'] }); g.say('c', { agree: true }); assert.equal(g.over.winner, 'zombie', '最後 1 位人類出局');
 });
 test('邀請逃出的飛字：都是橘色；全部回答後才飛「同意邀請」「拒絕邀請」，逃出的人再飛「逃出」', () => {
@@ -259,8 +262,21 @@ test('任務 12 邀請逃出：停留滿 5 回合時，附近有人就先問要�
   let g = start(); assert.deepEqual(g.view('a').pending.data, { ids: ['b'] }); assert.throws(() => g.say('a', { invite: ['d'] }), /不能邀請/); g.say('a', { invite: ['b'] }); g.say('b', { agree: true }); assert.deepEqual([g.P.a.guided, g.P.b.led, g.cur.id], [1, 'a', 'c']);
   g = start(); g.say('a', {}); assert.ok(g.P.a.escaped && !g.P.b.out); g = start(); g.timeout(); assert.ok(g.P.a.escaped && !g.P.b.out && !g.pending);
 });
-test('逃出的分數：8、7、6、5、4，第 6 個也是 4', () => {
-  const g = setup(7); let i = 0; for (const p of g.players) if (!p.zombie) { p.escaped = ++i; p.out = true; } g.finish('human', ''); assert.deepEqual(g.over.rows.map(r => r.score), [8, 7, 0, 6, 5, 4, 4]);
+// 規則書：屋裡的人類和喪屍全部出局，也算喪屍族獲勝
+test('所有人都出局，沒有人逃出，是喪屍族獲勝', () => { const g = setup(); for (const p of g.players) g.kill(p); g.checkEnd(); assert.equal(g.over.winner, 'zombie'); });
+test('逃出的分數：7、6、5、4、3，第 6 個也是 3；人類隊獲勝，逃出的人再加 2；喪屍族獲勝，出局的喪屍王也有 2', () => {
+  for (const w of ['human', 'zombie']) {
+    const g = setup(7); let i = 0; for (const p of g.players) if (!p.zombie) { p.escaped = ++i; p.out = true; } g.P.c.out = true; g.finish(w, ''); const n = w === 'human' ? 2 : 0; assert.deepEqual(g.over.rows.map(r => r.score), [7 + n, 6 + n, w === 'human' ? 0 : 2, 5 + n, 4 + n, 3 + n, 3 + n]); assert.equal(g.over.rows[0].items.some(x => x[0] === '人類隊獲勝'), !!n);
+  }
+});
+test('人類隊獲勝，每位人類加 2 分：出局的也有，打死喪屍的分數也算；變成喪屍的沒有', () => {
+  for (const w of ['human', 'zombie']) { const g = setup(), { a, b, c, d } = g.P; Object.assign(a, { escaped: 1, out: true }); Object.assign(b, { kills: 1, kingKills: 1, out: true }); c.out = true; Object.assign(d, { zombie: true, out: true }); g.finish(w, ''); assert.deepEqual(g.over.rows.map(r => r.score), w === 'human' ? [9, 2 + 4 + 2, 0, 0] : [7, 2 + 4, 2, 4]); }
+});
+test('喪屍族獲勝：喪屍王 +2、其他喪屍 +4，出局的也有；人類隊獲勝就沒有', () => {
+  for (const w of ['zombie', 'human']) for (const out of [false, true]) { const g = setup(), { b, c } = g.P; c.out = out; Object.assign(b, { zombie: true, out }); g.finish(w, ''); assert.deepEqual([1, 2].map(i => g.over.rows[i].score), w === 'zombie' ? [4, 2] : [0, 0]); }
+});
+test('任務 12 自己逃出再加 1 分，任務 4 只有一般模式加；被別人帶出去的不加', () => {
+  for (const [mode, m, n] of [['normal', 4, 1], ['crazy', 4, 0], ['normal', 12, 1], ['crazy', 12, 1], ['normal', 1, 0]]) for (const led of [null, 'b']) { const g = setup(), { a, b } = g.P; g.mode = mode; Object.assign(a, { mission: m, escaped: 1, out: true, led }); Object.assign(b, { mission: 3, escaped: led ? 1 : 2, out: true }); g.finish('zombie', ''); assert.deepEqual(g.over.rows.slice(0, 2).map(r => r.score), led ? [3, 7] : [7 + n, 6]); }
 });
 test('第 4 輪以前不能逃出；少 1 樣物品不能逃出，也沒有硬闖', () => {
   let g = setup(4, 4); g.P.a.mission = 8; g.give('a', 'gloves', 'hammer'); at(g, 'a', 1, 8); assert.equal(g.legal(g.P.a).mission, null);
@@ -366,7 +382,7 @@ test('獵人瞄準：一定命中、傷害 +2，打得到人時才能用，只�
     g.act('a', { type: 'ability' }); assert.equal(g.legal(a).ability, null); g.dice = dice; g.act('a', { type: 'attack', card: c, target: 'b' }); g.ans({}); assert.equal(g.P.b.hp, hp, w); assert.equal(a.now.aim, false);
   }
   const g = setup(), a = g.P.a; a.role = 'hunter'; const [c] = g.give('a', 'knife'); g.dice = [1]; g.act('a', { type: 'attack', card: c, target: 'b' }); assert.equal(g.pending, null, '沒用瞄準就會失敗'); assert.equal(g.P.b.hp, 7);
-  const s = setup(), [k] = s.give('a', 'sniper'); s.P.a.role = 'hunter'; at(s, 'b', 0, 5); s.act('a', { type: 'ability' }); s.act('a', { type: 'attack', card: k, target: 'c' }); s.ans({}); assert.equal(s.P.c.hp, 2, '喪屍王 7＋7 滴，扣 12 滴');
+  const s = setup(), [k] = s.give('a', 'sniper'); s.P.a.role = 'hunter'; at(s, 'b', 0, 5); s.act('a', { type: 'ability' }); s.act('a', { type: 'attack', card: k, target: 'c' }); s.ans({}); assert.equal(s.P.c.hp, 5, '喪屍王 7＋7 滴，扣 7＋2 滴');
 });
 test('武術家格擋：完全擋下咬人，直接變成喪屍的也能擋，整場 1 次；擋不住武器', () => {
   for (const roll of [3, 6]) {
@@ -441,7 +457,7 @@ test('第 15 輪結束，喪屍族獲勝與稱號；第 10 輪結束還會繼續
   const g = setup(4, 10), all = () => { for (const p of ['a', 'b', 'c', 'd']) g.act(p, { type: 'end' }); };
   all(); assert.ok(!g.over); assert.equal(g.round, 11); assert.equal(g.view('a').last, 15);
   g.round = 15; all(); assert.match(g.over.reason, /第 15 輪結束/);
-  assert.equal(g.over.winner, 'zombie'); assert.equal(g.over.rows[2].score, 3); assert.ok(g.over.rows[2].titles.includes('最強喪屍'));
+  assert.equal(g.over.winner, 'zombie'); assert.equal(g.over.rows[2].score, 2); assert.ok(g.over.rows[2].titles.includes('最強喪屍'));
 });
 
 test('取消移動：只能退回移動，可以一次一次退；用牌、能力、拆除、抽牌、結束回合後，之前的都不能退', () => {

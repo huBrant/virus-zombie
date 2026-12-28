@@ -132,11 +132,11 @@ function part(v) {
   const me = self(v), G = guess(v), D = walk([me.pos], v.roped, v.traps), lab = Math.min(...LAB.map(c => steps(D, c)));
   // 送出去或留著，再過 late 回合才開始，在實驗室待滿逃出的機會；第 15 輪前來不及就是 0
   const done = (late, stayed) => { const t = Math.ceil(lab / 6) + MISSIONS[12].stay - stayed + late; return v.round + t - 1 > 15 ? 0 : 0.93 ** t * (chasers(v, me, 8).length ? 0.6 : 1); };
-  const keep = done(0, v.me.lab) * nth(v), has = o => v.players.some(p => p.id !== me.id && p.id !== o.id && !p.out && !p.revealed && p.ask && p.ask.have.includes('antidote') && G[p.id] < 0.5);
+  const own = nth(v) + team(v), keep = done(0, v.me.lab) * own, has = o => v.players.some(p => p.id !== me.id && p.id !== o.id && !p.out && !p.revealed && p.ask && p.ask.have.includes('antidote') && G[p.id] < 0.5);
   const best = v.players.filter(o => o.id !== me.id && !o.out && !o.revealed && !v.me.know[o.id] && G[o.id] < 0.5 && o.ask && o.ask.want.includes('antidote')).map(o => {
     const late = o.poison && steps(D, o.pos) > 12 * Math.ceil(o.hp / o.poison), other = has(o); // late 趕不上；other 別人有多的
-    const save = late ? 0 : !o.poison ? 1 : other ? 0.5 : o.ask.rally ? 4 : 3; // 少 1 隻喪屍；他能逃出的話，還可能帶自己走
-    return { o, n: save && save * (1 - G[o.id]) + (other ? 0.5 : 0.15) * done(3, 0) * nth(v) - keep };
+    const save = late ? 0 : !o.poison ? 1 : other ? 0.5 : o.ask.rally ? 4 + team(v, [o.id]) : 3; // 少 1 隻喪屍；他能逃出的話，還可能帶自己走，一起拿到獲勝的分數
+    return { o, n: save && save * (1 - G[o.id]) + (other ? 0.5 : 0.15) * done(3, 0) * own - keep };
   }).filter(x => x.n > 0).sort((a, b) => b.n - a.n)[0];
   return best ? best.o.id : null;
 }
@@ -240,19 +240,19 @@ function tag(v, o) {
   if (!z && guess(v)[o.id] >= 0.5) return ['我還不確定你是不是人類，先不跟你走'];
   const own = z ? null : rally(v), D = route(v, meet(v, o), me.pos), d = steps(D, me.pos), n = Math.ceil(d / 6);
   if (own) return [`我的任務也完成了，我要去${place(own.at)}逃出`];
-  if (!z && !follow(v)) return alone;
+  if (!z && !follow(v, o.id)) return alone;
   if (d >= 99) return ['路被封住了，過不去'];
   if (v.round + Math.max(0, n - 1) > r.by + STAY) return ['我離太遠了，趕不上'];
   return [`我跟你去${place(r.at)}，${n ? `大約 ${n} 回合到` : '我就在附近等你'}`, true];
 }
-// 站在出口上了，停下來等人划不划算。好處：多帶 1 個人多 2 分（他越可疑就越不值得）；壞處：喪屍可能追上來、別人先逃出名次就往後
+// 站在出口上了，停下來等人划不划算。好處：多帶 1 個人多 2 分，人類隊也更容易獲勝（他越可疑就越不值得）；壞處：喪屍可能追上來、別人先逃出名次就往後
 // 答應要來的人多半會來；還沒回答的真人，剛號召的那一輪值得等一下；沒答應的電腦多半不會來。有人請他讓開、感染了、快死了，或已經沒有其他活著的人類就不等
 function waits(v) {
   const me = self(v), r = me.ask && me.ask.rally;
   if (!r || r.at === 'lab' || (me.ask.clear && v.turnNo <= me.ask.clear.turn + v.players.length * 2) || v.round >= Math.min(13, r.by + STAY) || me.poison || me.hp < 4) return false;
   const others = v.players.filter(o => o.id !== me.id && !o.out && !o.revealed && !v.me.know[o.id]);
   if (!others.length) return false; // 沒有其他活著的人類了
-  const G = guess(v), D = walk(meet(v, me), v.roped, v.traps), own = nth(v), worth = o => Math.max(0, (1 - G[o.id]) * (own + 2) - own); // 帶他一起逃多得的分數
+  const G = guess(v), D = walk(meet(v, me), v.roped, v.traps), own = nth(v) + team(v), worth = o => Math.max(0, (1 - G[o.id]) * (nth(v) + 2 + team(v, [o.id])) + G[o.id] * team(v) - own); // 帶他一起逃多得的分數
   const here = v.me.legal.invite, now = own + others.filter(o => here.includes(o.id)).reduce((s, o) => s + worth(o), 0);
   const come = o => (o.ask && o.ask.join === me.id ? 0.9 : /\(AI\)$/.test(o.name) || v.round > r.by ? 0.05 : 0.35);
   const near = Math.min(99, ...chasers(v, me, 18).map(j => j[2])), safe = (near <= 8 ? 0.7 : near <= 12 ? 0.9 : 0.97) ** (me.hp <= 4 ? 2 : 1); // 再等 1 輪還逃得掉的機會
@@ -789,7 +789,7 @@ function decide(v) {
     let shot = null;
     for (const c of v.me.hand) for (const id of L.weapons[c.id] || []) {
       const s = { knife: 4, hammer: 2, pistol: 3.3, shotgun: 6, sniper: 7 }[c.k];
-      const most = { knife: 4, hammer: 2, pistol: 6, shotgun: 7, sniper: 99 }[c.k] + plus; // 最多扣幾滴
+      const most = { knife: 4, hammer: 2, pistol: 6, shotgun: 7, sniper: 7 }[c.k] + plus; // 最多扣幾滴
       if (!foe(id) && sus[id] < (!pests.includes(id) ? 0.9 : P(id).hp > most ? 0.6 : 0.8)) continue;
       if (!shot || s > shot.s) shot = { s, a: { type: 'attack', card: c.id, target: id } };
     }
@@ -924,23 +924,30 @@ function deal(v, d) {
   if (!v.me.zombie && !d.locked && (d.okOther || d.theirs.length) && net < -1) return { cancel: true };
   return d.ok ? null : { ok: true, v: d.v, antidote: true };
 }
-// 逃出時要帶誰：每帶 1 人多 2 分，但只要有 1 個喪屍同意，自己就出局。從最不可疑的開始，期望的分數變高才帶
-const nth = v => Math.max(4, 8 - new Set(v.players.filter(p => p.escaped).map(p => p.escaped)).size); // 下一個逃出的分數
+// 人類隊獲勝時，每位人類再加 2 分，出局的也有。hope：自己和 gone 這些人逃出後，剩下的人類也全部逃出的機會；留在屋裡的人類越少、時間越多，機會越大
+const TEAM = 2;
+function hope(v, gone = []) {
+  const G = guess(v), n = v.players.filter(o => o.id !== v.me.id && !o.out && !o.revealed && !v.me.know[o.id] && !gone.includes(o.id)).reduce((s, o) => s + 1 - G[o.id], 0);
+  return (0.85 * Math.min(1, (16 - v.round) / 5)) ** n;
+}
+const team = (v, gone) => TEAM * hope(v, gone);
+// 逃出時要帶誰：每帶 1 人多 2 分，留在屋裡的人也變少，人類隊更容易獲勝；但只要有 1 個喪屍同意，自己就出局。從最不可疑的開始，期望的分數變高才帶
+const nth = v => Math.max(3, 7 - new Set(v.players.filter(p => p.escaped).map(p => p.escaped)).size) + (v.me.mission === 12 || v.me.mission === 4 && v.mode === 'normal' ? 1 : 0); // 下一個逃出的分數，任務 12 和一般模式的任務 4 再多 1 分
 function bring(v, ids) {
   const G = guess(v), own = nth(v), to = [];
-  let best = own, risk = 0;
+  let best = own + team(v), risk = 0;
   for (const id of ids.filter(id => !v.me.know[id]).sort((a, b) => G[a] - G[b])) {
-    const x = (1 - risk - G[id]) * (own + 2 * (to.length + 1));
+    const x = (1 - risk - G[id]) * (own + 2 * (to.length + 1) + team(v, [...to, id])) + (risk + G[id]) * team(v);
     if (x <= best) break;
     best = x; risk += G[id]; to.push(id);
   }
   return to;
 }
-// 要不要跟著逃：喪屍一定同意（對方出局，自己得 3 分）；人類跟著逃得 3 分，覺得靠自己逃得到更多分才拒絕
-function follow(v) {
+// 要不要跟著逃：喪屍一定同意（對方出局，自己得 3 分）；人類跟著逃得 3 分，覺得靠自己逃得到更多分才拒絕。by：帶頭的人
+function follow(v, by) {
   if (bad(v)) return true; // 快變成喪屍的人，跟著逃是唯一的活路
   const me = v.players.find(p => p.id === v.me.id), left = 16 - v.round;
-  return (v.me.done ? Math.min(0.85, left * 0.25) : Math.min(0.6, left * 0.055)) * (me.poison ? 0.5 : 1) * nth(v) < 3;
+  return (v.me.done ? Math.min(0.85, left * 0.25) : Math.min(0.6, left * 0.055)) * (me.poison ? 0.5 : 1) * (nth(v) + team(v)) < 3 + team(v, by ? [by] : []);
 }
 function answer(v) {
   const q = v.pending, d = q.data;
@@ -952,7 +959,7 @@ function answer(v) {
       return { agree: bad(v) || (!v.me.know[d.by] && 0.8 + gain(v, match(v, o), risk) - risk > 0) };
     }
     case 'trade': return deal(v, d);
-    case 'invite': return { agree: follow(v) };
+    case 'invite': return { agree: follow(v, d.by) };
     case 'leave': { const to = bring(v, d.ids); return to.length ? { invite: to } : {}; }
   }
   return {};
