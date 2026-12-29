@@ -797,11 +797,11 @@ test('喪屍的能力發揮作用時都寫進遊戲紀錄，沒有作用就不�
   const bite = (role, dice, more = () => {}) => { const g = setup(); Object.assign(g.P.a, { role, zombie: true, hand: [] }); g.reveal(g.P.a); g.P.a.pos = M.at(2, 3, 3); g.P.b.pos = M.at(2, 4, 3); g.P.b.hand = []; more(g); g.dice = [dice]; g.act('a', { type: 'bite', target: 'b' }); while (g.pending) g.respond(g.pending.pid, g.pending.id, {}); return said(g); };
   assert.deepEqual(bite('doctor', 3), ['A 的劇毒：B 每回合改扣 3 滴血']); assert.deepEqual(bite('doctor', 1), []); assert.deepEqual(bite('doctor', 3, g => { g.P.b.poison = { by: 'a', toxic: true }; g.P.b.hp = 6; }), [], '已經是劇毒就不再寫');
   assert.deepEqual(bite('alchemist', 3), ['A 的消極：B 下一回合移動 −3']); assert.deepEqual(bite('detective', 3, g => g.give('b', 'rope')), ['A 的搜刮：B 掉了 1 張手牌在腳下']); assert.deepEqual(bite('detective', 3), []);
-  assert.deepEqual(bite('mage', 5), ['A 的突變：擲出 5 也會直接變成喪屍']); assert.deepEqual(bite('mage', 6), [], '6 本來就會'); assert.deepEqual(bite('guard', 5), []);
+  assert.deepEqual(bite('mage', 5), ['A 的突變：擲出 5點也會直接變成喪屍']); assert.deepEqual(bite('mage', 6), [], '6 本來就會'); assert.deepEqual(bite('guard', 5), []);
   assert.deepEqual(bite('hunter', 3, g => { g.P.b.pos = M.at(2, 5, 3); }), ['A 的飛撲：從距離 2 撕咬 B']); assert.deepEqual(bite('hunter', 3), [], '相鄰時不是飛撲');
   // 擲出 6（突變是 5 或 6）：同一行就寫出直接變喪屍；對方其實是喪屍就不寫
-  const line = (role, dice, more) => { let g; bite(role, dice, x => { g = x; if (more) more(x); }); return g.logs.find(l => l.text.includes('擲出 ' + dice) && l.kind === 'hit').text; };
-  assert.equal(line('guard', 6), 'A 撕咬 B，擲出 6，直接變喪屍'); assert.equal(line('mage', 5), 'A 撕咬 B，擲出 5，直接變喪屍'); assert.equal(line('guard', 5), 'A 撕咬 B，擲出 5'); assert.equal(line('guard', 6, g => { g.P.b.zombie = true; }), 'A 撕咬 B，擲出 6');
+  const line = (role, dice, more) => { let g; bite(role, dice, x => { g = x; if (more) more(x); }); return g.logs.find(l => l.text.includes(`擲出 ${dice}點`) && l.kind === 'hit').text; };
+  assert.equal(line('guard', 6), 'A 撕咬 B，擲出 6點，直接變喪屍'); assert.equal(line('mage', 5), 'A 撕咬 B，擲出 5點，直接變喪屍'); assert.equal(line('guard', 5), 'A 撕咬 B，擲出 5點'); assert.equal(line('guard', 6, g => { g.P.b.zombie = true; }), 'A 撕咬 B，擲出 6點');
   const shot = role => { const g = setup(), [s] = g.give('a', 'sniper'); g.P.c.role = role; g.reveal(g.P.c); g.dice = [3]; g.act('a', { type: 'attack', card: s, target: 'c' }); return said(g); };
   assert.deepEqual(shot('guard'), ['C 的厚皮：武器傷害 −1']); assert.deepEqual(shot('doctor'), []);
   const run = (...ds) => { const g = setup(); Object.assign(g.P.a, { role: 'messenger', zombie: true, hand: [], pos: M.at(0, 0, 0) }); g.reveal(g.P.a); g.markers.clear(); for (const d of ds) g.act('a', { type: 'move', cell: M.at(0, d, 0) }); return said(g); };
@@ -816,4 +816,12 @@ test('看穿、收到病毒、抽到病毒：只知道對方是喪屍，不知�
   g = mk(); [i] = g.give('b', 'viewer'); g.turn('b'); g.act('b', { type: 'use', card: i, target: 'c' }); assert.equal(g.view('b').me.know.c, 'king', '身分查驗看得到任務牌');
   g.learn(g.P.b, g.P.c); assert.equal(g.view('b').me.know.c, 'king', '已經知道的不會忘記');
   g = mk(); g.P.c.revealed = true; g.learn(g.P.b, g.P.c); assert.equal(g.P.b.know.c, 'king', '現身的喪屍王大家都知道');
+});
+test('遊戲紀錄的開頭：本局設定、本局角色、遊戲開始、擲骰決定先後', () => {
+  for (const [mode, name] of [['normal', '一般模式'], ['crazy', '瘋狂模式']]) for (const n of [4, 7]) {
+    const g = new Game(Array.from({ length: n }, (_, i) => ({ id: 'p' + i, name: 'P' + i })), undefined, mode), t = g.view('p0').logs.map(l => l.text);
+    assert.equal(t[0], '本局設定：' + name); assert.match(t[1], /^本局角色：/);
+    assert.deepEqual(t[1].slice(5).split('、').sort(), g.players.map(p => ROLES[p.role].name).sort(), '每位玩家的角色各 1 次');
+    assert.equal(t[2], '所有玩家確認身份與任務，遊戲開始！'); assert.match(t[3], new RegExp('^擲骰決定先後：(P\\d [1-6]點、?){' + n + '}$')); assert.ok(!t.some(x => /^這場是/.test(x))); assert.ok(t.includes(`由 ${g.cur.name} 開始順時針行動`));
+  }
 });

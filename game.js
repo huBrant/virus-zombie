@@ -55,16 +55,19 @@ class Game {
     this.deck = this.shuffle([...cards, ...many('virus', this.mode === 'crazy' ? cfg.virus : 0)]); // 牌堆只有 1 疊：沒發完的牌加上病毒
     this.markers = this.placeMarkers(fixed);
 
+    // 開頭幾行和狼人殺一樣：本局設定、本局角色（照角色表的順序，不是座位順序）
+    this.log(`本局設定：${MODES[mode]}`);
+    this.log(`本局角色：${Object.keys(ROLES).filter(k => roles.slice(0, this.n).includes(k)).map(k => ROLES[k].name).join('、')}`);
+    this.log('所有玩家確認身份與任務，遊戲開始！');
     // 擲骰最大的人先開始，同點重擲
     let cand = [...this.players];
     while (cand.length > 1) {
       const rolls = cand.map(() => this.d6()), top = Math.max(...rolls);
-      this.log(`擲骰決定先後：${cand.map((p, i) => `${p.name} ${rolls[i]}`).join('、')}`);
+      this.log(`擲骰決定先後：${cand.map((p, i) => `${p.name} ${rolls[i]}點`).join('、')}`);
       cand = cand.filter((_, i) => rolls[i] === top);
     }
     this.first = cand[0].seat; this.turnIdx = 0;
-    this.log(`${cand[0].name} 先開始，順時針輪流`);
-    this.log(`這場是${MODES[mode]}`);
+    this.log(`由 ${cand[0].name} 開始順時針行動`);
     this.startRoundLog();
     this.startTurn();
   }
@@ -604,7 +607,7 @@ class Game {
       });
     };
     const roll = aim && w.k !== 'pistol' ? 0 : this.d6(), miss = !aim && roll <= (w.k === 'sniper' ? 2 : 1);
-    this.log(`${what}${roll ? `，擲出 ${roll}` : ''}${miss ? '，失敗' : '，命中'}`, 'hit', miss && { [t.id]: `${toYou(what, t)}，沒打中` }, miss ? `${what}，失敗` : '', miss && [[p, '攻擊', 'r'], [t, '沒打中', 'w']]);
+    this.log(`${what}${roll ? `，擲出 ${roll}點` : ''}${miss ? '，失敗' : '，命中'}`, 'hit', miss && { [t.id]: `${toYou(what, t)}，沒打中` }, miss ? `${what}，失敗` : '', miss && [[p, '攻擊', 'r'], [t, '沒打中', 'w']]);
     if (!miss) hit(roll);
   }
   weaponDamage(p, t, dmg, what) {
@@ -649,10 +652,10 @@ class Game {
   bite(p, t) {
     const roll = this.d6(), what = `${p.name} 撕咬 ${t.name}`, direct = !t.zombie && (roll === 6 || (roll === 5 && p.role === 'mage'));
     if (p.role === 'hunter' && this.dist(p, t) > 1) this.power(p, `從距離 2 撕咬 ${t.name}`);
-    this.log(`${p.name} 撕咬 ${t.name}，擲出 ${roll}${roll === 1 ? '，失敗' : direct ? '，直接變喪屍' : ''}`, 'hit', roll === 1 && !t.zombie && { [t.id]: `${toYou(what, t)}，沒撕咬到` }, roll === 1 && !t.zombie ? `${what}，失敗` : '', roll === 1 && !t.zombie && [[p, '撕咬', 'r'], [t, '沒撕咬到', 'w']]);
+    this.log(`${p.name} 撕咬 ${t.name}，擲出 ${roll}點${roll === 1 ? '，失敗' : direct ? '，直接變喪屍' : ''}`, 'hit', roll === 1 && !t.zombie && { [t.id]: `${toYou(what, t)}，沒撕咬到` }, roll === 1 && !t.zombie ? `${what}，失敗` : '', roll === 1 && !t.zombie && [[p, '撕咬', 'r'], [t, '沒撕咬到', 'w']]);
     if (t.zombie) { this.log(`${t.name} 其實也是喪屍，撕咬無效`, '', { [t.id]: `${toYou(what, t)}，無效` }, `${what}，無效`, [[p, '撕咬', 'r'], [t, '無效', 'w']]); return this.reveal(t); } // 擲出 1 也要現身
     if (roll === 1) return;
-    if (direct && roll === 5) this.power(p, '擲出 5 也會直接變成喪屍');
+    if (direct && roll === 5) this.power(p, '擲出 5點也會直接變成喪屍');
     const base = p.king && this.round >= 5 ? 7 : 4;
     this.defend(t, what, { by: p.name, text: direct ? '會直接變成喪屍' : `撕咬：基本傷害 ${base}，並且感染` }, true, def => {
       if (def) return;
