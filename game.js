@@ -58,7 +58,7 @@ class Game {
     // 開頭幾行和狼人殺一樣：本局設定、本局角色（照角色表的順序，不是座位順序）
     this.log(`本局設定：${MODES[mode]}`);
     this.log(`本局角色：${Object.keys(ROLES).filter(k => roles.slice(0, this.n).includes(k)).map(k => ROLES[k].name).join('、')}`);
-    this.log('所有玩家確認身份與任務，遊戲開始！');
+    this.log('所有玩家確認身分與任務，遊戲開始！');
     // 擲骰最大的人先開始，同點重擲
     let cand = [...this.players];
     while (cand.length > 1) {

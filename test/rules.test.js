@@ -822,6 +822,6 @@ test('遊戲紀錄的開頭：本局設定、本局角色、遊戲開始、擲�
     const g = new Game(Array.from({ length: n }, (_, i) => ({ id: 'p' + i, name: 'P' + i })), undefined, mode), t = g.view('p0').logs.map(l => l.text);
     assert.equal(t[0], '本局設定：' + name); assert.match(t[1], /^本局角色：/);
     assert.deepEqual(t[1].slice(5).split('、').sort(), g.players.map(p => ROLES[p.role].name).sort(), '每位玩家的角色各 1 次');
-    assert.equal(t[2], '所有玩家確認身份與任務，遊戲開始！'); assert.match(t[3], new RegExp('^擲骰決定先後：(P\\d [1-6]點、?){' + n + '}$')); assert.ok(!t.some(x => /^這場是/.test(x))); assert.ok(t.includes(`由 ${g.cur.name} 開始順時針行動`));
+    assert.equal(t[2], '所有玩家確認身分與任務，遊戲開始！'); assert.match(t[3], new RegExp('^擲骰決定先後：(P\\d [1-6]點、?){' + n + '}$')); assert.ok(!t.some(x => /^這場是/.test(x))); assert.ok(t.includes(`由 ${g.cur.name} 開始順時針行動`));
   }
 });
